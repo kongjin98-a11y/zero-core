@@ -1,0 +1,917 @@
+export const N = 7;
+export const TARGET_R = 3;
+export const TARGET_C = 3;
+export const TI = TARGET_R * N + TARGET_C;
+export const DIRS = [[-1, 0], [0, 1], [1, 0], [0, -1]];
+export const CONTROL_TURNS = 2;
+export const STOCK = 5;
+export const FLIP_LIMIT = 3;
+export const RING_OUT_TARGET = 4;
+export const CORE_ZONE_RADIUS = 2;
+
+export function newRoundCore(first = 0) {
+  return {
+    board: Array(N * N).fill(null),
+    stock: [{ p: STOCK, m: STOCK }, { p: STOCK, m: STOCK }],
+    flips: [FLIP_LIMIT, FLIP_LIMIT],
+    cur: first,
+    passes: 0,
+    control: [0, 0],
+    ringScore: [0, 0],
+    coreCooldown: null,
+    turn: 1,
+  };
+}
+
+export function cloneCore(core) {
+  return {
+    board: core.board.map((piece) => piece ? { ...piece } : null),
+    stock: [{ ...core.stock[0] }, { ...core.stock[1] }],
+    flips: [...core.flips],
+    cur: core.cur,
+    passes: core.passes,
+    control: [...core.control],
+    ringScore: [...(core.ringScore ?? [0, 0])],
+    coreCooldown: core.coreCooldown ? { ...core.coreCooldown } : null,
+    turn: core.turn,
+  };
+}
+
+export function inB(row, col) {
+  return row >= 0 && row < N && col >= 0 && col < N;
+}
+
+export function computeForceMoves(board, sourceRow, sourceCol) {
+  const actor = board[sourceRow * N + sourceCol];
+  if (!actor) return [];
+
+  const moves = [];
+  for (const [dr, dc] of DIRS) {
+    for (let distance = 1; distance < N; distance++) {
+      const row = sourceRow + dr * distance;
+      const col = sourceCol + dc * distance;
+      if (!inB(row, col)) break;
+
+      const target = board[row * N + col];
+      if (!target) continue;
+
+      if (target.pol !== actor.pol) {
+        if (distance > 1) {
+          moves.push({
+            fr: row,
+            fc: col,
+            tr: row - dr,
+            tc: col - dc,
+            type: "attract",
+          });
+        }
+      } else {
+        moves.push({
+          fr: row,
+          fc: col,
+          tr: row + dr,
+          tc: col + dc,
+          type: "repel",
+        });
+      }
+      break;
+    }
+  }
+  return moves;
+}
+
+function forceWouldReenterBlockedCore(board, move, cooldown, actingPlayer) {
+  if (
+    !cooldown
+    || cooldown.player !== actingPlayer
+  ) {
+    return false;
+  }
+
+  if (move.type === "attract") {
+    return (
+      move.tr * N + move.tc === TI
+      && board[move.fr * N + move.fc]?.owner === actingPlayer
+    );
+  }
+
+  const dr = Math.sign(move.tr - move.fr);
+  const dc = Math.sign(move.tc - move.fc);
+  let row = move.fr;
+  let col = move.fc;
+  while (inB(row, col) && board[row * N + col]) {
+    if (
+      (row + dr) * N + col + dc === TI
+      && board[row * N + col]?.owner === actingPlayer
+    ) {
+      return true;
+    }
+    row += dr;
+    col += dc;
+  }
+  return false;
+}
+
+export function filterCoreCooldownMoves(
+  board,
+  moves,
+  cooldown,
+  actingPlayer,
+) {
+  if (!cooldown || cooldown.player !== actingPlayer) {
+    return { moves: [...moves], blockedMoves: [] };
+  }
+  const allowed = [];
+  const blockedMoves = [];
+  for (const move of moves) {
+    (forceWouldReenterBlockedCore(board, move, cooldown, actingPlayer)
+      ? blockedMoves
+      : allowed).push(move);
+  }
+  return { moves: allowed, blockedMoves };
+}
+
+export function coreCooldownViolation(
+  core,
+  action,
+  actingPlayer,
+  { coreReentryCooldown = false } = {},
+) {
+  const cooldown = coreReentryCooldown
+    && core.coreCooldown?.player === actingPlayer
+    ? core.coreCooldown
+    : null;
+  if (!cooldown) return { rejected: false, moves: [], blockedMoves: [] };
+
+  const board = core.board.map((piece) => piece ? { ...piece } : null);
+  const actionIndex = action.r * N + action.c;
+  if (action.t === "place") {
+    if (actionIndex === TI || board[actionIndex]) {
+      return { rejected: false, moves: [], blockedMoves: [] };
+    }
+    board[actionIndex] = { pol: action.pol, owner: actingPlayer };
+  } else if (action.t === "flip") {
+    if (actionIndex === TI || board[actionIndex]?.owner !== actingPlayer) {
+      return { rejected: false, moves: [], blockedMoves: [] };
+    }
+    board[actionIndex].pol = board[actionIndex].pol === "p" ? "m" : "p";
+  } else {
+    return { rejected: false, moves: [], blockedMoves: [] };
+  }
+
+  const moves = computeForceMoves(board, action.r, action.c);
+  const filtered = filterCoreCooldownMoves(
+    board,
+    moves,
+    cooldown,
+    actingPlayer,
+  );
+  return {
+    rejected: filtered.blockedMoves.length > 0,
+    moves: filtered.moves,
+    blockedMoves: filtered.blockedMoves,
+  };
+}
+
+export function applyForceMoves(
+  board,
+  moves,
+  {
+    respectAnchors = false,
+    coreCooldown = null,
+    actingPlayer = null,
+  } = {},
+) {
+  const applied = [];
+  const filtered = filterCoreCooldownMoves(
+    board,
+    moves,
+    coreCooldown,
+    actingPlayer,
+  );
+
+  for (const move of filtered.moves) {
+    const fromIndex = move.fr * N + move.fc;
+    if (!board[fromIndex]) continue;
+    if (respectAnchors && board[fromIndex].anchored) continue;
+
+    if (move.type === "attract") {
+      const toIndex = move.tr * N + move.tc;
+      if (board[toIndex]) continue;
+      const piece = board[fromIndex];
+      board[toIndex] = piece;
+      board[fromIndex] = null;
+      applied.push({
+        ...move,
+        id: piece?.id,
+        owner: piece?.owner,
+        pol: piece?.pol,
+      });
+      continue;
+    }
+
+    const dr = Math.sign(move.tr - move.fr);
+    const dc = Math.sign(move.tc - move.fc);
+    const chain = [];
+    let row = move.fr;
+    let col = move.fc;
+
+    while (inB(row, col) && board[row * N + col]) {
+      chain.push({ row, col });
+      row += dr;
+      col += dc;
+    }
+    if (
+      respectAnchors
+      && chain.some(({ row: chainRow, col: chainCol }) =>
+        board[chainRow * N + chainCol]?.anchored)
+    ) {
+      continue;
+    }
+
+    for (let index = chain.length - 1; index >= 0; index--) {
+      const from = chain[index];
+      const toRow = from.row + dr;
+      const toCol = from.col + dc;
+      const piece = board[from.row * N + from.col];
+      board[from.row * N + from.col] = null;
+      if (inB(toRow, toCol)) board[toRow * N + toCol] = piece;
+      applied.push({
+        fr: from.row,
+        fc: from.col,
+        tr: toRow,
+        tc: toCol,
+        type: "repel",
+        removed: !inB(toRow, toCol),
+        id: piece.id,
+        owner: piece.owner,
+        pol: piece.pol,
+      });
+    }
+  }
+  return applied;
+}
+
+export function coreApplyForceMoves(
+  core,
+  moves,
+  actingPlayer,
+  {
+    respectAnchors = false,
+    coreReentryCooldown = false,
+  } = {},
+) {
+  const previousCorePiece = core.board[TI];
+  const activeCooldown = coreReentryCooldown
+    && core.coreCooldown?.player === actingPlayer
+    ? core.coreCooldown
+    : null;
+  const filtered = filterCoreCooldownMoves(
+    core.board,
+    moves,
+    activeCooldown,
+    actingPlayer,
+  );
+  const applied = applyForceMoves(core.board, filtered.moves, {
+    respectAnchors,
+  });
+
+  if (activeCooldown) core.coreCooldown = null;
+
+  const displaced = previousCorePiece
+    ? applied.find((move) =>
+      move.fr * N + move.fc === TI
+      && move.owner === previousCorePiece.owner
+      && (previousCorePiece.id == null || move.id === previousCorePiece.id))
+    : null;
+  if (
+    coreReentryCooldown
+    && displaced
+    && previousCorePiece.owner !== actingPlayer
+  ) {
+    core.coreCooldown = {
+      player: previousCorePiece.owner,
+    };
+  }
+
+  return {
+    moves: applied,
+    blockedMoves: filtered.blockedMoves,
+    cooldown: core.coreCooldown ? { ...core.coreCooldown } : null,
+  };
+}
+
+export function scoreRingOutMoves(core, moves) {
+  core.ringScore ??= [0, 0];
+  const gains = [0, 0];
+  for (const move of moves) {
+    if (!move.removed || (move.owner !== 0 && move.owner !== 1)) continue;
+    const scorer = 1 - move.owner;
+    core.ringScore[scorer]++;
+    gains[scorer]++;
+  }
+  return gains;
+}
+
+// {t:"place", pol:"p"|"m", r, c} | {t:"flip", r, c}
+export function coreLegal(core, player, rules = {}) {
+  const actions = [];
+
+  for (let index = 0; index < N * N; index++) {
+    if (index === TI || core.board[index]) continue;
+    const row = Math.floor(index / N);
+    const col = index % N;
+    if (core.stock[player].p > 0) actions.push({ t: "place", pol: "p", r: row, c: col });
+    if (core.stock[player].m > 0) actions.push({ t: "place", pol: "m", r: row, c: col });
+  }
+
+  if (core.flips[player] > 0) {
+    for (let index = 0; index < N * N; index++) {
+      if (index === TI) continue;
+      const piece = core.board[index];
+      if (piece?.owner === player) {
+        actions.push({ t: "flip", r: Math.floor(index / N), c: index % N });
+      }
+    }
+  }
+
+  if (
+    !rules.coreReentryCooldown
+    || core.coreCooldown?.player !== player
+  ) {
+    return actions;
+  }
+  return actions.filter((action) =>
+    !coreCooldownViolation(core, action, player, rules).rejected);
+}
+
+export function coreApply(
+  core,
+  action,
+  player,
+  {
+    anchor = false,
+    ringOutTarget = 0,
+    coreReentryCooldown = false,
+  } = {},
+) {
+  let moves = [];
+  let blockedMoves = [];
+  const cooldownCheck = coreCooldownViolation(
+    core,
+    action,
+    player,
+    { coreReentryCooldown },
+  );
+  if (cooldownCheck.rejected) {
+    return {
+      moves: [],
+      blockedMoves: cooldownCheck.blockedMoves,
+      rejected: true,
+    };
+  }
+  const previousCorePiece = core.board[TI];
+
+  if (action.t === "place") {
+    core.board[action.r * N + action.c] = { pol: action.pol, owner: player };
+    core.stock[player][action.pol]--;
+    const forceResult = coreApplyForceMoves(
+      core,
+      computeForceMoves(core.board, action.r, action.c),
+      player,
+      { respectAnchors: anchor, coreReentryCooldown },
+    );
+    moves = forceResult.moves;
+    blockedMoves = forceResult.blockedMoves;
+  } else if (action.t === "flip") {
+    const piece = core.board[action.r * N + action.c];
+    piece.pol = piece.pol === "p" ? "m" : "p";
+    core.flips[player]--;
+    const forceResult = coreApplyForceMoves(
+      core,
+      computeForceMoves(core.board, action.r, action.c),
+      player,
+      { respectAnchors: anchor, coreReentryCooldown },
+    );
+    moves = forceResult.moves;
+    blockedMoves = forceResult.blockedMoves;
+  }
+
+  const currentCorePiece = core.board[TI];
+  if (anchor && currentCorePiece && currentCorePiece !== previousCorePiece) {
+    currentCorePiece.anchored = true;
+  }
+  if (ringOutTarget > 0) {
+    scoreRingOutMoves(core, moves);
+  }
+
+  return { moves, blockedMoves, rejected: false };
+}
+
+export function coreResolveControl(
+  core,
+  actingPlayer,
+  controlTurns = CONTROL_TURNS,
+) {
+  const owner = core.board[TI]?.owner;
+  let advanced = false;
+  if (owner === 0 || owner === 1) {
+    const newlyCaptured = core.control[owner] === 0;
+    const survivedOpponentTurn = owner !== actingPlayer;
+    core.control[1 - owner] = 0;
+    advanced = newlyCaptured || survivedOpponentTurn;
+    if (advanced) core.control[owner]++;
+  } else {
+    core.control = [0, 0];
+  }
+
+  return {
+    winner:
+      owner === 0 || owner === 1
+        ? core.control[owner] >= controlTurns ? owner : null
+        : null,
+    owner: owner === 0 || owner === 1 ? owner : null,
+    advanced,
+    control: [...core.control],
+  };
+}
+
+export function corePreviewAction(core, action, player, rules = {}) {
+  const beforeCore = core.board[TI];
+  const next = cloneCore(core);
+  const { moves, blockedMoves, rejected } = coreApply(
+    next,
+    action,
+    player,
+    rules,
+  );
+  const afterCore = next.board[TI];
+  const removed = moves.filter((move) => move.removed);
+  const opponent = 1 - player;
+  const opponentCoreEntrants = new Set();
+  if (
+    afterCore?.owner !== opponent
+    && (
+      beforeCore?.owner !== afterCore?.owner
+      || (!beforeCore && afterCore)
+    )
+  ) {
+    for (const reply of coreLegal(next, opponent, rules)) {
+      const response = cloneCore(next);
+      const replyResult = coreApply(response, reply, opponent, rules);
+      if (response.board[TI]?.owner !== opponent) continue;
+      const entryMove = replyResult.moves.find((move) =>
+        move.owner === opponent
+        && move.tr * N + move.tc === TI
+      );
+      const entrant = response.board[TI];
+      const entrantKey = entrant?.id != null
+        ? `id:${entrant.id}`
+        : entryMove
+          ? `from:${entryMove.fr},${entryMove.fc}:${entryMove.pol}`
+          : `action:${reply.t}:${reply.r},${reply.c}:${reply.pol ?? "flip"}`;
+      opponentCoreEntrants.add(entrantKey);
+    }
+  }
+
+  return {
+    next,
+    moves,
+    blockedMoves,
+    rejected,
+    ownRingOuts: removed.filter((move) => move.owner === player).length,
+    opponentRingOuts: removed.filter((move) => move.owner === 1 - player).length,
+    losesCore:
+      beforeCore?.owner === player && afterCore?.owner !== player,
+    capturesCore:
+      beforeCore?.owner !== player && afterCore?.owner === player,
+    opponentCoreReplies: opponentCoreEntrants.size,
+    coreCooldown: next.coreCooldown ? { ...next.coreCooldown } : null,
+  };
+}
+
+export function coreResolveAfterAction(core, actingPlayer, rules = {}) {
+  if (
+    rules.ringOutTarget > 0
+    && core.ringScore[actingPlayer] >= rules.ringOutTarget
+  ) {
+    return { winner: actingPlayer, draw: false, reason: "ringout" };
+  }
+  const opponent = 1 - actingPlayer;
+  if (
+    rules.ringOutTarget > 0
+    && core.ringScore[opponent] >= rules.ringOutTarget
+  ) {
+    return { winner: opponent, draw: false, reason: "ringout" };
+  }
+
+  const controlResult = coreResolveControl(
+    core,
+    actingPlayer,
+    rules.controlTurns ?? CONTROL_TURNS,
+  );
+  if (controlResult.winner !== null) {
+    return {
+      winner: controlResult.winner,
+      draw: false,
+      reason: "control",
+    };
+  }
+
+  if (rules.anchor) {
+    for (const piece of core.board) {
+      if (piece?.anchored && piece.owner !== actingPlayer) {
+        delete piece.anchored;
+      }
+    }
+  }
+
+  core.cur = 1 - actingPlayer;
+  core.turn++;
+  const exhausted = exhaustionResult(core, rules);
+  if (exhausted) {
+    return {
+      ...exhausted,
+      reason: exhausted.draw ? "draw" : "exhaustion",
+    };
+  }
+  return { winner: null, draw: false, reason: null };
+}
+
+export function evalCore(core, me) {
+  let value = 0;
+  for (let index = 0; index < N * N; index++) {
+    const piece = core.board[index];
+    if (!piece) continue;
+    const row = Math.floor(index / N);
+    const col = index % N;
+    const distance = Math.abs(row - TARGET_R) + Math.abs(col - TARGET_C);
+    const weight = Math.pow(7 - distance, 2);
+    value += (piece.owner === me ? 1 : -1) * weight;
+  }
+  value += (core.flips[me] - core.flips[1 - me]) * 4;
+  value += (
+    core.stock[me].p + core.stock[me].m
+    - core.stock[1 - me].p - core.stock[1 - me].m
+  ) * 2;
+  value += (
+    (core.ringScore?.[me] ?? 0) - (core.ringScore?.[1 - me] ?? 0)
+  ) * 40;
+  return value;
+}
+
+function strategicEvalCore(core, me) {
+  const opponent = 1 - me;
+  let value = evalCore(core, me);
+  value += (core.control[me] - core.control[opponent]) * 150;
+  value += (
+    (core.ringScore?.[me] ?? 0) - (core.ringScore?.[opponent] ?? 0)
+  ) * 70;
+  const coreOwner = core.board[TI]?.owner;
+  if (coreOwner === me) value += 180 + core.control[me] * 90;
+  if (coreOwner === opponent) value -= 210 + core.control[opponent] * 110;
+  return value;
+}
+
+function outcomeValue(outcome, me, ply = 0) {
+  if (outcome.draw) return 0;
+  if (outcome.winner === me) return 100000 - ply * 100;
+  if (outcome.winner === 1 - me) return -100000 + ply * 100;
+  return null;
+}
+
+function rankImmediateActions(core, me, rules = {}) {
+  const opponent = 1 - me;
+  const actions = coreLegal(core, me, rules);
+  if (actions.length === 0) return [];
+
+  return actions.map((action) => {
+    const beforeCoreOwner = core.board[TI]?.owner;
+    const beforeRingScore = [...(core.ringScore ?? [0, 0])];
+    const next = cloneCore(core);
+    const result = coreApply(next, action, me, rules);
+    let value = evalCore(next, me);
+    const coreOwner = next.board[TI]?.owner;
+    const ownRingOutGain = Math.max(
+      0,
+      next.ringScore[me] - beforeRingScore[me],
+    );
+    const opponentRingOutGain = Math.max(
+      0,
+      next.ringScore[opponent] - beforeRingScore[opponent],
+    );
+    const giftsOpponentCore =
+      beforeCoreOwner !== opponent
+      && coreOwner === opponent;
+    if (coreOwner === me) value += 160 + next.control[me] * 80;
+    if (coreOwner === opponent) value -= 180 + next.control[opponent] * 100;
+    value += ownRingOutGain * 260;
+    value -= opponentRingOutGain * 900;
+    if (giftsOpponentCore) value -= 900;
+    if (rules.ringOutTarget > 0) {
+      if (next.ringScore[me] >= rules.ringOutTarget) value += 2000;
+      if (next.ringScore[opponent] >= rules.ringOutTarget) value -= 2000;
+    }
+    if (action.t === "flip") value -= 3;
+    value += Math.random();
+    return {
+      action,
+      value,
+      next,
+      moves: result.moves,
+      ownRingOutGain,
+      opponentRingOutGain,
+      giftsOpponentCore,
+      coreZoneCount: countCoreZone(next, me),
+      immediateWin:
+        rules.ringOutTarget > 0
+        && next.ringScore[me] >= rules.ringOutTarget,
+    };
+  }).sort((left, right) => right.value - left.value);
+}
+
+export function aiPickActionGreedy(core, me, rules = {}) {
+  const ranked = rankImmediateActions(core, me, rules);
+  return ranked[0]?.action ?? { t: "pass" };
+}
+
+export function countCoreZone(
+  core,
+  player,
+  radius = CORE_ZONE_RADIUS,
+) {
+  let count = 0;
+  for (let index = 0; index < N * N; index++) {
+    if (index === TI || core.board[index]?.owner !== player) continue;
+    const row = Math.floor(index / N);
+    const col = index % N;
+    if (
+      Math.abs(row - TARGET_R) + Math.abs(col - TARGET_C)
+      <= radius
+    ) {
+      count++;
+    }
+  }
+  return count;
+}
+
+export function aiPickActionEasy(
+  core,
+  me,
+  rules = {},
+  { onboarding = false } = {},
+) {
+  const beforeCoreOwner = core.board[TI]?.owner;
+  const beforeCoreZone = countCoreZone(core, me);
+  const beforeRingScore = core.ringScore?.[me] ?? 0;
+  let ranked = rankImmediateActions(core, me, rules)
+    .map((candidate) => {
+      const excessDefense = Math.max(0, candidate.coreZoneCount - 1);
+      const grewDefense = candidate.coreZoneCount > beforeCoreZone;
+      const ownsCore = candidate.next.board[TI]?.owner === me;
+      const ringOutGain = Math.max(
+        0,
+        (candidate.next.ringScore?.[me] ?? 0) - beforeRingScore,
+      );
+      return {
+        ...candidate,
+        ringOutGain,
+        capturesCore: beforeCoreOwner !== me && ownsCore,
+        removesOpponentCore:
+          beforeCoreOwner === 1 - me
+          && candidate.next.board[TI]?.owner !== 1 - me,
+        leavesOpponentCore:
+          beforeCoreOwner === 1 - me
+          && candidate.next.board[TI]?.owner === 1 - me,
+        easyValue:
+          candidate.value
+          - excessDefense * 320
+          - (grewDefense && ownsCore ? 180 : 0)
+          - ringOutGain * 520,
+      };
+    })
+    .sort((left, right) => right.easyValue - left.easyValue);
+  if (ranked.length === 0) return { t: "pass" };
+
+  // 쉬움은 전술적인 빈틈은 보이되, 한 수로 상대 코어를 헌납하거나
+  // 자기 말을 링아웃시키는 명백한 자멸은 안전한 대안이 있으면 하지 않는다.
+  const coreSafe = ranked.filter((candidate) => !candidate.giftsOpponentCore);
+  if (coreSafe.length) ranked = coreSafe;
+  const ringOutSafe = ranked.filter((candidate) =>
+    candidate.opponentRingOutGain === 0);
+  if (ringOutSafe.length) ranked = ringOutSafe;
+
+  // 쉬움도 이미 1/2까지 진행된 상대 코어는 외면하지 않는다.
+  // 나머지 공격·점령 판단에서만 의도적인 실수를 허용한다.
+  if (beforeCoreOwner === 1 - me) {
+    const coreDefenses = ranked.filter((candidate) =>
+      candidate.removesOpponentCore);
+    if (coreDefenses.length) return coreDefenses[0].action;
+  }
+
+  let pool = ranked;
+  if (onboarding && core.turn <= 14) {
+    const delayedCoreDefense = ranked.filter((candidate) =>
+      candidate.next.board[TI]?.owner !== me
+      && candidate.coreZoneCount <= 1
+      && candidate.ringOutGain === 0);
+    if (delayedCoreDefense.length) pool = delayedCoreDefense;
+  } else {
+    const imperfectDefense = ranked.filter((candidate) =>
+      candidate.coreZoneCount <= 1);
+    if (imperfectDefense.length) pool = imperfectDefense;
+
+    const deliberateMistake = Math.random();
+    const nonRingOutChoices = pool.filter((candidate) =>
+      candidate.ringOutGain === 0);
+    if (nonRingOutChoices.length && deliberateMistake < 0.85) {
+      pool = nonRingOutChoices;
+    }
+
+    const nonWinningChoices = pool.filter((candidate) =>
+      !candidate.immediateWin);
+    if (
+      nonWinningChoices.length
+      && pool.some((candidate) => candidate.immediateWin)
+      && deliberateMistake < 0.85
+    ) {
+      pool = nonWinningChoices;
+    }
+
+    const nonCaptureChoices = pool.filter((candidate) =>
+      !candidate.capturesCore);
+    if (
+      nonCaptureChoices.length
+      && pool.some((candidate) => candidate.capturesCore)
+      && deliberateMistake < 0.7
+    ) {
+      pool = nonCaptureChoices;
+    }
+
+    const missedDefense = pool.filter((candidate) =>
+      candidate.leavesOpponentCore);
+    if (
+      beforeCoreOwner === 1 - me
+      && missedDefense.length
+      && deliberateMistake < 0.3
+    ) {
+      pool = missedDefense;
+    }
+  }
+
+  const roll = Math.random();
+  if (roll < (onboarding ? 0.35 : 0.45)) return pool[0].action;
+  if (roll < (onboarding ? 0.75 : 0.82)) {
+    const topChoices = pool.slice(0, Math.min(10, pool.length));
+    return topChoices[Math.floor(Math.random() * topChoices.length)].action;
+  }
+  return pool[Math.floor(Math.random() * pool.length)].action;
+}
+
+export function aiPickActionNormal(core, me, rules = {}) {
+  const opponent = 1 - me;
+  const actions = coreLegal(core, me, rules);
+  if (actions.length === 0) return { t: "pass" };
+
+  let best = null;
+  let bestValue = -Infinity;
+  for (const action of actions) {
+    const next = cloneCore(core);
+    coreApply(next, action, me, rules);
+    const outcome = coreResolveAfterAction(next, me, rules);
+    let value = outcomeValue(outcome, me, 0);
+
+    if (value === null) {
+      const immediateValue = strategicEvalCore(next, me);
+      const replies = coreLegal(next, opponent, rules);
+      let worstReplyValue = immediateValue;
+
+      if (replies.length) {
+        worstReplyValue = Infinity;
+        for (const reply of replies) {
+          const afterReply = cloneCore(next);
+          coreApply(afterReply, reply, opponent, rules);
+          const replyOutcome = coreResolveAfterAction(
+            afterReply,
+            opponent,
+            rules,
+          );
+          const terminal = outcomeValue(replyOutcome, me, 1);
+          const replyValue = terminal ?? strategicEvalCore(afterReply, me);
+          worstReplyValue = Math.min(worstReplyValue, replyValue);
+          if (worstReplyValue <= -99900) break;
+        }
+      }
+      value = immediateValue * 0.25 + worstReplyValue * 0.75;
+    }
+
+    value += Math.random() * 0.001;
+    if (value > bestValue) {
+      bestValue = value;
+      best = action;
+    }
+  }
+  return best ?? { t: "pass" };
+}
+
+export function aiPickActionHard(core, me, rules = {}) {
+  const opponent = 1 - me;
+  const actions = coreLegal(core, me, rules);
+  if (actions.length === 0) return { t: "pass" };
+
+  let best = null;
+  let bestValue = -Infinity;
+  for (const action of actions) {
+    const next = cloneCore(core);
+    coreApply(next, action, me, rules);
+    const outcome = coreResolveAfterAction(next, me, rules);
+    let value = outcomeValue(outcome, me, 0);
+
+    if (value === null) {
+      const immediateValue = strategicEvalCore(next, me);
+      const replyBranches = [];
+
+      for (const reply of coreLegal(next, opponent, rules)) {
+        const afterReply = cloneCore(next);
+        coreApply(afterReply, reply, opponent, rules);
+        const replyOutcome = coreResolveAfterAction(
+          afterReply,
+          opponent,
+          rules,
+        );
+        const terminal = outcomeValue(replyOutcome, me, 1);
+        replyBranches.push({
+          core: afterReply,
+          terminal,
+          value: terminal ?? strategicEvalCore(afterReply, me),
+        });
+      }
+
+      replyBranches.sort((left, right) => left.value - right.value);
+      const dangerousReplies = replyBranches.slice(0, 12);
+      let worstReplyValue = immediateValue;
+
+      if (dangerousReplies.length) {
+        worstReplyValue = Infinity;
+        for (const branch of dangerousReplies) {
+          let branchValue = branch.value;
+          if (branch.terminal === null) {
+            const responses = coreLegal(branch.core, me, rules);
+            if (responses.length) {
+              let bestResponseValue = -Infinity;
+              for (const response of responses) {
+                const afterResponse = cloneCore(branch.core);
+                coreApply(afterResponse, response, me, rules);
+                const responseOutcome = coreResolveAfterAction(
+                  afterResponse,
+                  me,
+                  rules,
+                );
+                const terminal = outcomeValue(responseOutcome, me, 2);
+                bestResponseValue = Math.max(
+                  bestResponseValue,
+                  terminal ?? strategicEvalCore(afterResponse, me),
+                );
+              }
+              branchValue = bestResponseValue;
+            }
+          }
+          worstReplyValue = Math.min(worstReplyValue, branchValue);
+          if (worstReplyValue <= -99900) break;
+        }
+      }
+      value = immediateValue * 0.15 + worstReplyValue * 0.85;
+    }
+
+    value += Math.random() * 0.0001;
+    if (value > bestValue) {
+      bestValue = value;
+      best = action;
+    }
+  }
+  return best ?? { t: "pass" };
+}
+
+export function aiPickAction(
+  core,
+  me,
+  rules = {},
+  { level = "normal", onboarding = false } = {},
+) {
+  if (level === "easy") {
+    return aiPickActionEasy(core, me, rules, { onboarding });
+  }
+  if (level === "greedy") return aiPickActionGreedy(core, me, rules);
+  if (level === "hard") return aiPickActionHard(core, me, rules);
+  return aiPickActionNormal(core, me, rules);
+}
+
+export function exhaustionResult(core, rules = {}) {
+  if (
+    coreLegal(core, 0, rules).length
+    || coreLegal(core, 1, rules).length
+  ) return null;
+  const owner = core.board[TI]?.owner;
+  if (owner === 0 || owner === 1) return { winner: owner, draw: false };
+  return { winner: null, draw: true };
+}

@@ -1,0 +1,758 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import {
+  N,
+  TI,
+  CONTROL_TURNS,
+  FLIP_LIMIT,
+  RING_OUT_TARGET,
+  newRoundCore,
+  cloneCore,
+  computeForceMoves,
+  applyForceMoves,
+  coreLegal,
+  coreApply,
+  corePreviewAction,
+  coreResolveControl,
+  coreResolveAfterAction,
+  aiPickAction,
+  countCoreZone,
+  exhaustionResult,
+} from "../public/polaris-core.mjs";
+
+const at = (row, col) => row * N + col;
+const piece = (pol, owner = 0, id = 1) => ({ pol, owner, id });
+
+test("같은 극은 가장 가까운 말을 한 칸 밀어낸다", () => {
+  const board = Array(N * N).fill(null);
+  board[at(3, 1)] = piece("p");
+  board[at(3, 3)] = piece("p", 1, 2);
+  const moves = computeForceMoves(board, 3, 1);
+  assert.deepEqual(moves, [{ fr: 3, fc: 3, tr: 3, tc: 4, type: "repel" }]);
+  applyForceMoves(board, moves);
+  assert.equal(board[at(3, 3)], null);
+  assert.equal(board[at(3, 4)]?.id, 2);
+});
+
+test("다른 극은 빈칸이 있을 때 한 칸 끌어당긴다", () => {
+  const board = Array(N * N).fill(null);
+  board[at(1, 1)] = piece("p");
+  board[at(1, 4)] = piece("m", 1, 2);
+  applyForceMoves(board, computeForceMoves(board, 1, 1));
+  assert.equal(board[at(1, 4)], null);
+  assert.equal(board[at(1, 3)]?.id, 2);
+});
+
+test("붙어 있는 다른 극은 움직이지 않는다", () => {
+  const board = Array(N * N).fill(null);
+  board[at(2, 2)] = piece("p");
+  board[at(2, 3)] = piece("m", 1, 2);
+  assert.deepEqual(computeForceMoves(board, 2, 2), []);
+});
+
+test("척력 연쇄는 줄 전체를 밀고 가장자리 말을 제거한다", () => {
+  const board = Array(N * N).fill(null);
+  board[at(0, 3)] = piece("p", 0, 1);
+  board[at(0, 4)] = piece("p", 1, 2);
+  board[at(0, 5)] = piece("m", 0, 3);
+  board[at(0, 6)] = piece("p", 1, 4);
+  const applied = applyForceMoves(board, computeForceMoves(board, 0, 3));
+  assert.equal(applied.some((move) => move.id === 4 && move.removed), true);
+  assert.equal(board[at(0, 4)], null);
+  assert.equal(board[at(0, 5)]?.id, 2);
+  assert.equal(board[at(0, 6)]?.id, 3);
+  assert.deepEqual(
+    applied.map(({ id, owner, pol, fr, fc, tr, tc, removed = false }) => ({
+      id, owner, pol, fr, fc, tr, tc, removed,
+    })),
+    [
+      { id: 4, owner: 1, pol: "p", fr: 0, fc: 6, tr: 0, tc: 7, removed: true },
+      { id: 3, owner: 0, pol: "m", fr: 0, fc: 5, tr: 0, tc: 6, removed: false },
+      { id: 2, owner: 1, pol: "p", fr: 0, fc: 4, tr: 0, tc: 5, removed: false },
+    ],
+  );
+});
+
+test("ANCHOR 실험에서는 보호된 코어 말이 한 번의 자력을 막는다", () => {
+  const board = Array(N * N).fill(null);
+  board[at(3, 1)] = piece("p", 1, 1);
+  board[TI] = { ...piece("p", 0, 2), anchored: true };
+  const moves = computeForceMoves(board, 3, 1);
+  const applied = applyForceMoves(board, moves, { respectAnchors: true });
+  assert.equal(applied.length, 0);
+  assert.equal(board[TI]?.id, 2);
+});
+
+test("ANCHOR 실험에서 코어에 새로 들어온 말은 보호 상태가 된다", () => {
+  const core = newRoundCore();
+  core.board[at(3, 4)] = piece("p", 0, 1);
+  coreApply(core, { t: "place", pol: "p", r: 3, c: 6 }, 0, { anchor: true });
+  assert.equal(core.board[TI]?.id, 1);
+  assert.equal(core.board[TI]?.anchored, true);
+});
+
+test("코어에서 밀려난 플레이어는 다음 자기 턴에 어떤 축으로도 재진입할 수 없다", () => {
+  const rules = { coreReentryCooldown: true };
+  const core = newRoundCore();
+  core.board[TI] = piece("p", 1, 31);
+  core.board[at(2, 3)] = piece("p", 1, 32);
+  core.board[at(0, 2)] = piece("m", 1, 33);
+
+  coreApply(core, { t: "place", pol: "p", r: 3, c: 1 }, 0, rules);
+  assert.equal(core.board[at(3, 4)]?.id, 31);
+  assert.deepEqual(core.coreCooldown, { player: 1 });
+  coreResolveAfterAction(core, 0, rules);
+
+  const sameAxis = cloneCore(core);
+  const beforeSameAxis = cloneCore(sameAxis);
+  const blocked = coreApply(
+    sameAxis,
+    { t: "place", pol: "m", r: 3, c: 2 },
+    1,
+    rules,
+  );
+  assert.equal(blocked.rejected, true);
+  assert.equal(blocked.blockedMoves.length, 1);
+  assert.deepEqual(sameAxis, beforeSameAxis);
+  assert.equal(sameAxis.board[at(0, 2)]?.id, 33);
+  assert.deepEqual(sameAxis.coreCooldown, { player: 1 });
+
+  const otherAxis = cloneCore(core);
+  const beforeOtherAxis = cloneCore(otherAxis);
+  const crossBlocked = coreApply(
+    otherAxis,
+    { t: "place", pol: "p", r: 0, c: 3 },
+    1,
+    rules,
+  );
+  assert.equal(crossBlocked.rejected, true);
+  assert.equal(crossBlocked.blockedMoves.length, 1);
+  assert.deepEqual(otherAxis, beforeOtherAxis);
+
+  const allowedReplies = coreLegal(core, 1, rules);
+  assert.equal(
+    allowedReplies.some((reply) =>
+      reply.t === "place"
+      && reply.pol === "m"
+      && reply.r === 3
+      && reply.c === 2),
+    false,
+  );
+  assert.equal(
+    allowedReplies.some((reply) =>
+      reply.t === "place"
+      && reply.pol === "p"
+      && reply.r === 0
+      && reply.c === 3),
+    false,
+  );
+  for (const reply of allowedReplies) {
+    const response = cloneCore(core);
+    const result = coreApply(response, reply, 1, rules);
+    assert.equal(result.rejected, false);
+    assert.notEqual(
+      response.board[TI]?.owner,
+      1,
+      `쿨다운 중 재진입 수가 남아 있음: ${JSON.stringify(reply)}`,
+    );
+  }
+
+  const released = cloneCore(core);
+  released.coreCooldown = null;
+  coreApply(
+    released,
+    { t: "place", pol: "m", r: 3, c: 2 },
+    1,
+    rules,
+  );
+  assert.equal(released.board[TI]?.id, 31);
+});
+
+test("보드 밖으로 나간 말의 상대 플레이어가 링아웃 점수를 얻는다", () => {
+  const core = newRoundCore();
+  core.board[at(0, 6)] = piece("p", 1, 1);
+  coreApply(
+    core,
+    { t: "place", pol: "p", r: 0, c: 5 },
+    0,
+    { ringOutTarget: 4 },
+  );
+  assert.deepEqual(core.ringScore, [1, 0]);
+  assert.equal(core.board[at(0, 6)], null);
+  assert.equal(core.board[at(0, 5)]?.owner, 0);
+});
+
+test("빈 코어는 양쪽 CONTROL 표시를 즉시 0으로 만든다", () => {
+  const core = newRoundCore();
+  core.control = [2, 1];
+  const result = coreResolveControl(core, 0);
+  assert.deepEqual(result.control, [0, 0]);
+  assert.equal(result.owner, null);
+  assert.equal(result.winner, null);
+});
+
+test("코어 소유자가 바뀌면 이전 CONTROL은 지우고 새 점령은 1부터 시작한다", () => {
+  const core = newRoundCore();
+  core.control = [2, 0];
+  core.board[TI] = piece("m", 1, 7);
+  const result = coreResolveControl(core, 0);
+  assert.deepEqual(result.control, [0, 1]);
+  assert.equal(result.owner, 1);
+  assert.equal(result.advanced, true);
+});
+
+test("CONTROL 목표는 규칙별로 3 또는 2를 적용할 수 있다", () => {
+  const control3 = newRoundCore();
+  control3.board[TI] = piece("p", 0, 7);
+  control3.control = [1, 0];
+  assert.equal(coreResolveControl(control3, 1, 3).winner, null);
+  assert.equal(control3.control[0], 2);
+
+  const control2 = newRoundCore();
+  control2.board[TI] = piece("p", 0, 8);
+  control2.control = [1, 0];
+  assert.equal(coreResolveControl(control2, 1, 2).winner, 0);
+  assert.equal(control2.control[0], 2);
+});
+
+test("턴 종료 판정은 CONTROL 목표 수를 규칙에서 읽는다", () => {
+  const core = newRoundCore();
+  core.board[TI] = piece("m", 1, 9);
+  core.control = [0, 1];
+  const result = coreResolveAfterAction(core, 0, {
+    controlTurns: 2,
+    ringOutTarget: RING_OUT_TARGET,
+  });
+  assert.equal(result.winner, 1);
+  assert.equal(result.reason, "control");
+});
+
+test("수 프리뷰는 원본을 바꾸지 않고 링아웃과 코어 상실을 알려준다", () => {
+  const ringCore = newRoundCore();
+  ringCore.board[at(0, 6)] = piece("p", 1, 11);
+  const ringPreview = corePreviewAction(
+    ringCore,
+    { t: "place", pol: "p", r: 0, c: 5 },
+    0,
+    { ringOutTarget: RING_OUT_TARGET },
+  );
+  assert.equal(ringPreview.opponentRingOuts, 1);
+  assert.equal(ringPreview.ownRingOuts, 0);
+  assert.equal(ringCore.board[at(0, 6)]?.id, 11);
+  assert.equal(ringCore.stock[0].p, 5);
+
+  const coreLoss = newRoundCore();
+  coreLoss.board[TI] = piece("p", 0, 12);
+  const lossPreview = corePreviewAction(
+    coreLoss,
+    { t: "place", pol: "p", r: 3, c: 1 },
+    0,
+  );
+  assert.equal(lossPreview.losesCore, true);
+  assert.equal(coreLoss.board[TI]?.id, 12);
+});
+
+test("자기 수로 자기 말이 링아웃되면 상대 점수가 오르고 즉시 승리할 수 있다", () => {
+  const core = newRoundCore();
+  core.ringScore = [0, RING_OUT_TARGET - 1];
+  core.board[at(0, 6)] = piece("p", 0, 71);
+  coreApply(
+    core,
+    { t: "place", pol: "p", r: 0, c: 5 },
+    0,
+    { ringOutTarget: RING_OUT_TARGET },
+  );
+  assert.deepEqual(core.ringScore, [0, RING_OUT_TARGET]);
+  assert.deepEqual(
+    coreResolveAfterAction(core, 0, { ringOutTarget: RING_OUT_TARGET }),
+    { winner: 1, draw: false, reason: "ringout" },
+  );
+});
+
+test("다음 턴 코어 진입 수는 행동 수가 아니라 고유 진입 말 수로 센다", () => {
+  const core = newRoundCore();
+  core.board[at(3, 4)] = piece("p", 0, 81);
+  core.board[at(3, 2)] = piece("p", 1, 82);
+  const preview = corePreviewAction(
+    core,
+    { t: "place", pol: "p", r: 3, c: 6 },
+    0,
+    { ringOutTarget: RING_OUT_TARGET, coreReentryCooldown: true },
+  );
+  assert.equal(preview.capturesCore, true);
+  assert.equal(preview.opponentCoreReplies, 1);
+});
+
+test("내 수가 이미 상대를 코어에 넣었다면 다음 턴 재진입 수로 중복 계산하지 않는다", () => {
+  const core = newRoundCore();
+  core.board[at(3, 4)] = piece("p", 1, 91);
+  const preview = corePreviewAction(
+    core,
+    { t: "place", pol: "p", r: 3, c: 6 },
+    0,
+    { ringOutTarget: RING_OUT_TARGET, coreReentryCooldown: true },
+  );
+  assert.equal(preview.next.board[TI]?.owner, 1);
+  assert.equal(preview.opponentCoreReplies, 0);
+});
+
+test("컴퓨터는 한 수로 링아웃 승리가 가능하면 그 수를 선택한다", () => {
+  const core = newRoundCore();
+  core.ringScore = [0, RING_OUT_TARGET - 1];
+  core.board[at(0, 6)] = piece("p", 0, 1);
+  const action = aiPickAction(cloneCore(core), 1, {
+    ringOutTarget: RING_OUT_TARGET,
+  });
+  coreApply(core, action, 1, { ringOutTarget: RING_OUT_TARGET });
+  assert.equal(core.ringScore[1] >= RING_OUT_TARGET, true);
+});
+
+test("보통 컴퓨터는 상대의 다음 링아웃 승리를 막는다", () => {
+  const core = newRoundCore();
+  core.cur = 1;
+  core.ringScore = [RING_OUT_TARGET - 1, 0];
+  core.stock[0] = { p: 1, m: 0 };
+  core.flips[0] = 0;
+  core.board[at(0, 6)] = piece("p", 1, 1);
+  const rules = { ringOutTarget: RING_OUT_TARGET };
+  const action = aiPickAction(cloneCore(core), 1, rules);
+  coreApply(core, action, 1, rules);
+  const ownOutcome = coreResolveAfterAction(core, 1, rules);
+  assert.notEqual(ownOutcome.winner, 0);
+
+  for (const reply of coreLegal(core, 0)) {
+    const next = cloneCore(core);
+    coreApply(next, reply, 0, rules);
+    const outcome = coreResolveAfterAction(next, 0, rules);
+    assert.notEqual(outcome.winner, 0);
+  }
+});
+
+test("보통 컴퓨터는 코어 점령 승리 직전의 말을 밀어낸다", () => {
+  const core = newRoundCore();
+  core.cur = 1;
+  core.board[TI] = piece("p", 0, 1);
+  core.control = [CONTROL_TURNS - 1, 0];
+  const action = aiPickAction(cloneCore(core), 1, {
+    controlTurns: CONTROL_TURNS,
+    ringOutTarget: RING_OUT_TARGET,
+  });
+  coreApply(core, action, 1, {
+    controlTurns: CONTROL_TURNS,
+    ringOutTarget: RING_OUT_TARGET,
+  });
+  const outcome = coreResolveAfterAction(core, 1, {
+    controlTurns: CONTROL_TURNS,
+    ringOutTarget: RING_OUT_TARGET,
+  });
+  assert.notEqual(outcome.winner, 0);
+  assert.notEqual(core.board[TI]?.owner, 0);
+});
+
+test("쉬움은 같은 판에서 보통·어려움과 다른 안전 우선 수를 고른다", () => {
+  const core = newRoundCore();
+  core.cur = 1;
+  core.turn = 12;
+  core.stock = [{ p: 1, m: 3 }, { p: 3, m: 2 }];
+  [
+    [0, 3, "p", 1],
+    [1, 5, "p", 0],
+    [1, 6, "m", 1],
+    [2, 5, "m", 0],
+    [4, 1, "m", 1],
+    [4, 4, "p", 0],
+    [4, 6, "p", 0],
+    [5, 1, "p", 1],
+    [5, 4, "m", 1],
+    [5, 6, "m", 0],
+    [6, 5, "p", 0],
+  ].forEach(([row, col, pol, owner], index) => {
+    core.board[at(row, col)] = piece(pol, owner, index + 1);
+  });
+
+  const rules = {
+    controlTurns: CONTROL_TURNS,
+    ringOutTarget: RING_OUT_TARGET,
+  };
+  const originalRandom = Math.random;
+  Math.random = () => 0.314159;
+  try {
+    const easy = aiPickAction(cloneCore(core), 1, rules, { level: "easy" });
+    const normal = aiPickAction(cloneCore(core), 1, rules, { level: "normal" });
+    const hard = aiPickAction(cloneCore(core), 1, rules, { level: "hard" });
+    assert.notDeepEqual(easy, normal);
+    assert.notDeepEqual(easy, hard);
+  } finally {
+    Math.random = originalRandom;
+  }
+});
+
+test("쉬움은 코어 반경 2칸에 두 번째 방어 자석을 우선 쌓지 않는다", () => {
+  const core = newRoundCore();
+  core.cur = 1;
+  core.board[at(3, 2)] = piece("p", 1, 41);
+  core.board[at(2, 3)] = piece("m", 1, 42);
+  const rules = {
+    controlTurns: CONTROL_TURNS,
+    ringOutTarget: RING_OUT_TARGET,
+    coreReentryCooldown: true,
+  };
+  const originalRandom = Math.random;
+  Math.random = () => 0;
+  try {
+    const action = aiPickAction(cloneCore(core), 1, rules, { level: "easy" });
+    coreApply(core, action, 1, rules);
+    assert.equal(countCoreZone(core, 1) <= 1, true);
+  } finally {
+    Math.random = originalRandom;
+  }
+});
+
+test("쉬움은 잡을 수 있는 코어도 명시적인 확률로 놓친다", () => {
+  const core = newRoundCore();
+  core.cur = 1;
+  core.turn = 16;
+  core.board[at(3, 4)] = piece("p", 1, 43);
+  const rules = {
+    controlTurns: CONTROL_TURNS,
+    ringOutTarget: RING_OUT_TARGET,
+    coreReentryCooldown: true,
+  };
+  const originalRandom = Math.random;
+  Math.random = () => 0;
+  try {
+    const action = aiPickAction(cloneCore(core), 1, rules, { level: "easy" });
+    coreApply(core, action, 1, rules);
+    assert.notEqual(core.board[TI]?.owner, 1);
+  } finally {
+    Math.random = originalRandom;
+  }
+});
+
+test("쉬움은 즉시 링아웃 승리도 대부분 놓친다", () => {
+  const core = newRoundCore();
+  core.cur = 1;
+  core.turn = 16;
+  core.board[at(0, 6)] = piece("p", 0, 51);
+  const rules = {
+    controlTurns: CONTROL_TURNS,
+    ringOutTarget: RING_OUT_TARGET,
+    coreReentryCooldown: true,
+  };
+  const originalRandom = Math.random;
+  Math.random = () => 0;
+  try {
+    const action = aiPickAction(cloneCore(core), 1, rules, { level: "easy" });
+    coreApply(core, action, 1, rules);
+    assert.equal(core.ringScore[1], 0);
+  } finally {
+    Math.random = originalRandom;
+  }
+});
+
+test("쉬움도 상대 코어 1/2를 밀어낼 수 있으면 반드시 방어한다", () => {
+  const core = newRoundCore();
+  core.cur = 1;
+  core.turn = 4;
+  core.control = [CONTROL_TURNS - 1, 0];
+  core.board[TI] = piece("p", 0, 61);
+  const rules = {
+    controlTurns: CONTROL_TURNS,
+    ringOutTarget: RING_OUT_TARGET,
+    coreReentryCooldown: true,
+  };
+  const originalRandom = Math.random;
+  Math.random = () => 0.999;
+  try {
+    const action = aiPickAction(cloneCore(core), 1, rules, {
+      level: "easy",
+      onboarding: true,
+    });
+    coreApply(core, action, 1, rules);
+    assert.notEqual(core.board[TI]?.owner, 0);
+  } finally {
+    Math.random = originalRandom;
+  }
+});
+
+test("쉬움은 안전한 수가 있으면 상대 말을 코어에 넣어주는 FLIP을 고르지 않는다", () => {
+  const core = newRoundCore();
+  core.cur = 1;
+  core.turn = 16;
+  core.board[at(3, 2)] = piece("p", 1, 101);
+  core.board[at(3, 4)] = piece("p", 0, 102);
+  const rules = {
+    controlTurns: CONTROL_TURNS,
+    ringOutTarget: RING_OUT_TARGET,
+    coreReentryCooldown: true,
+  };
+  const originalRandom = Math.random;
+  Math.random = () => 0.999;
+  try {
+    const action = aiPickAction(cloneCore(core), 1, rules, { level: "easy" });
+    coreApply(core, action, 1, rules);
+    assert.notEqual(core.board[TI]?.owner, 0);
+  } finally {
+    Math.random = originalRandom;
+  }
+});
+
+test("쉬움은 안전한 수가 있으면 자기 말을 링아웃시키지 않는다", () => {
+  const core = newRoundCore();
+  core.cur = 1;
+  core.turn = 16;
+  core.board[at(0, 0)] = piece("p", 1, 111);
+  const rules = {
+    controlTurns: CONTROL_TURNS,
+    ringOutTarget: RING_OUT_TARGET,
+    coreReentryCooldown: true,
+  };
+  const originalRandom = Math.random;
+  Math.random = () => 0.999;
+  try {
+    const action = aiPickAction(cloneCore(core), 1, rules, { level: "easy" });
+    coreApply(core, action, 1, rules);
+    assert.equal(core.ringScore[0], 0);
+  } finally {
+    Math.random = originalRandom;
+  }
+});
+
+test("첫 쉬움 대전은 14턴까지 코어 점령과 밀집 수비를 늦춘다", () => {
+  const core = newRoundCore();
+  core.cur = 1;
+  core.turn = 6;
+  const rules = {
+    controlTurns: CONTROL_TURNS,
+    ringOutTarget: RING_OUT_TARGET,
+    coreReentryCooldown: true,
+  };
+  const originalRandom = Math.random;
+  Math.random = () => 0;
+  try {
+    const action = aiPickAction(cloneCore(core), 1, rules, {
+      level: "easy",
+      onboarding: true,
+    });
+    coreApply(core, action, 1, rules);
+    assert.notEqual(core.board[TI]?.owner, 1);
+    assert.equal(countCoreZone(core, 1) <= 1, true);
+  } finally {
+    Math.random = originalRandom;
+  }
+});
+
+test("제로 코어에는 직접 배치할 수 없다", () => {
+  const core = newRoundCore();
+  assert.equal(
+    coreLegal(core, 0).some((action) => action.t === "place" && action.r * N + action.c === TI),
+    false,
+  );
+});
+
+test("제로 코어 위 말은 FLIP할 수 없다", () => {
+  const core = newRoundCore();
+  core.board[TI] = piece("p", 0);
+  assert.equal(
+    coreLegal(core, 0).some((action) => action.t === "flip" && action.r * N + action.c === TI),
+    false,
+  );
+});
+
+test("FLIP은 플레이어당 세 번이고 사용할 때 감소한다", () => {
+  const core = newRoundCore();
+  core.board[at(0, 0)] = piece("p", 0);
+  assert.equal(core.flips[0], FLIP_LIMIT);
+  coreApply(core, { t: "flip", r: 0, c: 0 }, 0);
+  assert.equal(core.flips[0], FLIP_LIMIT - 1);
+  core.flips[0] = 0;
+  assert.equal(coreLegal(core, 0).some((action) => action.t === "flip"), false);
+});
+
+test("에너지 상태가 없고, 말과 FLIP을 소진하면 행동이 끝난다", () => {
+  const core = newRoundCore();
+  assert.equal("energy" in core, false);
+  core.stock[0] = { p: 0, m: 0 };
+  core.stock[1] = { p: 0, m: 0 };
+  core.flips = [0, 0];
+  assert.equal(coreLegal(core, 0).length, 0);
+  assert.equal(coreLegal(core, 1).length, 0);
+  assert.deepEqual(exhaustionResult(core), { winner: null, draw: true });
+  core.board[TI] = piece("m", 1);
+  assert.deepEqual(exhaustionResult(core), { winner: 1, draw: false });
+});
+
+test("인터랙티브 튜토리얼은 다섯 핵심 규칙을 안내한다", () => {
+  const html = readFileSync(
+    new URL("../public/polaris.html", import.meta.url),
+    "utf8",
+  );
+  assert.match(html, /id="startTutorial"/);
+  assert.match(html, /같은 극은 밀어낸다/);
+  assert.match(html, /다른 극은 끌어당긴다/);
+  assert.match(html, /가장자리에서 RING OUT/);
+  assert.match(html, /제로 코어 점령/);
+  assert.match(html, /FLIP으로 관계를 뒤집는다/);
+  assert.match(html, /id="tutorialCompleteScreen"/);
+});
+
+test("말 소유권은 글자 배지 없이 중립색 선 모양으로 구분한다", () => {
+  const html = readFileSync(
+    new URL("../public/polaris.html", import.meta.url),
+    "utf8",
+  );
+  assert.match(html, /\.piece\.own-0 \.disc\{[\s\S]*border:3px solid #f4f7ff/);
+  assert.match(html, /\.piece\.own-1\.pol-p \.disc\{[\s\S]*border:3px dashed #d7deed/);
+  assert.doesNotMatch(html, /owner-badge/);
+  assert.match(html, /채운 원·이중 실선 = 내 말/);
+  assert.match(html, /빈 원·점선 = 컴퓨터 말/);
+  assert.doesNotMatch(html, /채운 구슬과 금색 링 = 나/);
+});
+
+test("튜토리얼 종료와 연속 입력은 없는 단계의 hint를 읽지 않는다", () => {
+  const html = readFileSync(
+    new URL("../public/polaris.html", import.meta.url),
+    "utf8",
+  );
+  assert.match(html, /function currentTutorialStep\(\)/);
+  assert.match(html, /currentTutorialStep\(\)\?\.hint\?\?'훈련 단계를 준비 중입니다\.'/);
+  assert.match(html, /function chooseMode\(mode\)\{\s*if\(!humanTurn\(\)\) return;/);
+  assert.doesNotMatch(html, /TUTORIAL_STEPS\[tutorialStep\]\.hint/);
+  assert.match(html, /function doAction\(act\)\{\s*if\(!S\|\|S\.over\|\|busy\) return;/);
+  assert.match(html, /actionToken!==actionGeneration/);
+  assert.match(html, /\.board-wrap\.input-locked \.grid\{pointer-events:none;\}/);
+});
+
+test("상대 코어 점령은 지속 경고하고 데스크톱 프리뷰를 안내한다", () => {
+  const html = readFileSync(
+    new URL("../public/polaris.html", import.meta.url),
+    "utf8",
+  );
+  assert.match(html, /id="coreAlert" role="alert" aria-live="assertive"/);
+  assert.match(html, /classList\.toggle\('core-danger',opponentThreat\)/);
+  assert.match(html, /코어 \$\{control\}\/\$\{CONTROL_TURNS\} · 이번 턴 밀어내기/);
+  assert.match(html, /마우스를 올려 이동 미리보기 · 클릭해 실행/);
+});
+
+test("시작 화면의 세 난이도는 선택값을 실제 컴퓨터 탐색에 전달한다", () => {
+  const html = readFileSync(
+    new URL("../public/polaris.html", import.meta.url),
+    "utf8",
+  );
+  assert.match(html, /data-level="easy"[\s\S]*같은 자원 · 안전한 실수/);
+  assert.match(html, /data-level="normal"[\s\S]*상대 응수 예측/);
+  assert.match(html, /data-level="hard"[\s\S]*재대응 계산/);
+  assert.match(html, /let selectedAiLevel='easy'/);
+  assert.match(html, /level:S\.aiLevel\?\?'normal'/);
+  assert.match(html, /onboarding:Boolean\(S\.onboarding\)/);
+  assert.match(html, /FIRST_AI_MATCH_KEY='polaris-first-ai-match-v7'/);
+  assert.doesNotMatch(html, /S\.stock\[1\]=\{p:[34],m:[34]\}/);
+  assert.match(html, /setUiMode\('p'\);\s*setMsg\(onboarding/);
+  assert.match(html, /S\?\.onboarding&&S\.turn===1&&S\.cur===0/);
+  assert.match(html, /첫 실전 도움 적용 · \$\{detail\}/);
+  assert.match(html, /newMatch\('ai',selectedAiLevel\)/);
+});
+
+test("코어 쿨다운과 다음 턴 재진입 위험을 규칙·프리뷰에 표시한다", () => {
+  const html = readFileSync(
+    new URL("../public/polaris.html", import.meta.url),
+    "utf8",
+  );
+  assert.match(html, /coreReentryCooldown:true/);
+  assert.match(html, /어떤 축으로도 코어에 재진입할 수 없다/);
+  assert.match(html, /다음 턴 상대 코어 진입 수/);
+  assert.match(html, /CORE LOCK/);
+  assert.match(html, /ACTION CANCELLED/);
+  assert.match(html, /턴과 자석은 그대로입니다/);
+  assert.match(html, /finishMatch\(controlResult\.winner,'제로 코어 점령 성공',520\)/);
+});
+
+test("승리 화면은 임시 배너를 제거하고 2인전 코어 소유자를 P1·P2로 표시한다", () => {
+  const html = readFileSync(
+    new URL("../public/polaris.html", import.meta.url),
+    "utf8",
+  );
+  assert.match(html, /function clearFinishSignals\(\)/);
+  assert.match(html, /document\.querySelectorAll\('\.banner'\)\.forEach\(banner=>banner\.remove\(\)\)/);
+  assert.match(html, /clearFinishSignals\(\);\s*const win0=/);
+  assert.match(html, /`\$\{ownerLabel\(owner\)\} \$\{control\}\/\$\{CONTROL_TURNS\}`/);
+  assert.match(html, /`\$\{ownerLabel\(owner\)\} 코어 점령/);
+  assert.match(html, /white-space:nowrap; overflow:hidden; text-overflow:ellipsis/);
+  assert.match(html, /function clearBanners\(\)/);
+  assert.match(html, /bannerQueue\.some\(item=>item\.text===text\)/);
+  assert.match(html, /top:max\(70px,calc\(env\(safe-area-inset-top\) \+ 54px\)\)/);
+});
+
+test("운영 iframe과 코어 모듈은 릴리스 번호로 캐시를 우회한다", () => {
+  const page = readFileSync(
+    new URL("../app/page.tsx", import.meta.url),
+    "utf8",
+  );
+  const html = readFileSync(
+    new URL("../public/polaris.html", import.meta.url),
+    "utf8",
+  );
+  assert.match(page, /polaris\.html\?release=23/);
+  assert.match(html, /polaris-core\.mjs\?release=23/);
+});
+
+test("패배 화면은 원인별 한 수 팁과 쉬움 재도전을 제공한다", () => {
+  const html = readFileSync(
+    new URL("../public/polaris.html", import.meta.url),
+    "utf8",
+  );
+  assert.match(html, /id="endAdvice" role="status" aria-live="polite"/);
+  assert.match(html, /id="retryEasyBtn"[\s\S]*쉬움으로 다시 도전/);
+  assert.match(html, /가장자리의 내 말부터 확인하세요/);
+  assert.match(html, /코어 1\/2 경고가 뜨면/);
+  assert.match(html, /newMatch\('ai','easy'\)/);
+  assert.match(html, /function newMatch\(mode,aiLevel=selectedAiLevel\)\{[\s\S]*busy=false;[\s\S]*pendingCell=null;/);
+});
+
+test("체인 반응은 번호와 출발·도착 또는 링아웃 경로를 화면에 남긴다", () => {
+  const html = readFileSync(
+    new URL("../public/polaris.html", import.meta.url),
+    "utf8",
+  );
+  assert.match(html, /id="reactionLog" role="log" aria-live="polite"/);
+  assert.match(html, /체인 \$\{moves\.length\}단계/);
+  assert.match(html, /move\.removed\?'RING OUT':cellName\(move\.tr,move\.tc\)/);
+  assert.match(html, /renderReactionLog\(applied\)/);
+  assert.match(html, /step\.style\.animationDelay=`\$\{index\*120\}ms`/);
+});
+
+test("튜토리얼의 밀기·당기기·링아웃·코어·FLIP 예제가 실제 규칙대로 작동한다", () => {
+  const repel = newRoundCore();
+  repel.board[at(1, 3)] = piece("p", 1, 21);
+  coreApply(repel, { t: "place", pol: "p", r: 1, c: 1 }, 0);
+  assert.equal(repel.board[at(1, 4)]?.id, 21);
+
+  const attract = newRoundCore();
+  attract.board[at(2, 4)] = piece("p", 1, 22);
+  coreApply(attract, { t: "place", pol: "m", r: 2, c: 1 }, 0);
+  assert.equal(attract.board[at(2, 3)]?.id, 22);
+
+  const ringOut = newRoundCore();
+  ringOut.board[at(0, 6)] = piece("p", 1, 23);
+  coreApply(
+    ringOut,
+    { t: "place", pol: "p", r: 0, c: 5 },
+    0,
+    { ringOutTarget: RING_OUT_TARGET },
+  );
+  assert.equal(ringOut.board[at(0, 6)], null);
+  assert.equal(ringOut.ringScore[0], 1);
+
+  const capture = newRoundCore();
+  capture.board[at(3, 4)] = piece("p", 0, 24);
+  coreApply(capture, { t: "place", pol: "p", r: 3, c: 6 }, 0);
+  assert.equal(capture.board[TI]?.id, 24);
+
+  const flip = newRoundCore();
+  flip.board[at(1, 3)] = piece("p", 0, 25);
+  flip.board[at(1, 5)] = piece("p", 1, 26);
+  coreApply(flip, { t: "flip", r: 1, c: 3 }, 0);
+  assert.equal(flip.board[at(1, 3)]?.pol, "m");
+  assert.equal(flip.board[at(1, 4)]?.id, 26);
+});
