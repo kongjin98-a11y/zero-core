@@ -915,3 +915,21 @@ test("화면이 자력을 계산할 때도 GAME_RULES를 그대로 넘긴다", (
   );
   assert.doesNotMatch(html, /computeForceMoves\(S\.board,act\.r,act\.c\)/);
 });
+
+test("좁은 화면 전용 규칙이 패널 넘침과 배너·타이틀 겹침을 막는다", () => {
+  const html = readFileSync(
+    new URL("../public/polaris.html", import.meta.url),
+    "utf8",
+  );
+  // 320px에서 패널 한 줄이 가로로 넘쳐 RING OUT 점수가 화면 밖으로 잘렸고,
+  // 그 가로 넘침이 배너 정렬(left:50%)까지 화면 밖으로 밀어냈다.
+  assert.match(html, /@media \(max-width:400px\)\{/);
+  assert.match(html, /\.panel\{flex-wrap:wrap;/);
+  // 가장 긴 배너 문구가 말줄임으로 잘리지 않도록 좁은 화면에서 자간을 좁힌다.
+  assert.match(html, /\.banner\{letter-spacing:\.03em;/);
+  // 타이틀 자간이 넓어 TURN 배지와 겹쳤다.
+  assert.match(html, /h1\{letter-spacing:\.2em;/);
+  // 배너는 여전히 보드 밖 고정 영역에 한 줄로 둔다 (QA B2 수정 방향 유지).
+  assert.match(html, /\.banner\{[\s\S]*position:fixed/);
+  assert.match(html, /\.banner\{[\s\S]*white-space:nowrap/);
+});
