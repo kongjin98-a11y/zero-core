@@ -178,6 +178,9 @@
   .arr-attract{stroke:var(--blue-glow); }
   .arr-repel{stroke:var(--red-glow);}
   .arr{stroke-width:5; fill:none; opacity:.95; stroke-dasharray:14 7; filter:drop-shadow(0 0 4px rgba(150,190,255,.5)); animation:forceFlow .38s linear infinite;}
+  /* 연쇄 재활성화 화살표. 극성 색은 그대로 두고 잘게 끊긴 가는 선으로
+     '직접 마주한 말이 아니라 건너편에서 다시 작동한 힘'임을 알린다. */
+  .arr-relay{stroke-width:3; stroke-dasharray:4 8; opacity:.85;}
   .force-step-bg{stroke-width:2; fill:#071020;}
   .force-step-bg.attract{stroke:var(--blue-glow);}
   .force-step-bg.repel{stroke:var(--red-glow);}
@@ -267,6 +270,13 @@
   .reaction-step.attract{border-color:rgba(93,160,255,.68);color:#b7d3ff;}
   .reaction-step.repel{border-color:rgba(255,85,112,.62);color:#ffc1cb;}
   .reaction-step.ringout{border-color:#ff334f;background:rgba(63,4,16,.86);color:#ffd6dc;}
+  /* 연쇄 재활성화로 움직인 말. 색은 극성 전용이고 금색은 코어 전용이므로
+     새 색을 쓰지 않고 형태(점선 테두리·빈 번호)로만 구분한다.
+     기본 자력 규칙의 일부이므로 보너스처럼 과장하지 않고 원인만 알린다. */
+  .reaction-step.relay{border-style:dashed;}
+  .reaction-step.relay .reaction-number{
+    background:transparent; border:1px solid currentColor; color:inherit;
+  }
   .reaction-number{
     display:inline-grid; place-items:center; width:16px; height:16px; margin-right:4px;
     border-radius:50%; background:#15213c; color:#fff; font-size:9px; font-weight:900;
@@ -566,6 +576,8 @@
       · 코어 말에 보호막은 생기지 않는다. 상대는 평소처럼 자력으로 밀어낼 수 있다.<br>
       · 코어에서 밀려난 플레이어는 다음 자기 턴 동안 <b class="g">어떤 축으로도 코어에 재진입할 수 없다</b>. 상대 코어 말을 밀어내는 행동은 가능하다.<br>
       · 상대 자석이 보드 밖으로 나갈 때마다 내 RING OUT 점수가 오른다. 상대가 자기 수로 자멸한 경우도 포함하며, <b class="g">4점이면 즉시 승리</b>한다.<br>
+      · 점수는 <b>누가 밀었는지와 무관하게 떨어진 말의 소유자 기준</b>이다. 내 수로 내 말을 떨어뜨리면 <b>상대</b> 점수가 오른다.<br>
+      · 연쇄 재활성화로 움직인 말은 이동 기록에 <b>RELAY</b>로 표시되고, 화살표도 잘게 끊긴 가는 선으로 구분된다.<br>
       · 양쪽 모두 +5 / −5개로 시작한다. 쉬움은 명백한 자멸을 피하고 상대 코어 1/2를 우선 방어하지만 공격에서는 빈틈을 보인다. FLIP은 플레이어마다 3회. 코어 위 말은 FLIP할 수 없다.<br>
       · 양쪽 행동을 모두 소진하면 코어 소유자가 승리한다. 코어가 비어 있으면 무승부.<br>
       · <b>색은 극성</b>: 빨강 + / 파랑 −. <b>형태는 소유자</b>: 채운 원·이중 실선 = 내 말 / 빈 원·점선 = 컴퓨터 말.<br>
@@ -724,6 +736,7 @@ function newMatch(mode,aiLevel=selectedAiLevel){
   tutorialStep=-1;
   busy=false;
   pendingCell=null;
+  coreDefenseChance=null;
   $('tutorialCoach').classList.remove('active');
   $('tutorialCompleteScreen').style.display='none';
   const onboarding=mode==='ai'&&aiLevel==='easy'&&firstAiMatchPending();
@@ -993,7 +1006,8 @@ function drawArrows(moves){
     const sx=x1+dx/len*22, sy=y1+dy/len*22, ex=x2-dx/len*18, ey=y2-dy/len*18;
     const l=document.createElementNS('http://www.w3.org/2000/svg','line');
     l.setAttribute('x1',sx);l.setAttribute('y1',sy);l.setAttribute('x2',ex);l.setAttribute('y2',ey);
-    l.setAttribute('class','arr '+(mv.type==='attract'?'arr-attract':'arr-repel'));
+    l.setAttribute('class','arr '+(mv.type==='attract'?'arr-attract':'arr-repel')
+      +(mv.relay?' arr-relay':''));
     l.setAttribute('marker-end',mv.type==='attract'?'url(#ah-att)':'url(#ah-rep)');
     layer.appendChild(l);
     if(mv.fr>=0&&mv.fr<N&&mv.fc>=0&&mv.fc<N){
@@ -1050,7 +1064,10 @@ function renderReactionLog(moves){
   log.appendChild(title);
   moves.forEach((move,index)=>{
     const step=document.createElement('span');
-    step.className=`reaction-step ${move.type}${move.removed?' ringout':''}`;
+    // 연쇄 재활성화로 움직인 말은 따로 표시한다. 엔진은 relay로 구분하는데
+    // 화면이 그 정보를 버리면 '한 수가 여러 방향을 움직인 것'과
+    // '전에 놓아둔 자석이 다시 발생점이 된 것'을 플레이어가 구별할 수 없다.
+    step.className=`reaction-step ${move.type}${move.removed?' ringout':''}${move.relay?' relay':''}`;
     step.style.animationDelay=`${index*120}ms`;
     const number=document.createElement('span');
     number.className='reaction-number';
@@ -1058,7 +1075,8 @@ function renderReactionLog(moves){
     const owner=ownerLabel(move.owner);
     const symbol=move.pol==='p'?'+':'−';
     const destination=move.removed?'RING OUT':cellName(move.tr,move.tc);
-    step.append(number,`${owner} ${symbol} · ${cellName(move.fr,move.fc)} → ${destination}`);
+    const cause=move.relay?' · RELAY':'';
+    step.append(number,`${owner} ${symbol} · ${cellName(move.fr,move.fc)} → ${destination}${cause}`);
     log.appendChild(step);
   });
   log.classList.add('active');
@@ -1187,7 +1205,27 @@ function renderCoreStatus(){
     ?'CORE LOCK · 이번 턴 코어 재진입 불가'
     :'';
   alert.textContent=[threatText,cooldownText].filter(Boolean).join(' · ');
+  if(opponentThreat) captureCoreDefenseChance(owner);
   renderCoreThreats(core);
+}
+// 패배 화면에서 "그때 실제로 가능했던 방어 수"를 좌표로 보여주기 위해,
+// 위협 경고가 뜬 순간의 방어 후보를 미리 계산해 둔다. 패배 시점에는 이미
+// 상대의 승리 수가 적용돼 보드가 달라져 있어 그때 계산할 수 없다.
+let coreDefenseChance=null;
+function captureCoreDefenseChance(coreOwner){
+  const me=S.cur;
+  if(coreOwner===me) return;
+  const defenses=[];
+  for(const action of coreLegal(S,me,GAME_RULES)){
+    const preview=corePreviewAction(S,action,me,GAME_RULES);
+    if(preview.rejected) continue;
+    if(preview.next.board[TI]?.owner===coreOwner) continue;
+    // 내 말을 링아웃시키거나 코어를 상대에게 다시 넘기는 수는 권할 수 없다.
+    if(preview.ownRingOuts>0) continue;
+    defenses.push(actionSummary(action,me).replace(/^[^:]+:\s*/,''));
+    if(defenses.length>=3) break;
+  }
+  coreDefenseChance=defenses.length?{turn:S.turn,defenses}:null;
 }
 function renderCoreThreats(corePiece){
   const layer=$('threatLayer'); layer.innerHTML='';
@@ -1472,9 +1510,15 @@ function finishMatch(w,reason='제로 코어 점령 성공',overlayDelay=420){
     advice.classList.toggle('active',aiDefeat);
     retryEasy.style.display=aiDefeat&&S.aiLevel!=='easy'?'flex':'none';
     if(aiDefeat){
-      const tip=ringOutWin
+      // 방어 수를 실제로 계산해 뒀으면 일반론 대신 그 좌표를 보여준다.
+      // "같은 행·열에 놓으세요"만으로는 어느 수가 방어였는지 배울 수 없다.
+      const missed=!ringOutWin&&coreDefenseChance?.defenses?.length
+        ?`${coreDefenseChance.turn}턴에 코어를 밀어낼 수 있었습니다 · `
+          +coreDefenseChance.defenses.map(text=>`<b class="g">${text}</b>`).join(' / ')
+        :'';
+      const tip=missed||(ringOutWin
         ?'가장자리의 내 말부터 확인하세요. 배치 미리보기에서 보드 밖 화살표가 보이면 그 줄을 먼저 끊는 편이 안전합니다.'
-        :'코어 1/2 경고가 뜨면 중앙과 같은 행·열에 자석을 놓아 코어 말을 바로 밀어내세요.';
+        :'코어 1/2 경고가 뜨면 중앙과 같은 행·열에 자석을 놓아 코어 말을 바로 밀어내세요.');
       advice.innerHTML=`<strong>다음 판 한 수 팁</strong>${tip}`;
     }else{
       advice.textContent='';

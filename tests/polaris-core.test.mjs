@@ -458,26 +458,55 @@ test("쉬움은 즉시 링아웃 승리도 대부분 놓친다", () => {
   }
 });
 
-test("쉬움도 상대 코어 1/2를 밀어낼 수 있으면 반드시 방어한다", () => {
-  const core = newRoundCore();
-  core.cur = 1;
-  core.turn = 4;
-  core.control = [CONTROL_TURNS - 1, 0];
-  core.board[TI] = piece("p", 0, 61);
+test("쉬움은 상대 코어 1/2를 대개 방어하되, 놓칠 때도 자멸 수는 고르지 않는다", () => {
+  // 예전에는 급소 방어를 100% 해내서 초보자보다 정확했다(외부 평가 3판 전패).
+  // 이제 EASY_CORE_DEFENSE_AWARENESS 확률로만 방어한다. 놓치는 경우에도
+  // 자기 말 링아웃·코어 헌납은 여전히 걸러져야 한다. 그게 '위협을 놓치는 것'과
+  // '자살 수를 고르는 것'의 차이다.
+  const build = () => {
+    const core = newRoundCore();
+    core.cur = 1;
+    core.turn = 4;
+    core.control = [CONTROL_TURNS - 1, 0];
+    core.board[TI] = piece("p", 0, 61);
+    return core;
+  };
   const rules = {
     controlTurns: CONTROL_TURNS,
     ringOutTarget: RING_OUT_TARGET,
     coreReentryCooldown: true,
   };
   const originalRandom = Math.random;
-  Math.random = () => 0.999;
+
+  // 인식률 안에 드는 난수 → 반드시 방어한다.
+  Math.random = () => 0;
   try {
+    const core = build();
     const action = aiPickAction(cloneCore(core), 1, rules, {
       level: "easy",
       onboarding: true,
     });
     coreApply(core, action, 1, rules);
-    assert.notEqual(core.board[TI]?.owner, 0);
+    assert.notEqual(core.board[TI]?.owner, 0, "인식률 안에서는 방어해야 한다");
+  } finally {
+    Math.random = originalRandom;
+  }
+
+  // 인식률을 넘는 난수 → 방어를 놓칠 수 있다. 그래도 자멸은 하지 않는다.
+  Math.random = () => 0.999;
+  try {
+    const core = build();
+    const beforeRing = [...core.ringScore];
+    const action = aiPickAction(cloneCore(core), 1, rules, {
+      level: "easy",
+      onboarding: true,
+    });
+    coreApply(core, action, 1, rules);
+    assert.equal(
+      core.ringScore[0] - beforeRing[0],
+      0,
+      "방어를 놓치더라도 자기 말을 링아웃시키면 안 된다",
+    );
   } finally {
     Math.random = originalRandom;
   }
@@ -1018,4 +1047,124 @@ test("정적 배포 진입점이 상대경로만 쓰고 메타데이터를 갖�
   assert.match(html, /<link rel="icon" href="\.\/favicon\.svg">/);
   assert.match(html, /<meta property="og:image" content="\.\/og\.png">/);
   assert.match(html, /from '\.\/polaris-core\.mjs\?release=\d+'/);
+});
+
+test("연쇄 재활성화 이동은 화면까지 relay 표시가 전달된다", () => {
+  // 엔진이 relay를 추적하는데 화면이 그 정보를 버리면, 플레이어는 '한 수가 여러
+  // 방향을 움직인 것'과 '전에 놓아둔 자석이 다시 발생점이 된 것'을 구별할 수 없다.
+  const core = newRoundCore();
+  core.board[at(1, 2)] = piece("p", 1, 121);
+  core.board[at(1, 5)] = piece("p", 1, 122);
+  const result = coreApply(
+    core,
+    { t: "place", pol: "p", r: 1, c: 0 },
+    0,
+    { chainReactivation: true, ringOutTarget: RING_OUT_TARGET },
+  );
+  const relayMoves = result.moves.filter((move) => move.relay);
+  const directMoves = result.moves.filter((move) => !move.relay);
+  assert.equal(relayMoves.length, 1, "relay 이동이 하나여야 한다");
+  assert.equal(directMoves.length, 1, "직접 밀기가 하나여야 한다");
+  assert.equal(relayMoves[0].fr, 1);
+  assert.equal(relayMoves[0].fc, 5);
+
+  const html = readFileSync(
+    new URL("../public/polaris.html", import.meta.url),
+    "utf8",
+  );
+  // 이동 기록과 화살표 양쪽에서 원인을 구분한다.
+  assert.match(html, /move\.relay\?' relay':''/);
+  assert.match(html, /const cause=move\.relay\?' · RELAY':'';/);
+  assert.match(html, /mv\.relay\?' arr-relay':''/);
+  // 색은 극성 전용, 금색은 코어 전용이므로 relay는 형태로만 구분한다.
+  assert.match(html, /\.reaction-step\.relay\{border-style:dashed;\}/);
+  assert.match(html, /\.arr-relay\{stroke-width:3; stroke-dasharray:4 8;/);
+});
+
+test("규칙 화면이 자가 링아웃 크레딧과 RELAY 표기를 설명한다", () => {
+  const html = readFileSync(
+    new URL("../public/polaris.html", import.meta.url),
+    "utf8",
+  );
+  // 외부 평가가 '판을 날려가며 리버스 엔지니어링해야 했다'고 지적한 항목들이다.
+  assert.match(html, /누가 밀었는지와 무관하게 떨어진 말의 소유자 기준/);
+  assert.match(html, /내 말을 떨어뜨리면 <b>상대<\/b> 점수가 오른다/);
+  assert.match(html, /이동 기록에 <b>RELAY<\/b>로 표시/);
+  assert.match(html, /인접한 다른 극<\/b>은 끌려오지 않는다/);
+  assert.match(html, /빈 코어 칸을 그대로 통과<\/b>/);
+});
+
+test("패배 화면은 그때 가능했던 방어 수를 좌표로 제시한다", () => {
+  const html = readFileSync(
+    new URL("../public/polaris.html", import.meta.url),
+    "utf8",
+  );
+  // 외부 평가: 패배 팁이 두 판 모두 같은 일반론이어서 어느 수가 실제 방어였는지
+  // 알 수 없었다. 위협 경고가 뜬 순간에 방어 후보를 미리 계산해 둔다.
+  assert.match(html, /function captureCoreDefenseChance\(coreOwner\)\{/);
+  assert.match(html, /if\(opponentThreat\) captureCoreDefenseChance\(owner\);/);
+  // 권할 수 없는 수는 후보에서 뺀다.
+  assert.match(html, /if\(preview\.ownRingOuts>0\) continue;/);
+  assert.match(html, /if\(preview\.next\.board\[TI\]\?\.owner===coreOwner\) continue;/);
+  // 패배 화면이 일반론 대신 좌표를 쓴다.
+  assert.match(html, /턴에 코어를 밀어낼 수 있었습니다/);
+  assert.match(html, /const tip=missed\|\|\(ringOutWin/);
+  // 새 판에서 지난 판의 후보가 남으면 안 된다.
+  assert.match(html, /coreDefenseChance=null;\n  \$\('tutorialCoach'\)/);
+});
+
+test("방어 후보 계산은 실제로 코어를 밀어내는 수만, 자멸 수는 빼고 고른다", () => {
+  // polaris.html의 captureCoreDefenseChance와 같은 조건으로 계산해
+  // 패배 화면에 좌표로 제시되는 후보가 실제 방어 수인지 확인한다.
+  const rules = {
+    controlTurns: CONTROL_TURNS,
+    ringOutTarget: RING_OUT_TARGET,
+    coreReentryCooldown: true,
+    chainReactivation: true,
+  };
+  const me = 0;
+  const opponent = 1;
+  const core = newRoundCore();
+  core.cur = me;
+  core.control = [0, CONTROL_TURNS - 1];
+  core.board[TI] = piece("p", opponent, 141);      // 상대가 코어 1/2
+  core.board[at(3, 0)] = piece("p", me, 142);      // A4 — 가장자리의 내 말
+
+  const defenses = [];
+  for (const action of coreLegal(core, me, rules)) {
+    const preview = corePreviewAction(core, action, me, rules);
+    if (preview.rejected) continue;
+    if (preview.next.board[TI]?.owner === opponent) continue;
+    if (preview.ownRingOuts > 0) continue;
+    defenses.push(action);
+  }
+
+  assert.equal(defenses.length > 0, true, "방어 후보가 하나는 있어야 한다");
+
+  for (const action of defenses) {
+    const probe = cloneCore(core);
+    coreApply(probe, action, me, rules);
+    // 실제로 상대를 코어에서 밀어냈는가
+    assert.notEqual(
+      probe.board[TI]?.owner,
+      opponent,
+      `방어가 아닌 수가 후보에 있다: ${JSON.stringify(action)}`,
+    );
+    // 내 말을 링아웃시키는 수를 권하지 않는가
+    assert.equal(
+      probe.ringScore[opponent],
+      0,
+      `자멸 수가 후보에 있다: ${JSON.stringify(action)}`,
+    );
+  }
+
+  // 코어가 비어 있으면 방어 후보를 만들지 않는다(팁이 엉뚱하게 뜨지 않게).
+  const empty = newRoundCore();
+  empty.cur = me;
+  const noThreat = coreLegal(empty, me, rules).filter((action) => {
+    const preview = corePreviewAction(empty, action, me, rules);
+    return empty.board[TI]?.owner === opponent
+      && preview.next.board[TI]?.owner !== opponent;
+  });
+  assert.equal(noThreat.length, 0);
 });

@@ -8,6 +8,11 @@ export const STOCK = 5;
 export const FLIP_LIMIT = 3;
 export const RING_OUT_TARGET = 4;
 export const CORE_ZONE_RADIUS = 2;
+// 쉬움 AI가 상대 코어 점령 1/2를 실제로 저지하는 확률.
+// 1.0이면 급소 방어를 100% 해내 초보자보다 정확해진다(외부 평가 3판 전패).
+// 값을 낮추는 것은 '자살 수를 고르게' 하는 것이 아니라 '위협을 가끔 놓치게'
+// 하는 것이다. 자멸 방지 필터는 그대로 유지된다.
+export const EASY_CORE_DEFENSE_AWARENESS = 0.7;
 
 // 난수원(亂數源). 기본은 Math.random이고, 셀프플레이·리플레이에서만
 // setCoreRandom으로 시드 고정 난수를 끼워 넣어 같은 판을 재현한다.
@@ -826,12 +831,20 @@ export function aiPickActionEasy(
     candidate.opponentRingOutGain === 0);
   if (ringOutSafe.length) ranked = ringOutSafe;
 
-  // 쉬움도 이미 1/2까지 진행된 상대 코어는 외면하지 않는다.
-  // 나머지 공격·점령 판단에서만 의도적인 실수를 허용한다.
+  // 쉬움은 공격에서는 빈틈을 보이면서도 급소 방어는 전지적으로 해냈다.
+  // 외부 평가에서 세 판 모두 코어 1/2를 저지당해 사람이 이길 수 없었다.
+  // 그래서 방어 수를 '항상 최선으로' 고르지 않고 위협을 가끔 놓치게 한다.
+  // 자멸 수 필터(coreSafe·ringOutSafe)는 위에서 이미 적용됐으므로, 놓치더라도
+  // 자기 말을 링아웃시키거나 코어를 헌납하는 수를 고르지는 않는다.
   if (beforeCoreOwner === 1 - me) {
     const coreDefenses = ranked.filter((candidate) =>
       candidate.removesOpponentCore);
-    if (coreDefenses.length) return coreDefenses[0].action;
+    if (
+      coreDefenses.length
+      && coreRandom() < EASY_CORE_DEFENSE_AWARENESS
+    ) {
+      return coreDefenses[0].action;
+    }
   }
 
   let pool = ranked;
