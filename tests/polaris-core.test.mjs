@@ -900,3 +900,18 @@ test("보통·어려움은 안전한 대안이 있으면 자기 말을 링아웃
     );
   }
 });
+
+test("화면이 자력을 계산할 때도 GAME_RULES를 그대로 넘긴다", () => {
+  const html = readFileSync(
+    new URL("../public/polaris.html", import.meta.url),
+    "utf8",
+  );
+  // 엔진에만 규칙을 배선하고 화면 호출부를 빠뜨리면 검사는 통과하는데
+  // 실제 게임에서는 규칙이 죽는다. 연쇄 재활성화가 실제로 그렇게 죽어 있었다.
+  assert.match(html, /chainReactivation:true/);
+  assert.match(
+    html,
+    /computeForceMoves\(S\.board,act\.r,act\.c,GAME_RULES\)/,
+  );
+  assert.doesNotMatch(html, /computeForceMoves\(S\.board,act\.r,act\.c\)/);
+});
