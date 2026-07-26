@@ -18,7 +18,8 @@
 //   --ringout N      RING_OUT_TARGET 덮어쓰기 (D1 실험용)
 //   --control N      CONTROL_TURNS 덮어쓰기
 //   --anchor         D2 제안 B(앵커) 규칙 켜기
-//   --chain          D2 제안 A(연쇄 재활성화) 규칙 켜기
+//   --chain          D2 제안 A(연쇄 재활성화) 규칙 켜기 (기본 ON = 배포 규칙)
+//   --nochain        연쇄를 끈 옛 규칙으로 비교 측정
 //   --maxturns N     무한 루프 방지 상한 (기본 400)
 //   --csv PATH       판별 결과 CSV 저장
 //   --replay PATH    기보 JSON 저장 (판이 1개일 때만 전체, 여러 판이면 배열)
@@ -52,7 +53,9 @@ function parseArgs(argv) {
     ringout: null,
     control: null,
     anchor: false,
-    chain: false,
+    // 기본값은 배포 규칙(polaris.html GAME_RULES)과 일치시킨다.
+    // 러너 기본값이 게임과 어긋나면 측정 전체가 헛돈다.
+    chain: true,
     maxturns: 400,
     csv: null,
     replay: null,
@@ -65,6 +68,10 @@ function parseArgs(argv) {
     if (key === "swap" || key === "anchor" || key === "chain"
       || key === "quiet") {
       options[key] = true;
+      continue;
+    }
+    if (key === "nochain") {
+      options.chain = false;
       continue;
     }
     const value = argv[++index];

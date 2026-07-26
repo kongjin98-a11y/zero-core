@@ -19,9 +19,15 @@ import {
   aiPickAction,
   countCoreZone,
   exhaustionResult,
+  makeSeededRandom,
+  setCoreRandom,
+  selfHarmPenalty,
+  coreRandom as coreRandomImport,
 } from "../public/polaris-core.mjs";
 
 const at = (row, col) => row * N + col;
+// coreRandom은 내부 난수원을 읽는 창구다. 테스트에서 직접 호출해 확인한다.
+const coreRandomProbe = () => coreRandomImport();
 const piece = (pol, owner = 0, id = 1) => ({ pol, owner, id });
 
 test("같은 극은 가장 가까운 말을 한 칸 밀어낸다", () => {
@@ -583,7 +589,7 @@ test("에너지 상태가 없고, 말과 FLIP을 소진하면 행동이 끝난�
   assert.deepEqual(exhaustionResult(core), { winner: 1, draw: false });
 });
 
-test("인터랙티브 튜토리얼은 다섯 핵심 규칙을 안내한다", () => {
+test("인터랙티브 튜토리얼은 여섯 핵심 규칙을 안내한다", () => {
   const html = readFileSync(
     new URL("../public/polaris.html", import.meta.url),
     "utf8",
@@ -594,6 +600,7 @@ test("인터랙티브 튜토리얼은 다섯 핵심 규칙을 안내한다", () 
   assert.match(html, /가장자리에서 RING OUT/);
   assert.match(html, /제로 코어 점령/);
   assert.match(html, /FLIP으로 관계를 뒤집는다/);
+  assert.match(html, /놓아둔 자석이 다시 일한다/);
   assert.match(html, /id="tutorialCompleteScreen"/);
 });
 
@@ -755,4 +762,141 @@ test("튜토리얼의 밀기·당기기·링아웃·코어·FLIP 예제가 실�
   coreApply(flip, { t: "flip", r: 1, c: 3 }, 0);
   assert.equal(flip.board[at(1, 3)]?.pol, "m");
   assert.equal(flip.board[at(1, 4)]?.id, 26);
+});
+
+/* ---------------- release 24 추가분 회귀 테스트 ---------------- */
+
+test("시드를 고정하면 같은 난수열이 재현되고, 해제하면 Math.random으로 돌아온다", () => {
+  setCoreRandom(makeSeededRandom(7));
+  const first = [0, 0, 0].map(() => coreRandomProbe());
+  setCoreRandom(makeSeededRandom(7));
+  const second = [0, 0, 0].map(() => coreRandomProbe());
+  assert.deepEqual(first, second);
+
+  // 해제 후에는 테스트가 스텁한 Math.random이 반드시 보여야 한다.
+  // (모듈 로드 시점에 캡처하면 이 검사가 깨진다)
+  setCoreRandom(null);
+  const originalRandom = Math.random;
+  Math.random = () => 0.4242;
+  try {
+    assert.equal(coreRandomProbe(), 0.4242);
+  } finally {
+    Math.random = originalRandom;
+  }
+});
+
+test("연쇄 재활성화는 빈 칸 건너 같은 극만 한 칸 더 밀고, 기본 규칙은 그대로다", () => {
+  const relayCase = () => {
+    const core = newRoundCore();
+    core.board[at(1, 2)] = piece("p", 1, 61);
+    core.board[at(1, 5)] = piece("p", 1, 62);
+    return core;
+  };
+
+  // 기본 규칙(플래그 없음): 가장 가까운 하나만 밀린다.
+  const base = relayCase();
+  coreApply(base, { t: "place", pol: "p", r: 1, c: 0 }, 0);
+  assert.equal(base.board[at(1, 3)]?.id, 61);
+  assert.equal(base.board[at(1, 5)]?.id, 62);
+
+  // 연쇄 ON: 빈 칸을 건너 있는 같은 극도 한 칸 밀린다.
+  const chained = relayCase();
+  const result = coreApply(
+    chained,
+    { t: "place", pol: "p", r: 1, c: 0 },
+    0,
+    { chainReactivation: true },
+  );
+  assert.equal(chained.board[at(1, 3)]?.id, 61);
+  assert.equal(chained.board[at(1, 6)]?.id, 62);
+  assert.equal(result.moves.filter((move) => move.relay).length, 1);
+
+  // 다른 극은 릴레이 대상이 아니다.
+  const opposite = newRoundCore();
+  opposite.board[at(1, 2)] = piece("p", 1, 63);
+  opposite.board[at(1, 5)] = piece("m", 1, 64);
+  const oppositeResult = coreApply(
+    opposite,
+    { t: "place", pol: "p", r: 1, c: 0 },
+    0,
+    { chainReactivation: true },
+  );
+  assert.equal(opposite.board[at(1, 5)]?.id, 64);
+  assert.equal(oppositeResult.moves.some((move) => move.relay), false);
+
+  // 붙어 있는 연쇄는 이미 줄째로 밀리므로 릴레이를 추가하지 않는다.
+  const contiguous = newRoundCore();
+  contiguous.board[at(1, 2)] = piece("p", 1, 65);
+  contiguous.board[at(1, 3)] = piece("p", 1, 66);
+  const contiguousResult = coreApply(
+    contiguous,
+    { t: "place", pol: "p", r: 1, c: 0 },
+    0,
+    { chainReactivation: true },
+  );
+  assert.equal(contiguousResult.moves.some((move) => move.relay), false);
+});
+
+test("튜토리얼 6단계 연쇄 예제는 실제 게임 규칙에서 그대로 재현된다", () => {
+  // polaris.html의 GAME_RULES와 같은 조건으로 검증한다.
+  const rules = {
+    controlTurns: CONTROL_TURNS,
+    ringOutTarget: RING_OUT_TARGET,
+    coreReentryCooldown: true,
+    chainReactivation: true,
+  };
+  const core = newRoundCore();
+  core.board[at(1, 2)] = piece("p", 1, 71);
+  core.board[at(1, 5)] = piece("p", 1, 72);
+  coreApply(core, { t: "place", pol: "p", r: 1, c: 0 }, 0, rules);
+  assert.equal(core.board[at(1, 3)]?.id, 71);
+  assert.equal(core.board[at(1, 6)]?.id, 72);
+  // 링아웃도 코어 개입도 없는 순수 시범 판이어야 한다.
+  assert.deepEqual(core.ringScore, [0, 0]);
+  assert.equal(core.board[TI], null);
+});
+
+test("자멸 페널티는 자기 링아웃·코어 헌납·자기 코어 이탈에만 매겨진다", () => {
+  const before = newRoundCore();
+  before.board[TI] = piece("p", 0, 81);
+
+  // 아무 손해도 없으면 0.
+  assert.equal(selfHarmPenalty(before, 0, 0, [0, 0]), 0);
+
+  // 내 말이 밖으로 나가 상대 점수가 오르면 감점.
+  const selfRingOut = cloneCore(before);
+  selfRingOut.ringScore = [0, 1];
+  assert.equal(selfHarmPenalty(selfRingOut, 0, 0, [0, 0]) >= 900, true);
+
+  // 코어를 상대에게 넘기면 감점.
+  const gifted = cloneCore(before);
+  gifted.board[TI] = piece("p", 1, 82);
+  assert.equal(selfHarmPenalty(gifted, 0, undefined, [0, 0]) >= 900, true);
+
+  // 내가 쥐고 있던 코어를 스스로 비우면 감점.
+  const dropped = cloneCore(before);
+  dropped.board[TI] = null;
+  assert.equal(selfHarmPenalty(dropped, 0, 0, [0, 0]) >= 500, true);
+});
+
+test("보통·어려움은 안전한 대안이 있으면 자기 말을 링아웃시키지 않는다", () => {
+  for (const level of ["normal", "hard"]) {
+    const core = newRoundCore();
+    core.cur = 0;
+    // A4에 내 +가 가장자리에 붙어 있다. B4에 +를 놓으면 자기 말이 밖으로 나간다.
+    core.board[at(3, 0)] = piece("p", 0, 91);
+    const rules = {
+      controlTurns: CONTROL_TURNS,
+      ringOutTarget: RING_OUT_TARGET,
+      coreReentryCooldown: true,
+    };
+    const action = aiPickAction(cloneCore(core), 0, rules, { level });
+    const probe = cloneCore(core);
+    coreApply(probe, action, 0, rules);
+    assert.equal(
+      probe.ringScore[1],
+      0,
+      `${level}이 자기 말을 링아웃시켰다: ${JSON.stringify(action)}`,
+    );
+  }
 });

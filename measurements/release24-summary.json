@@ -1,0 +1,31 @@
+{
+  "games": 200,
+  "matchup": "normal vs easy (swap)",
+  "rules": "ringout=4 control=2 chain",
+  "endReason": {
+    "ringout": "193 (96.5%)",
+    "draw": "2 (1.0%)",
+    "control": "5 (2.5%)"
+  },
+  "turnMin": 10,
+  "turnMax": 27,
+  "turnMean": "16.3",
+  "turnStddev": "3.25",
+  "topOpeningShare": "3.0% [- D3 / - D5 / - C5]",
+  "distinctOpenings": 136,
+  "winsByLevel": {
+    "normal": 198
+  },
+  "suicideGameRate": "0/200 (0.0%)",
+  "suicideMoveRate": "0/3263 (0.00%)",
+  "suicidesByLevel": {
+    "normal": "0/1678 (0.00%)",
+    "easy": "0/1585 (0.00%)"
+  },
+  "suicideKinds": {
+    "selfRingOut": 0,
+    "giftsCore": 0,
+    "dropsOwnCore": 0
+  },
+  "loserSuicideRate": "0/1611 (0.00%)"
+}
