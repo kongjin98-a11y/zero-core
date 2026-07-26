@@ -27,7 +27,38 @@ FIELD CIRCUIT의 공개 주소(`poleshift-arena.kongjin98968268.chatgpt.site`)�
 
 ---
 
-## 결정: 후보 A (정적 호스팅) — 번들 준비 완료
+## 실제 배포: Artifact (claude.ai 호스팅) — release 24 게시됨
+
+외부 계정·로그인 없이 내부에서 처리할 수 있는 경로. 2026-07-26 게시.
+
+**주소**: https://claude.ai/code/artifact/7cc81988-55f4-4abf-b7ad-bc2071118fd6
+
+기본 비공개다. 공개하려면 그 페이지의 공유 메뉴에서 Jin이 직접 열어야 한다.
+
+```bash
+cd "/Users/a1/Desktop/자석/claude-work/polaris" && npm run build:artifact -- --test
+```
+
+Artifact는 외부 호스트 요청을 CSP로 막고 파일 하나를 doctype/head/body 골격에
+끼워 넣는다. 그래서 `scripts/build-artifact.mjs`가 두 가지를 바꾼다.
+
+1. `polaris-core.mjs`를 같은 모듈 스코프에 인라인한다. core의 export 37개와
+   `polaris.html` 최상위 선언 75개가 겹치지 않는 것을 매 빌드마다 검사하고,
+   충돌하면 조용히 깨지는 대신 빌드를 실패시킨다.
+2. 문서 골격 태그를 벗긴다. `body{...}` 스타일은 CSS 선택자로 그대로 살아 있다.
+
+빌드가 함께 확인하는 것: `chainReactivation:true`, 남은 외부 참조 0, 남은 import 0.
+게임의 시각 정체성은 손대지 않았다 — 단일 다크 테마는 이 게임의 의도된 선택이다.
+
+`--test`로 만든 `artifact/harness.html`은 Artifact 골격을 흉내낸 사본이다.
+로컬에서 이걸로 검증했다: 튜토리얼 6/6 완주(6단계에서 F2 → G2 연쇄 확인),
+AI 쉬움 대전 1수 교환(TURN 3까지), 콘솔 에러 0.
+
+**직접 확인하지 못한 것**: 게시된 URL을 내 브라우저로 열지 못했다. 비공개
+아티팩트인데 이 브라우저에 claude.ai 세션이 없어 로그인 화면이 나온다.
+게시 호출은 성공하고 URL을 돌려받았지만, 실제 페이지가 열리는지는 Jin이 확인해야 한다.
+
+## 대안 A (정적 호스팅) — 번들도 준비돼 있음
 
 Jin이 A를 선택했다. 업로드용 번들이 준비돼 있다.
 
