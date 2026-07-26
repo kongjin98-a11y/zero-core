@@ -13,6 +13,7 @@ import {
   applyForceMoves,
   coreLegal,
   coreApply,
+  coreCooldownViolation,
   corePreviewAction,
   coreResolveControl,
   coreResolveAfterAction,
@@ -932,4 +933,77 @@ test("좁은 화면 전용 규칙이 패널 넘침과 배너·타이틀 겹침�
   // 배너는 여전히 보드 밖 고정 영역에 한 줄로 둔다 (QA B2 수정 방향 유지).
   assert.match(html, /\.banner\{[\s\S]*position:fixed/);
   assert.match(html, /\.banner\{[\s\S]*white-space:nowrap/);
+});
+
+test("CORE LOCK 위반 수는 같은 축·다른 축 모두 취소되고 상태가 보존된다", () => {
+  // QA §7-2 회귀. Codex가 '리팩터링 시 깨뜨리지 말 것'으로 지정한 부분이다.
+  const rules = {
+    controlTurns: CONTROL_TURNS,
+    ringOutTarget: RING_OUT_TARGET,
+    coreReentryCooldown: true,
+    chainReactivation: true,
+  };
+
+  for (const attempt of [
+    // 같은 축(열 D): D3에 −를 놓아 D5의 내 +를 코어로 당긴다.
+    // 인력은 거리 2 이상에서만 걸리고, 힘은 빈 코어 칸을 통과한다.
+    { label: "같은 축", action: { t: "place", pol: "m", r: 2, c: 3 },
+      mine: { r: 4, c: 3 } },
+    // 다른 축(행 4): B4에 +를 놓아 C4의 내 +를 코어로 밀어 넣는다.
+    { label: "다른 축", action: { t: "place", pol: "p", r: 3, c: 1 },
+      mine: { r: 3, c: 2 } },
+  ]) {
+    const core = newRoundCore();
+    core.cur = 0;
+    core.board[at(attempt.mine.r, attempt.mine.c)] = piece("p", 0, 101);
+    core.coreCooldown = { player: 0 };
+
+    const before = {
+      board: core.board.map((p) => p ? { ...p } : null),
+      stock: JSON.parse(JSON.stringify(core.stock)),
+      flips: [...core.flips],
+      turn: core.turn,
+      cur: core.cur,
+      cooldown: { ...core.coreCooldown },
+    };
+
+    const check = coreCooldownViolation(core, attempt.action, 0, rules);
+    assert.equal(check.rejected, true, `${attempt.label}: 사전 경고가 없다`);
+    assert.equal(
+      check.blockedMoves.length > 0,
+      true,
+      `${attempt.label}: 차단된 이동이 비어 있다`,
+    );
+
+    const result = coreApply(core, attempt.action, 0, rules);
+    assert.equal(result.rejected, true, `${attempt.label}: 행동이 취소되지 않았다`);
+    assert.equal(result.moves.length, 0);
+
+    // 턴·자석·보드·락이 모두 그대로여야 한다.
+    assert.deepEqual(core.board, before.board, `${attempt.label}: 보드가 변했다`);
+    assert.deepEqual(core.stock, before.stock, `${attempt.label}: 자석이 소비됐다`);
+    assert.deepEqual(core.flips, before.flips);
+    assert.equal(core.turn, before.turn, `${attempt.label}: 턴이 넘어갔다`);
+    assert.equal(core.cur, before.cur);
+    assert.deepEqual(core.coreCooldown, before.cooldown, `${attempt.label}: 락이 풀렸다`);
+    assert.equal(core.board[TI], null);
+  }
+});
+
+test("CORE LOCK은 상대 코어 말을 밀어내는 수는 허용한다", () => {
+  const rules = {
+    controlTurns: CONTROL_TURNS,
+    ringOutTarget: RING_OUT_TARGET,
+    coreReentryCooldown: true,
+    chainReactivation: true,
+  };
+  const core = newRoundCore();
+  core.cur = 0;
+  core.coreCooldown = { player: 0 };
+  core.board[TI] = piece("p", 1, 111); // 상대가 코어를 점령한 상태
+  // D6에 +를 놓으면 같은 극인 코어의 상대 +가 위로 밀려난다.
+  const result = coreApply(core, { t: "place", pol: "p", r: 5, c: 3 }, 0, rules);
+  assert.equal(result.rejected, false, "상대 밀어내기가 막혔다");
+  assert.equal(core.board[TI]?.id, undefined);
+  assert.equal(core.stock[0].p, 4, "자석이 소비되지 않았다");
 });
