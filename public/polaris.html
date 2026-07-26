@@ -534,6 +534,8 @@
       · 방금 놓거나 뒤집은 자석은 상하좌우 각 방향의 <b>가장 가까운 자석</b>에 힘을 가한다.<br>
       · <b class="b">다른 극</b> → 나를 향해 한 칸 끌려온다 (붙어 있으면 그대로).<br>
       · <b class="r">같은 극</b> → 반대쪽으로 한 칸 밀려난다 (막혀 있으면 그대로).<br>
+      · <b class="r">연쇄 재활성화</b>: 밀려난 자석 너머로 빈 칸을 건너 <b>같은 극</b> 자석이 또 있으면, 그 자석도 같은 방향으로 한 칸 밀린다. 예전에 놓아둔 자석이 다시 일한다.<br>
+      · <b>인접한 다른 극</b>은 끌려오지 않는다. 힘은 <b class="g">빈 코어 칸을 그대로 통과</b>한다.<br>
       · 중앙 <b class="g">제로 코어</b>에는 직접 배치할 수 없다. 자력으로 내 말을 올려야 한다.<br>
       · 코어를 점령하면 <b class="g">코어 점령 1/2</b>. 상대의 다음 행동 후에도 그 말이 코어에 남으면 <b class="g">2/2로 승리</b>한다.<br>
       · 코어 말에 보호막은 생기지 않는다. 상대는 평소처럼 자력으로 밀어낼 수 있다.<br>
@@ -577,14 +579,17 @@ import {
   coreApplyForceMoves, coreCooldownViolation, scoreRingOutMoves,
   coreLegal, coreApply, corePreviewAction, coreResolveControl,
   aiPickAction, exhaustionResult
-} from './polaris-core.mjs?release=23';
+} from './polaris-core.mjs?release=24';
 'use strict';
 const $=id=>document.getElementById(id);
 const AI_LEVEL_LABELS={easy:'쉬움',normal:'보통',hard:'어려움'};
 const GAME_RULES={
   controlTurns:CONTROL_TURNS,
   ringOutTarget:RING_OUT_TARGET,
-  coreReentryCooldown:true
+  coreReentryCooldown:true,
+  // D2 — 놓은 자석을 자산으로. 밀려난 같은 극 자석 너머, 빈 칸을 건너 있는
+  // 같은 극 자석이 한 칸 더 밀린다. 3턴 전에 놓은 돌이 다시 일한다.
+  chainReactivation:true
 };
 const FIRST_AI_MATCH_KEY='polaris-first-ai-match-v7';
 
@@ -642,6 +647,17 @@ const TUTORIAL_STEPS=[
     action:{t:'flip',r:1,c:3},
     pieces:[
       {pol:'p',owner:0,r:1,c:3},
+      {pol:'p',owner:1,r:1,c:5}
+    ]
+  },
+  {
+    title:'6. 놓아둔 자석이 다시 일한다',
+    text:'A2에 +를 놓으세요. C2의 +가 밀리고, 빈 칸을 건너 있는 F2의 +까지 한 칸 더 밀립니다.',
+    hint:'금색으로 빛나는 A2 칸에 + 자석을 놓으세요.',
+    success:'연쇄 재활성화입니다. 빈 칸을 건너 있는 같은 극 자석도 한 칸 밀립니다. 전에 놓아둔 자석이 계속 일합니다.',
+    action:{t:'place',pol:'p',r:1,c:0},
+    pieces:[
+      {pol:'p',owner:1,r:1,c:2},
       {pol:'p',owner:1,r:1,c:5}
     ]
   }
