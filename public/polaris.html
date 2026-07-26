@@ -4,6 +4,16 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>POLARIS</title>
+<!-- 정적 배포에서는 이 파일이 그대로 진입점(index.html)이 된다. Next 라우트의
+     app/layout.tsx가 넣어 주던 메타데이터를 여기에도 둔다. 경로는 모두 상대경로라
+     하위 경로 호스팅(예: /polaris/)에서도 깨지지 않는다. -->
+<meta name="description" content="A magnetic polarity strategy game.">
+<link rel="icon" href="./favicon.svg">
+<meta property="og:title" content="POLARIS">
+<meta property="og:description" content="A magnetic polarity strategy game.">
+<meta property="og:image" content="./og.png">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:image" content="./og.png">
 <style>
   :root{
     --bg:#050a16; --panel:#0a1226; --line:#1b2a4a; --line2:#22335c;

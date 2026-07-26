@@ -1007,3 +1007,15 @@ test("CORE LOCK은 상대 코어 말을 밀어내는 수는 허용한다", () =>
   assert.equal(core.board[TI]?.id, undefined);
   assert.equal(core.stock[0].p, 4, "자석이 소비되지 않았다");
 });
+
+test("정적 배포 진입점이 상대경로만 쓰고 메타데이터를 갖춘다", () => {
+  const html = readFileSync(
+    new URL("../public/polaris.html", import.meta.url),
+    "utf8",
+  );
+  // 하위 경로 호스팅(예: /polaris/)에서 깨지지 않도록 절대경로를 쓰지 않는다.
+  assert.doesNotMatch(html, /(?:src|href)="\/[^/]/);
+  assert.match(html, /<link rel="icon" href="\.\/favicon\.svg">/);
+  assert.match(html, /<meta property="og:image" content="\.\/og\.png">/);
+  assert.match(html, /from '\.\/polaris-core\.mjs\?release=\d+'/);
+});

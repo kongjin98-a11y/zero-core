@@ -13,7 +13,8 @@
     "test:game": "node --test tests/polaris-core.test.mjs",
     "lint": "eslint . --ignore-pattern dist --ignore-pattern .next",
     "db:generate": "drizzle-kit generate",
-    "selfplay": "node scripts/polaris-selfplay.mjs"
+    "selfplay": "node scripts/polaris-selfplay.mjs",
+    "build:static": "node scripts/build-static.mjs"
   },
   "dependencies": {
     "drizzle-orm": "0.45.2",
