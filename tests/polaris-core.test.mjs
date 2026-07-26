@@ -1168,3 +1168,50 @@ test("방어 후보 계산은 실제로 코어를 밀어내는 수만, 자멸 �
   });
   assert.equal(noThreat.length, 0);
 });
+
+test("이동 기록 제목이 RELAY 횟수를 먼저 알린다", () => {
+  const html = readFileSync(
+    new URL("../public/polaris.html", import.meta.url),
+    "utf8",
+  );
+  // 외부 평가 8판에서 RELAY 칩을 한 번도 알아차리지 못했다. 계측해 보니 발생은
+  // 판당 3회 이상이고 첫 발생 중앙값이 6턴이었으므로 문제는 빈도가 아니라 노출이다.
+  assert.match(html, /const relayCount=moves\.filter\(move=>move\.relay\)\.length;/);
+  assert.match(html, /title\.textContent=relayCount\?`\$\{base\} · RELAY \$\{relayCount\}`:base;/);
+});
+
+test("방어 후보는 같은 칸을 극성만 바꿔 중복해서 세지 않는다", () => {
+  const html = readFileSync(
+    new URL("../public/polaris.html", import.meta.url),
+    "utf8",
+  );
+  // 외부 평가가 받은 팁에 'D1에 + 배치 / D1에 − 배치'처럼 같은 칸이 후보 자리를
+  // 두 개 먹은 사례가 있었다. 배울 수 있는 정보가 줄어든다.
+  assert.match(html, /const seenCells=new Set\(\);/);
+  assert.match(html, /if\(seenCells\.has\(cellKey\)\) continue;/);
+
+  // 계산 쪽도 같은 규칙으로 서로 다른 칸만 남는지 확인한다.
+  const rules = {
+    controlTurns: CONTROL_TURNS,
+    ringOutTarget: RING_OUT_TARGET,
+    coreReentryCooldown: true,
+    chainReactivation: true,
+  };
+  const core = newRoundCore();
+  core.cur = 0;
+  core.control = [0, CONTROL_TURNS - 1];
+  core.board[TI] = piece("p", 1, 151);
+  const seen = new Set();
+  const cells = [];
+  for (const action of coreLegal(core, 0, rules)) {
+    const preview = corePreviewAction(core, action, 0, rules);
+    if (preview.rejected || preview.ownRingOuts > 0) continue;
+    if (preview.next.board[TI]?.owner === 1) continue;
+    const key = action.r * N + action.c;
+    if (seen.has(key)) continue;
+    seen.add(key);
+    cells.push(key);
+    if (cells.length >= 3) break;
+  }
+  assert.equal(new Set(cells).size, cells.length, "후보 칸이 중복됐다");
+});

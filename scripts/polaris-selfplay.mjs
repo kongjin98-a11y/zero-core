@@ -139,6 +139,7 @@ function playGame({ seed, levels, rules, maxTurns, keepLog }) {
   const suicideKinds = { selfRingOut: 0, giftsCore: 0, dropsOwnCore: 0 };
   const decisions = [0, 0];
   const flipsUsed = [0, 0];
+  let relayCount = 0;
   const opening = [];
   let outcome = { winner: null, draw: true, reason: "maxturns" };
 
@@ -182,6 +183,7 @@ function playGame({ seed, levels, rules, maxTurns, keepLog }) {
     if (opening.length < 3) opening.push(describeAction(action));
 
     const applied = coreApply(core, action, player, rules);
+    relayCount += applied.moves.filter((move) => move.relay).length;
     if (keepLog) {
       log.push({
         turn: core.turn,
@@ -193,6 +195,7 @@ function playGame({ seed, levels, rules, maxTurns, keepLog }) {
           from: COORD(move.fr, move.fc),
           to: move.removed ? "OUT" : COORD(move.tr, move.tc),
           type: move.type,
+          relay: !!move.relay,
           owner: move.owner,
           pol: move.pol,
         })),
@@ -225,6 +228,7 @@ function playGame({ seed, levels, rules, maxTurns, keepLog }) {
     suicideKinds,
     decisions,
     flipsUsed,
+    relayCount,
     opening: opening.join(" / "),
     log,
   };
@@ -323,6 +327,8 @@ async function main() {
       kindTotals[kind] += game.suicideKinds[kind];
     }
   }
+  const relayTotals = games.map((game) => game.relayCount);
+  const relayGames = relayTotals.filter((count) => count > 0).length;
   const suicidesByLevel = Object.fromEntries(
     Object.entries(byLevel).map(([level, stat]) => [
       level,
@@ -357,6 +363,13 @@ async function main() {
     suicideKinds: kindTotals,
     loserSuicideRate: `${loserSuicides}/${loserDecisions}`
       + ` (${(loserSuicides / Math.max(1, loserDecisions) * 100).toFixed(2)}%)`,
+    // 연쇄 재활성화가 실제로 얼마나 발생하는가. 외부 평가가 사람 대전 8판에서
+    // RELAY를 한 번도 못 봤다고 해서 노출 빈도를 계측한다.
+    relayPerGame: (relayTotals.reduce((sum, n) => sum + n, 0) / total)
+      .toFixed(2),
+    relayGameShare: `${relayGames}/${total}`
+      + ` (${(relayGames / total * 100).toFixed(1)}%)`,
+    relayMax: Math.max(...relayTotals),
   };
 
   if (!options.quiet) {

@@ -1060,7 +1060,12 @@ function renderReactionLog(moves){
   if(!moves.length) return;
   const log=$('reactionLog');
   const title=document.createElement('strong');
-  title.textContent=moves.length>1?`체인 ${moves.length}단계`:'자력 이동';
+  // 제목에 RELAY 횟수를 먼저 넣는다. 외부 평가 8판에서 RELAY 칩을 한 번도
+  // 알아차리지 못했다. 계측해 보니 발생 자체는 판당 3회 이상이었으므로
+  // 문제는 빈도가 아니라 노출이다. 로그에서 가장 먼저 읽히는 자리에 적는다.
+  const relayCount=moves.filter(move=>move.relay).length;
+  const base=moves.length>1?`체인 ${moves.length}단계`:'자력 이동';
+  title.textContent=relayCount?`${base} · RELAY ${relayCount}`:base;
   log.appendChild(title);
   moves.forEach((move,index)=>{
     const step=document.createElement('span');
@@ -1216,12 +1221,18 @@ function captureCoreDefenseChance(coreOwner){
   const me=S.cur;
   if(coreOwner===me) return;
   const defenses=[];
+  const seenCells=new Set();
   for(const action of coreLegal(S,me,GAME_RULES)){
     const preview=corePreviewAction(S,action,me,GAME_RULES);
     if(preview.rejected) continue;
     if(preview.next.board[TI]?.owner===coreOwner) continue;
     // 내 말을 링아웃시키거나 코어를 상대에게 다시 넘기는 수는 권할 수 없다.
     if(preview.ownRingOuts>0) continue;
+    // 같은 칸을 극성만 바꿔 두 번 세지 않는다. 'D1에 + / D1에 −'처럼
+    // 같은 칸이 후보 자리를 두 개 먹으면 배울 수 있는 정보가 줄어든다.
+    const cellKey=action.r*N+action.c;
+    if(seenCells.has(cellKey)) continue;
+    seenCells.add(cellKey);
     defenses.push(actionSummary(action,me).replace(/^[^:]+:\s*/,''));
     if(defenses.length>=3) break;
   }

@@ -12,7 +12,7 @@ export const CORE_ZONE_RADIUS = 2;
 // 1.0이면 급소 방어를 100% 해내 초보자보다 정확해진다(외부 평가 3판 전패).
 // 값을 낮추는 것은 '자살 수를 고르게' 하는 것이 아니라 '위협을 가끔 놓치게'
 // 하는 것이다. 자멸 방지 필터는 그대로 유지된다.
-export const EASY_CORE_DEFENSE_AWARENESS = 0.7;
+export const EASY_CORE_DEFENSE_AWARENESS = 0.6;
 
 // 난수원(亂數源). 기본은 Math.random이고, 셀프플레이·리플레이에서만
 // setCoreRandom으로 시드 고정 난수를 끼워 넣어 같은 판을 재현한다.
