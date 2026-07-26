@@ -67,7 +67,12 @@ export function inB(row, col) {
   return row >= 0 && row < N && col >= 0 && col < N;
 }
 
-export function computeForceMoves(board, sourceRow, sourceCol) {
+export function computeForceMoves(
+  board,
+  sourceRow,
+  sourceCol,
+  { chainReactivation = false } = {},
+) {
   const actor = board[sourceRow * N + sourceCol];
   if (!actor) return [];
 
@@ -99,11 +104,64 @@ export function computeForceMoves(board, sourceRow, sourceCol) {
           tc: col + dc,
           type: "repel",
         });
+        // D2 제안 A — 연쇄 재활성화.
+        // 밀려난 같은 극 자석이 2차 발생점이 되어, 같은 방향으로 빈 칸을
+        // 사이에 둔 다음 같은 극 자석을 한 칸 더 밀어낸다.
+        // 타깃에 붙어 있는 말은 이미 연쇄(chain)로 같이 밀리므로 제외하고,
+        // 반드시 빈 칸 하나 이상 건너에 있는 자석만 릴레이 대상이 된다.
+        if (chainReactivation) {
+          let hop = distance + 1;
+          while (hop < N) {
+            const chainRow = sourceRow + dr * hop;
+            const chainCol = sourceCol + dc * hop;
+            if (!inB(chainRow, chainCol)) break;
+            if (!board[chainRow * N + chainCol]) break;
+            hop++; // 타깃에 이어 붙은 연쇄 구간은 건너뛴다.
+          }
+          let sawGap = false;
+          for (; hop < N; hop++) {
+            const nextRow = sourceRow + dr * hop;
+            const nextCol = sourceCol + dc * hop;
+            if (!inB(nextRow, nextCol)) break;
+            const relay = board[nextRow * N + nextCol];
+            if (!relay) {
+              sawGap = true;
+              continue;
+            }
+            if (sawGap && relay.pol === target.pol) {
+              moves.push({
+                fr: nextRow,
+                fc: nextCol,
+                tr: nextRow + dr,
+                tc: nextCol + dc,
+                type: "repel",
+                relay: true,
+              });
+            }
+            break;
+          }
+        }
       }
       break;
     }
   }
   return moves;
+}
+
+// D2 제안 B — 진형 앵커.
+// 같은 극 자석이 상하좌우로 붙어 있으면 그 무리는 밀리지 않는다.
+// 배치가 한 번 쓰고 버리는 소모품이 아니라 쌓아 두는 자산이 된다.
+export function isGroupAnchored(board, row, col) {
+  const piece = board[row * N + col];
+  if (!piece) return false;
+  for (const [dr, dc] of DIRS) {
+    const nextRow = row + dr;
+    const nextCol = col + dc;
+    if (!inB(nextRow, nextCol)) continue;
+    const neighbor = board[nextRow * N + nextCol];
+    if (neighbor && neighbor.pol === piece.pol) return true;
+  }
+  return false;
 }
 
 function forceWouldReenterBlockedCore(board, move, cooldown, actingPlayer) {
@@ -161,7 +219,7 @@ export function coreCooldownViolation(
   core,
   action,
   actingPlayer,
-  { coreReentryCooldown = false } = {},
+  { coreReentryCooldown = false, chainReactivation = false } = {},
 ) {
   const cooldown = coreReentryCooldown
     && core.coreCooldown?.player === actingPlayer
@@ -185,7 +243,9 @@ export function coreCooldownViolation(
     return { rejected: false, moves: [], blockedMoves: [] };
   }
 
-  const moves = computeForceMoves(board, action.r, action.c);
+  const moves = computeForceMoves(board, action.r, action.c, {
+    chainReactivation,
+  });
   const filtered = filterCoreCooldownMoves(
     board,
     moves,
@@ -204,6 +264,7 @@ export function applyForceMoves(
   moves,
   {
     respectAnchors = false,
+    groupAnchor = false,
     coreCooldown = null,
     actingPlayer = null,
   } = {},
@@ -224,6 +285,7 @@ export function applyForceMoves(
     if (move.type === "attract") {
       const toIndex = move.tr * N + move.tc;
       if (board[toIndex]) continue;
+      if (groupAnchor && isGroupAnchored(board, move.fr, move.fc)) continue;
       const piece = board[fromIndex];
       board[toIndex] = piece;
       board[fromIndex] = null;
@@ -254,6 +316,13 @@ export function applyForceMoves(
     ) {
       continue;
     }
+    if (
+      groupAnchor
+      && chain.some(({ row: chainRow, col: chainCol }) =>
+        isGroupAnchored(board, chainRow, chainCol))
+    ) {
+      continue;
+    }
 
     for (let index = chain.length - 1; index >= 0; index--) {
       const from = chain[index];
@@ -268,6 +337,7 @@ export function applyForceMoves(
         tr: toRow,
         tc: toCol,
         type: "repel",
+        relay: !!move.relay,
         removed: !inB(toRow, toCol),
         id: piece.id,
         owner: piece.owner,
@@ -284,6 +354,7 @@ export function coreApplyForceMoves(
   actingPlayer,
   {
     respectAnchors = false,
+    groupAnchor = false,
     coreReentryCooldown = false,
   } = {},
 ) {
@@ -300,6 +371,7 @@ export function coreApplyForceMoves(
   );
   const applied = applyForceMoves(core.board, filtered.moves, {
     respectAnchors,
+    groupAnchor,
   });
 
   if (activeCooldown) core.coreCooldown = null;
@@ -377,6 +449,8 @@ export function coreApply(
   player,
   {
     anchor = false,
+    groupAnchor = false,
+    chainReactivation = false,
     ringOutTarget = 0,
     coreReentryCooldown = false,
   } = {},
@@ -387,7 +461,7 @@ export function coreApply(
     core,
     action,
     player,
-    { coreReentryCooldown },
+    { coreReentryCooldown, chainReactivation },
   );
   if (cooldownCheck.rejected) {
     return {
@@ -403,9 +477,9 @@ export function coreApply(
     core.stock[player][action.pol]--;
     const forceResult = coreApplyForceMoves(
       core,
-      computeForceMoves(core.board, action.r, action.c),
+      computeForceMoves(core.board, action.r, action.c, { chainReactivation }),
       player,
-      { respectAnchors: anchor, coreReentryCooldown },
+      { respectAnchors: anchor, groupAnchor, coreReentryCooldown },
     );
     moves = forceResult.moves;
     blockedMoves = forceResult.blockedMoves;
@@ -415,9 +489,9 @@ export function coreApply(
     core.flips[player]--;
     const forceResult = coreApplyForceMoves(
       core,
-      computeForceMoves(core.board, action.r, action.c),
+      computeForceMoves(core.board, action.r, action.c, { chainReactivation }),
       player,
-      { respectAnchors: anchor, coreReentryCooldown },
+      { respectAnchors: anchor, groupAnchor, coreReentryCooldown },
     );
     moves = forceResult.moves;
     blockedMoves = forceResult.blockedMoves;
