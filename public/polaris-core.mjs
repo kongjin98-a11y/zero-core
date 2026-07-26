@@ -599,6 +599,31 @@ function strategicEvalCore(core, me) {
   return value;
 }
 
+// 내 수가 곧바로 나를 해치는 정도.
+// easy·greedy는 rankImmediateActions에서 자멸 수를 걸러내는데 normal·hard는
+// strategicEvalCore 정적 평가만 써서 같은 장치가 없었다. 그래서 루트 수에만
+// 같은 크기의 페널티를 명시적으로 매긴다. 이겨서 끝나는 수는 outcomeValue가
+// 먼저 잡으므로 승리를 위한 희생은 막지 않는다.
+export function selfHarmPenalty(next, me, beforeCoreOwner, beforeRingScore) {
+  const opponent = 1 - me;
+  let penalty = 0;
+
+  // 내 말이 밖으로 나가면 상대 링아웃 점수가 오른다.
+  const selfRingOuts = Math.max(
+    0,
+    (next.ringScore?.[opponent] ?? 0) - (beforeRingScore?.[opponent] ?? 0),
+  );
+  penalty += selfRingOuts * 900;
+
+  const afterCoreOwner = next.board[TI]?.owner;
+  if (beforeCoreOwner !== opponent && afterCoreOwner === opponent) {
+    penalty += 900;
+  }
+  if (beforeCoreOwner === me && afterCoreOwner !== me) penalty += 500;
+
+  return penalty;
+}
+
 function outcomeValue(outcome, me, ply = 0) {
   if (outcome.draw) return 0;
   if (outcome.winner === me) return 100000 - ply * 100;
@@ -799,11 +824,19 @@ export function aiPickActionNormal(core, me, rules = {}) {
   const actions = coreLegal(core, me, rules);
   if (actions.length === 0) return { t: "pass" };
 
+  const beforeCoreOwner = core.board[TI]?.owner;
+  const beforeRingScore = [...(core.ringScore ?? [0, 0])];
   let best = null;
   let bestValue = -Infinity;
   for (const action of actions) {
     const next = cloneCore(core);
     coreApply(next, action, me, rules);
+    const selfHarm = selfHarmPenalty(
+      next,
+      me,
+      beforeCoreOwner,
+      beforeRingScore,
+    );
     const outcome = coreResolveAfterAction(next, me, rules);
     let value = outcomeValue(outcome, me, 0);
 
@@ -828,7 +861,7 @@ export function aiPickActionNormal(core, me, rules = {}) {
           if (worstReplyValue <= -99900) break;
         }
       }
-      value = immediateValue * 0.25 + worstReplyValue * 0.75;
+      value = immediateValue * 0.25 + worstReplyValue * 0.75 - selfHarm;
     }
 
     value += coreRandom() * 0.001;
@@ -845,11 +878,19 @@ export function aiPickActionHard(core, me, rules = {}) {
   const actions = coreLegal(core, me, rules);
   if (actions.length === 0) return { t: "pass" };
 
+  const beforeCoreOwner = core.board[TI]?.owner;
+  const beforeRingScore = [...(core.ringScore ?? [0, 0])];
   let best = null;
   let bestValue = -Infinity;
   for (const action of actions) {
     const next = cloneCore(core);
     coreApply(next, action, me, rules);
+    const selfHarm = selfHarmPenalty(
+      next,
+      me,
+      beforeCoreOwner,
+      beforeRingScore,
+    );
     const outcome = coreResolveAfterAction(next, me, rules);
     let value = outcomeValue(outcome, me, 0);
 
@@ -906,7 +947,7 @@ export function aiPickActionHard(core, me, rules = {}) {
           if (worstReplyValue <= -99900) break;
         }
       }
-      value = immediateValue * 0.15 + worstReplyValue * 0.85;
+      value = immediateValue * 0.15 + worstReplyValue * 0.85 - selfHarm;
     }
 
     value += coreRandom() * 0.0001;
