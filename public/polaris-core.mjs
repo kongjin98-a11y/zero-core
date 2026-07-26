@@ -9,6 +9,32 @@ export const FLIP_LIMIT = 3;
 export const RING_OUT_TARGET = 4;
 export const CORE_ZONE_RADIUS = 2;
 
+// 난수원(亂數源). 기본은 Math.random이고, 셀프플레이·리플레이에서만
+// setCoreRandom으로 시드 고정 난수를 끼워 넣어 같은 판을 재현한다.
+// null이면 그때그때 Math.random을 찾아 쓴다. 로드 시점에 붙잡아 두면
+// 테스트가 Math.random을 스텁해도 먹지 않아서, 반드시 호출 시점에 읽는다.
+let randomSource = null;
+
+export function setCoreRandom(source) {
+  randomSource = typeof source === "function" ? source : null;
+}
+
+export function coreRandom() {
+  return (randomSource ?? Math.random)();
+}
+
+// mulberry32 — 시드 하나로 재현되는 난수. 외부 의존성 없음.
+export function makeSeededRandom(seed) {
+  let state = seed >>> 0;
+  return function next() {
+    state = (state + 0x6d2b79f5) >>> 0;
+    let t = state;
+    t = Math.imul(t ^ (t >>> 15), t | 1);
+    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
 export function newRoundCore(first = 0) {
   return {
     board: Array(N * N).fill(null),
@@ -613,7 +639,7 @@ function rankImmediateActions(core, me, rules = {}) {
       if (next.ringScore[opponent] >= rules.ringOutTarget) value -= 2000;
     }
     if (action.t === "flip") value -= 3;
-    value += Math.random();
+    value += coreRandom();
     return {
       action,
       value,
@@ -721,7 +747,7 @@ export function aiPickActionEasy(
       candidate.coreZoneCount <= 1);
     if (imperfectDefense.length) pool = imperfectDefense;
 
-    const deliberateMistake = Math.random();
+    const deliberateMistake = coreRandom();
     const nonRingOutChoices = pool.filter((candidate) =>
       candidate.ringOutGain === 0);
     if (nonRingOutChoices.length && deliberateMistake < 0.85) {
@@ -759,13 +785,13 @@ export function aiPickActionEasy(
     }
   }
 
-  const roll = Math.random();
+  const roll = coreRandom();
   if (roll < (onboarding ? 0.35 : 0.45)) return pool[0].action;
   if (roll < (onboarding ? 0.75 : 0.82)) {
     const topChoices = pool.slice(0, Math.min(10, pool.length));
-    return topChoices[Math.floor(Math.random() * topChoices.length)].action;
+    return topChoices[Math.floor(coreRandom() * topChoices.length)].action;
   }
-  return pool[Math.floor(Math.random() * pool.length)].action;
+  return pool[Math.floor(coreRandom() * pool.length)].action;
 }
 
 export function aiPickActionNormal(core, me, rules = {}) {
@@ -805,7 +831,7 @@ export function aiPickActionNormal(core, me, rules = {}) {
       value = immediateValue * 0.25 + worstReplyValue * 0.75;
     }
 
-    value += Math.random() * 0.001;
+    value += coreRandom() * 0.001;
     if (value > bestValue) {
       bestValue = value;
       best = action;
@@ -883,7 +909,7 @@ export function aiPickActionHard(core, me, rules = {}) {
       value = immediateValue * 0.15 + worstReplyValue * 0.85;
     }
 
-    value += Math.random() * 0.0001;
+    value += coreRandom() * 0.0001;
     if (value > bestValue) {
       bestValue = value;
       best = action;
