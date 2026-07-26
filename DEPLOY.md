@@ -27,7 +27,42 @@ FIELD CIRCUIT의 공개 주소(`poleshift-arena.kongjin98968268.chatgpt.site`)�
 
 ---
 
-## 후보 A — 정적 호스팅 (권장, 가장 단순)
+## 결정: 후보 A (정적 호스팅) — 번들 준비 완료
+
+Jin이 A를 선택했다. 업로드용 번들이 준비돼 있다.
+
+```bash
+cd "/Users/a1/Desktop/자석/claude-work/polaris" && npm run build:static -- --zip
+```
+
+- `static-dist/` (폴더 업로드용) 과 `static-dist.zip` (1.51MB, 드래그앤드롭용)
+- 담긴 것: `index.html`, `polaris.html`, `polaris-core.mjs`, `favicon.svg`, `og.png`
+- `index.html`은 `polaris.html`과 같은 내용이다. 정적 호스트가 `/`를 index로 찾기 때문.
+- 생성기가 배포 전에 `chainReactivation:true`와 release 번호를 확인하고, 규칙이 꺼져
+  있으면 빌드를 실패시킨다.
+- 하위 경로 호스팅 검증 완료: `/polaris/`로 서빙해 5개 파일 전부 200,
+  favicon·OG가 `/polaris/` 기준으로 해석, 콘솔 에러 0.
+
+### 호스트별 남은 절차 (전부 Jin의 인증이 필요하다)
+
+**Netlify Drop — 계정도 CLI도 필요 없다. 가장 빠르다.**
+`https://app.netlify.com/drop`에 `static-dist.zip`을 드래그하면 즉시 URL이 나온다.
+
+**Cloudflare Pages**
+
+```bash
+cd "/Users/a1/Desktop/자석/claude-work/polaris" && npx wrangler login
+```
+
+```bash
+cd "/Users/a1/Desktop/자석/claude-work/polaris" && npx wrangler pages deploy static-dist --project-name polaris-classic
+```
+
+**GitHub Pages** — 원격 저장소와 `gh` 인증이 필요하다. `static-dist/`를 `gh-pages`
+브랜치에 올리거나 저장소 설정에서 Pages를 켠다. 프로젝트 페이지는 `/저장소이름/`
+하위 경로로 서빙되는데 위에서 그 경우까지 검증했다.
+
+## (참고) 후보 A 원문 — 정적 호스팅
 
 게임 전체가 정적 파일이다. `app/page.tsx`는 `/polaris.html`을 iframe으로 띄우는 것뿐이고,
 규칙·AI는 `public/polaris-core.mjs` 하나에 다 들어 있다. D1·R2·서버 로직이 전혀 필요 없다.
