@@ -41,6 +41,11 @@
     position:absolute; right:16px; top:16px; border:1px solid var(--line2); border-radius:20px;
     padding:4px 14px; font-size:12px; letter-spacing:.15em; color:var(--dim); background:rgba(10,18,38,.8);
   }
+  .build-chip{
+    position:fixed; left:8px; bottom:6px; z-index:40; pointer-events:none;
+    font-size:9px; letter-spacing:.08em; color:var(--dim); opacity:.55;
+    font-variant-numeric:tabular-nums;
+  }
   .help-btn{
     position:absolute; left:16px; top:14px; width:30px; height:30px; border-radius:50%;
     border:1px solid var(--line2); background:rgba(10,18,38,.8); color:var(--dim);
@@ -225,7 +230,12 @@
   .core-alert{
     position:absolute; left:50%; top:2.5%; transform:translate(-50%,-8px);
     width:max-content; max-width:calc(100% - 12px); box-sizing:border-box;
-    padding:7px 12px; border-radius:10px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;
+    /* 두 줄까지 허용한다. 한 줄 고정이라 '⚠ 컴퓨터 코어 1/2 · 이번 턴 밀어내기 ·
+       CORE LOCK · 이번 턴 …'처럼 잘려서, 리뷰어가 CORE LOCK이 무슨 규칙인지
+       끝까지 읽지 못했다. 승패를 가르는 규칙을 말줄임으로 감추지 않는다. */
+    padding:7px 12px; border-radius:10px; white-space:normal; overflow:hidden;
+    display:-webkit-box; -webkit-box-orient:vertical; -webkit-line-clamp:2;
+    line-height:1.35; word-break:keep-all;
     border:2px solid var(--gold); background:rgba(42,25,2,.94); color:#fff1bd;
     box-shadow:0 0 0 1px rgba(5,10,22,.8), 0 0 24px rgba(245,185,60,.5);
     font-size:clamp(8px,1.6vmin,12px); font-weight:900; text-align:center;
@@ -462,6 +472,7 @@
   <button class="help-btn" id="helpBtn">?</button>
   <h1>POLARIS</h1>
   <div class="round-chip" id="roundChip">ROUND 1</div>
+  <div class="build-chip" id="buildChip" title="빌드 식별자"></div>
 </header>
 
 <div class="stage">
@@ -545,7 +556,9 @@
     <h1 style="letter-spacing:.4em; text-indent:.4em;">POLARIS</h1>
     <p>자석을 놓아 같은 극은 밀고, 다른 극은 당겨라.<br>
     중앙 <b style="color:var(--gold)">제로 코어</b>에는 직접 놓을 수 없다. 자력으로 말을 올린 뒤<br>
-    코어를 점령하고 상대 행동 한 번을 견디거나, 상대 말 <b>4개를 RING OUT</b>시키면 승리.<br>
+    코어에 들어가면 <b>1/2</b>, 상대 행동을 한 번 견디면 <b>2/2</b>로 승리.<br>
+    또는 상대 말 <b>4개를 RING OUT</b>시켜도 승리.<br>
+    코어에서 밀려난 쪽은 <b class="g">다음 자기 턴에만 코어 재진입 금지</b>(CORE LOCK).<br>
     에너지는 없다. FLIP은 플레이어마다 단 3회.</p>
     <div class="difficulty-picker" role="group" aria-label="컴퓨터 난이도">
       <span>컴퓨터 난이도</span>
@@ -613,6 +626,7 @@
 import {
   N, TI, CONTROL_TURNS, RING_OUT_TARGET,
   newRoundCore, cloneCore, computeForceMoves, filterCoreCooldownMoves,
+  applyForceMoves,
   coreApplyForceMoves, coreCooldownViolation, scoreRingOutMoves,
   coreLegal, coreApply, corePreviewAction, coreResolveControl,
   aiPickAction, exhaustionResult
@@ -620,6 +634,10 @@ import {
 'use strict';
 const $=id=>document.getElementById(id);
 const AI_LEVEL_LABELS={easy:'쉬움',normal:'보통',hard:'어려움'};
+// 빌드 식별자. 외부 리뷰가 매번 '어느 버전을 테스트했는지 리포트에 못 쓴다'고
+// 지적했다. 화면에 노출한다.
+// 아래 import의 ?release= 값과 반드시 같아야 하며 자동검사가 그걸 강제한다.
+const RELEASE='24';
 const GAME_RULES={
   controlTurns:CONTROL_TURNS,
   ringOutTarget:RING_OUT_TARGET,
@@ -1345,9 +1363,20 @@ function doAction(act){
       GAME_RULES.coreReentryCooldown?S.coreCooldown:null,
       p
     );
-    const preview=previewResult.moves;
+    // 화살표와 요약은 반드시 '연쇄까지 펼친 최종 결과'로 그린다.
+    // computeForceMoves는 방향별 첫 이동만 돌려준다. 그것으로 그리면 줄 전체가
+    // 밀리는 연쇄와 그 끝에서 보드 밖으로 나가는 말이 화면에서 사라진다.
+    // 외부 리뷰 두 건이 독립적으로 '밀어냄 2'로 표시된 수에서 3단계 연쇄로
+    // 자기 말이 링아웃되는 것을 겪었다.
+    // 이 시점에는 이미 S.board에 수가 적용돼 있으므로(FLIP은 이미 뒤집힌 상태)
+    // corePreviewAction을 다시 부르면 안 된다. 사본에서 연쇄만 펼친다.
+    const boardCopy=S.board.map(cell=>cell?{...cell}:null);
+    const preview=applyForceMoves(boardCopy,previewResult.moves,{
+      respectAnchors:!!GAME_RULES.anchor,
+      groupAnchor:!!GAME_RULES.groupAnchor
+    });
     drawArrows(preview);
-    setMsg(`${actionText} · ${forceMessage(preview)}${previewResult.blockedMoves.length?' · 코어 잠금이 이번 턴 재진입 차단':''}`);
+    setMsg(`${actionText} · ${forceMessage(preview,true)}${previewResult.blockedMoves.length?' · 코어 잠금이 이번 턴 재진입 차단':''}`);
     setTimeout(()=>{
       if(actionToken!==actionGeneration) return;
       const forceResult=coreApplyForceMoves(S,rawPreview,p,GAME_RULES);
@@ -1568,6 +1597,7 @@ function chooseMode(mode){
 $('btnP').onclick=()=>chooseMode('p');
 $('btnM').onclick=()=>chooseMode('m');
 $('btnF').onclick=()=>chooseMode('f');
+$('buildChip').textContent=`release ${RELEASE}`;
 document.querySelectorAll('.difficulty-option').forEach(button=>{
   button.onclick=()=>setAiLevel(button.dataset.level);
 });

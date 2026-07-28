@@ -1215,3 +1215,108 @@ test("방어 후보는 같은 칸을 극성만 바꿔 중복해서 세지 않는
   }
   assert.equal(new Set(cells).size, cells.length, "후보 칸이 중복됐다");
 });
+
+test("이동 예고는 연쇄 전체와 링아웃까지 포함해야 한다", () => {
+  // 외부 리뷰 두 건이 독립적으로 같은 결함을 보고했다.
+  // '밀어냄 2'로 표시된 수가 실제로는 3단계 연쇄로 이어져 자기 말이 링아웃됐다.
+  // 원인: computeForceMoves는 방향별 첫 이동만 돌려주는데 화면이 그것으로
+  // 화살표와 요약을 그렸다. 연쇄 확장은 applyForceMoves 안에서만 일어난다.
+  const rules = { chainReactivation: true, ringOutTarget: RING_OUT_TARGET };
+  const build = () => {
+    const core = newRoundCore();
+    core.board[at(3, 4)] = piece("p", 0, 201); // E4 내 +
+    core.board[at(3, 5)] = piece("p", 0, 202); // F4 내 +
+    core.board[at(3, 6)] = piece("p", 0, 203); // G4 내 + (가장자리)
+    return core;
+  };
+  const action = { t: "place", pol: "p", r: 3, c: 2 }; // C4에 +
+
+  // 방향별 첫 이동만 보면 한 개다.
+  const staged = build();
+  staged.board[at(action.r, action.c)] = piece(action.pol, 0, 204);
+  const initiating = computeForceMoves(staged.board, action.r, action.c, rules);
+  assert.equal(initiating.length, 1);
+  assert.equal(initiating.some((move) => move.removed), false);
+
+  // 실제로는 세 개가 움직이고 그중 하나가 보드 밖으로 나간다.
+  const actual = build();
+  const result = coreApply(actual, action, 0, rules);
+  assert.equal(result.moves.length, 3);
+  assert.equal(result.moves.filter((move) => move.removed).length, 1);
+  assert.equal(actual.ringScore[1], 1, "내 말이 나갔으니 상대 점수가 올라야 한다");
+
+  // 화면이 그려야 하는 목록 = 사본에서 연쇄를 펼친 결과. 실제와 일치해야 한다.
+  const staged2 = build();
+  staged2.board[at(action.r, action.c)] = piece(action.pol, 0, 205);
+  const boardCopy = staged2.board.map((cell) => cell ? { ...cell } : null);
+  const expanded = applyForceMoves(
+    boardCopy,
+    computeForceMoves(staged2.board, action.r, action.c, rules),
+    {},
+  );
+  assert.equal(expanded.length, result.moves.length);
+  assert.equal(
+    expanded.filter((move) => move.removed).length,
+    result.moves.filter((move) => move.removed).length,
+  );
+
+  const html = readFileSync(
+    new URL("../public/polaris.html", import.meta.url),
+    "utf8",
+  );
+  // 화면이 첫 이동 목록으로 그리지 않는지 확인한다.
+  assert.match(html, /const preview=applyForceMoves\(boardCopy,previewResult\.moves/);
+  assert.doesNotMatch(html, /const preview=previewResult\.moves;/);
+  // 수가 이미 적용된 뒤이므로 corePreviewAction을 다시 부르면 FLIP이 되돌아간다.
+  assert.doesNotMatch(html, /const forecast=corePreviewAction\(S,act,p/);
+});
+
+test("빌드 식별자가 화면에 노출되고 릴리스 번호가 세 곳에서 일치한다", () => {
+  const html = readFileSync(
+    new URL("../public/polaris.html", import.meta.url),
+    "utf8",
+  );
+  const page = readFileSync(
+    new URL("../app/page.tsx", import.meta.url),
+    "utf8",
+  );
+  // 외부 리뷰가 매번 '어느 버전을 테스트했는지 리포트에 못 쓴다'고 지적했다.
+  assert.match(html, /id="buildChip"/);
+  assert.match(html, /\$\('buildChip'\)\.textContent=`release \$\{RELEASE\}`;/);
+
+  // 상수 · 모듈 import · Next 라우트의 release가 어긋나면 캐시 우회와 식별자가
+  // 서로 다른 값을 가리키게 된다. 한 곳만 고치는 실수를 막는다.
+  const declared = html.match(/const RELEASE='(\d+)';/)?.[1];
+  const imported = html.match(/polaris-core\.mjs\?release=(\d+)/)?.[1];
+  const routed = page.match(/polaris\.html\?release=(\d+)/)?.[1];
+  assert.ok(declared, "RELEASE 상수를 찾을 수 없다");
+  assert.equal(imported, declared, "모듈 import의 release가 상수와 다르다");
+  assert.equal(routed, declared, "app/page.tsx의 release가 상수와 다르다");
+});
+
+test("코어 경고는 두 줄까지 허용해 CORE LOCK 문구를 끝까지 보여준다", () => {
+  const html = readFileSync(
+    new URL("../public/polaris.html", import.meta.url),
+    "utf8",
+  );
+  // 외부 리뷰 두 건: '· CORE LOCK · 이번 턴 …'으로 잘려 규칙을 끝까지 못 읽었다.
+  // .core-alert 블록 안만 본다. 파일 전체를 훑으면 .banner의 nowrap을 잡는다.
+  const start = html.indexOf(".core-alert{");
+  assert.notEqual(start, -1, ".core-alert 규칙을 찾을 수 없다");
+  const block = html.slice(start, html.indexOf("}", start));
+  assert.match(block, /-webkit-line-clamp:2;/);
+  assert.match(block, /white-space:normal/);
+  assert.doesNotMatch(block, /white-space:nowrap/);
+});
+
+test("시작 화면이 코어 2단계와 CORE LOCK을 명시한다", () => {
+  const html = readFileSync(
+    new URL("../public/polaris.html", import.meta.url),
+    "utf8",
+  );
+  // 외부 리뷰: 시작 화면 설명과 실제 0/2 표시가 어긋나 보였고,
+  // CORE LOCK은 호버해야 알 수 있었다.
+  assert.match(html, /코어에 들어가면 <b>1\/2<\/b>/);
+  assert.match(html, /상대 행동을 한 번 견디면 <b>2\/2<\/b>로 승리/);
+  assert.match(html, /다음 자기 턴에만 코어 재진입 금지<\/b>\(CORE LOCK\)/);
+});
