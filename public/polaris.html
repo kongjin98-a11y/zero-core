@@ -703,7 +703,7 @@ import {
   coreApplyForceMoves, coreCooldownViolation, scoreRingOutMoves,
   coreLegal, coreApply, corePreviewAction, coreResolveControl,
   aiPickAction, exhaustionResult
-} from './polaris-core.mjs?release=26';
+} from './polaris-core.mjs?release=27';
 'use strict';
 const $=id=>document.getElementById(id);
 const AI_LEVEL_LABELS={easy:'쉬움',normal:'보통',hard:'어려움'};
@@ -714,7 +714,7 @@ const AI_THINK_DELAY={easy:400,normal:700,hard:900};
 // 빌드 식별자. 외부 리뷰가 매번 '어느 버전을 테스트했는지 리포트에 못 쓴다'고
 // 지적했다. 화면에 노출한다.
 // 아래 import의 ?release= 값과 반드시 같아야 하며 자동검사가 그걸 강제한다.
-const RELEASE='26';
+const RELEASE='27';
 const GAME_RULES={
   controlTurns:CONTROL_TURNS,
   ringOutTarget:RING_OUT_TARGET,
@@ -1247,7 +1247,10 @@ function updateButtons(){
   $('btnUndo').disabled=!canUndo();
   $('btnUndo').style.display=S.mode==='tutorial'?'none':'';
   // '한 수에 한 번'이 대국 전체 1회인지 매 수 1회인지 헷갈린다는 지적.
-  $('undoLeft').textContent=undoSnapshot?'1회 남음':'사용 완료';
+  // 첫 수 이전에는 아직 쓴 적이 없으므로 '사용 완료'가 아니다.
+  $('undoLeft').textContent=undoSnapshot
+    ?'1회 남음'
+    :matchLog.length?'사용 완료':'되돌릴 수 없음';
   for(const [id,m] of [['btnP','p'],['btnM','m'],['btnF','f']]){
     const selected=uiMode===m&&canAct&&!$(id).disabled;
     $(id).classList.toggle('selected',selected);

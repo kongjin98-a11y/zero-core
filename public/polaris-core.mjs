@@ -37,6 +37,12 @@ export const EASY_RINGOUT_PENALTY = 240;
 // 승리 수 회피를 되살리면 무승부가 다시 늘어나므로 그 축은 건드리지 않는다.
 export const EASY_EARLY_TURNS = 13;
 export const EASY_EARLY_DECLINE_CORE = 0.85;
+// 종반에는 반대로 결판을 재촉한다. 초반 러시를 늦춘 대가로 27턴 소진 무승부가
+// 늘었다(사람 대전 5판 중 3판, 셀프플레이 24%). 초반을 더 늦추는 대신
+// 종반 공격성을 올려 균형을 잡는다. 무승부는 '이길 수 없어서'가 아니라
+// '아무도 코어에 들어가지 않아서' 나므로, 늦게라도 들어가게 하면 줄어든다.
+export const EASY_LATE_TURNS = 17;
+export const EASY_LATE_CORE_ZONE_ALLOWANCE = 3;
 
 // 난수원(亂數源). 기본은 Math.random이고, 셀프플레이·리플레이에서만
 // setCoreRandom으로 시드 고정 난수를 끼워 넣어 같은 판을 재현한다.
@@ -882,14 +888,23 @@ export function aiPickActionEasy(
       && candidate.ringOutGain === 0);
     if (delayedCoreDefense.length) pool = delayedCoreDefense;
   } else {
+    // 종반 전환은 아래 회피 확률과 코어 근처 허용치에 함께 쓰인다.
+    const late = core.turn > EASY_LATE_TURNS;
+    const zoneCap = late
+      ? EASY_LATE_CORE_ZONE_ALLOWANCE
+      : EASY_CORE_ZONE_ALLOWANCE;
     const imperfectDefense = ranked.filter((candidate) =>
-      candidate.coreZoneCount <= EASY_CORE_ZONE_ALLOWANCE);
+      candidate.coreZoneCount <= zoneCap);
     if (imperfectDefense.length) pool = imperfectDefense;
 
     const deliberateMistake = coreRandom();
     const nonRingOutChoices = pool.filter((candidate) =>
       candidate.ringOutGain === 0);
-    if (nonRingOutChoices.length && deliberateMistake < EASY_DECLINE_RINGOUT) {
+    if (
+      nonRingOutChoices.length
+      && !late
+      && deliberateMistake < EASY_DECLINE_RINGOUT
+    ) {
       pool = nonRingOutChoices;
     }
 
@@ -907,7 +922,7 @@ export function aiPickActionEasy(
       !candidate.capturesCore);
     const declineCore = core.turn <= EASY_EARLY_TURNS
       ? EASY_EARLY_DECLINE_CORE
-      : EASY_DECLINE_CORE;
+      : late ? 0 : EASY_DECLINE_CORE;
     if (
       nonCaptureChoices.length
       && pool.some((candidate) => candidate.capturesCore)

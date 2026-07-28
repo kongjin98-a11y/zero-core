@@ -1502,7 +1502,9 @@ test("쉬움은 이길 수 있는 수를 대체로 둔다", () => {
   assert.match(source, /deliberateMistake < EASY_DECLINE_WIN/);
   // 코어 회피 확률은 초반과 그 이후가 다르다. 상수를 거쳐 쓰는지만 본다.
   assert.match(source, /deliberateMistake < declineCore/);
-  assert.match(source, /core\.turn <= EASY_EARLY_TURNS\s*\?\s*EASY_EARLY_DECLINE_CORE\s*:\s*EASY_DECLINE_CORE/);
+  // 초반은 미루고, 중반은 기본값, 종반은 재촉한다.
+  assert.match(source, /core\.turn <= EASY_EARLY_TURNS/);
+  assert.match(source, /late \? 0 : EASY_DECLINE_CORE/);
   assert.match(source, /deliberateMistake < EASY_DECLINE_RINGOUT/);
 
   // 이길 수 있는 상황에서 실제로 이기는지 본다. 난수를 회피 확률 위로 고정하면
@@ -1591,7 +1593,8 @@ test("되돌리기 안내가 대국 1회인지 수마다 1회인지 헷갈리지
     "utf8",
   );
   assert.match(html, /id="undoLeft"/);
-  assert.match(html, /\$\('undoLeft'\)\.textContent=undoSnapshot\?'1회 남음':'사용 완료';/);
+  assert.match(html, /\$\('undoLeft'\)\.textContent=undoSnapshot/);
+  assert.match(html, /\?'1회 남음'/);
   assert.match(html, /직전 수 하나에만 쓸 수 있고, 새 수를 두면 다시 한 번 생깁니다/);
   assert.doesNotMatch(html, /한 수에 한 번만 쓸 수 있습니다/);
 });
@@ -1607,4 +1610,32 @@ test("리플레이가 결정적 수와 가능했던 방어 예시를 표시한�
   assert.match(html, /class="replay-tag">결정적 수</);
   assert.match(html, /coreDefenseChance\?\.turn===entry\.turn/);
   assert.match(html, /가능했던 방어 예시/);
+});
+
+test("쉬움은 종반에 결판을 재촉한다", () => {
+  const source = readFileSync(
+    new URL("../public/polaris-core.mjs", import.meta.url),
+    "utf8",
+  );
+  // 초반 러시를 늦춘 대가로 27턴 소진 무승부가 늘었다(사람 대전 5판 중 3판).
+  // 초반을 더 늦추는 대신 종반 공격성을 올려 균형을 잡는다.
+  const early = Number(source.match(/EASY_EARLY_TURNS = (\d+);/)?.[1]);
+  const late = Number(source.match(/EASY_LATE_TURNS = (\d+);/)?.[1]);
+  assert.ok(late > early, `종반 전환이 초반 구간보다 뒤여야 한다: ${early}/${late}`);
+  // 갑자기 영리해 보이지 않도록 완충 구간을 둔다.
+  assert.ok(late - early >= 3, `완충 구간이 너무 짧다: ${late - early}턴`);
+  assert.match(source, /const late = core\.turn > EASY_LATE_TURNS;/);
+  // 종반에는 코어·링아웃 회피를 걷고 코어 근처 허용치를 넓힌다.
+  assert.match(source, /late \? 0 : EASY_DECLINE_CORE/);
+  assert.match(source, /&& !late\s*&& deliberateMistake < EASY_DECLINE_RINGOUT/);
+  assert.match(source, /late\s*\?\s*EASY_LATE_CORE_ZONE_ALLOWANCE/);
+});
+
+test("첫 수 이전에는 되돌리기가 '사용 완료'로 보이지 않는다", () => {
+  const html = readFileSync(
+    new URL("../public/polaris.html", import.meta.url),
+    "utf8",
+  );
+  // 아직 아무 수도 두지 않았는데 '사용 완료'로 표시된다는 지적.
+  assert.match(html, /:matchLog\.length\?'사용 완료':'되돌릴 수 없음';/);
 });
