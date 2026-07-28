@@ -1695,3 +1695,21 @@ test("종료 화면이 방어 탐색 칸 수를 평균과 최장으로 알려준
   assert.match(html, /방어 탐색 평균 \$\{\(probeTotal\/crisisBlocked\)\.toFixed\(1\)\}칸 · 최장 \$\{probeMax\}칸/);
   assert.match(html, /probeMax=Math\.max\(probeMax,probedCells\.size\);/);
 });
+
+test("위기가 아닐 때는 공격 기회를 알려준다", () => {
+  const html = readFileSync(
+    new URL("../public/polaris.html", import.meta.url),
+    "utf8",
+  );
+  // 평가자 진단: 정보 제공이 코어 패배는 막았지만 방어 이후 승리로 전환하는
+  // 방법까지는 가르치지 못했다. 7판에서 코어 방어율 85.7%인데 승률 14.3%,
+  // 무승부 28.6%. 학습 보조가 전부 수비 쪽이었다.
+  assert.match(html, /function captureAttackChance\(\)\{/);
+  assert.match(html, /이번 턴 공격 기회/);
+  assert.match(html, /코어 진입 \$\{attackChance\.core\}개/);
+  assert.match(html, /밀어내기 \$\{attackChance\.ring\}개/);
+  // 위기 중에는 방어 정보가 우선이다. 둘을 같이 띄우면 소음이 된다.
+  assert.match(html, /if\(defenseHint!=='off'&&opponentThreat&&coreDefenseChance\?\.count\)\{/);
+  // 자기 말을 잃는 수는 공격 기회로 세지 않는다.
+  assert.match(html, /if\(preview\.rejected\|\|preview\.ownRingOuts>0\) continue;/);
+});

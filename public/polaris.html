@@ -1561,9 +1561,17 @@ function renderCoreStatus(){
     crisisActive=false;
     failedProbes=0; probedCells.clear();
   }
-  const hintText=defenseHint!=='off'&&opponentThreat&&coreDefenseChance?.count
-    ?`방어 가능한 행동 ${coreDefenseChance.count}개`
-    :'';
+  let hintText='';
+  if(defenseHint!=='off'&&opponentThreat&&coreDefenseChance?.count){
+    hintText=`방어 가능한 행동 ${coreDefenseChance.count}개`;
+  }else if(defenseHint!=='off'&&humanTurn()&&!S.over){
+    // 위기가 아닐 때는 공격 기회를 알려준다. 방어만 배우면 비기기만 한다.
+    captureAttackChance();
+    const parts=[];
+    if(attackChance.core) parts.push(`코어 진입 ${attackChance.core}개`);
+    if(attackChance.ring) parts.push(`밀어내기 ${attackChance.ring}개`);
+    hintText=parts.length?`이번 턴 공격 기회 · ${parts.join(' · ')}`:'';
+  }
   alert.textContent=[threatText,cooldownText,hintText].filter(Boolean).join(' · ');
   renderCoreThreats(core);
 }
@@ -1600,6 +1608,28 @@ const DEFENSE_CELL_REVEAL_AFTER=3;
 // 판이 끝난 뒤 처음부터 되짚어 볼 수 있어야 연쇄 계산을 배울 수 있다.
 let matchLog=[];
 let replayIndex=-1;
+// 이번 턴에 '코어에 들어갈 수 있는 수'와 '상대 말을 밀어낼 수 있는 수'를 센다.
+// 평가자 진단: 정보 제공이 코어 패배는 막았지만 방어 이후 승리로 전환하는
+// 방법까지는 가르치지 못했다. 7판에서 코어 방어율 85.7%인데 승률 14.3%,
+// 무승부 28.6%였다. 막을 줄은 알게 됐는데 이길 줄을 모른다.
+let attackChance={core:0,ring:0};
+function captureAttackChance(){
+  attackChance={core:0,ring:0};
+  if(!S||S.over) return;
+  const me=S.cur;
+  const coreOwner=S.board[TI]?.owner;
+  if(coreOwner===me) return;   // 이미 내 것이면 진입 기회를 셀 필요가 없다
+  const coreCells=new Set();
+  const ringCells=new Set();
+  for(const action of coreLegal(S,me,GAME_RULES)){
+    const preview=corePreviewAction(S,action,me,GAME_RULES);
+    if(preview.rejected||preview.ownRingOuts>0) continue;
+    const key=action.r*N+action.c;
+    if(preview.next.board[TI]?.owner===me) coreCells.add(key);
+    if(preview.opponentRingOuts>0) ringCells.add(key);
+  }
+  attackChance={core:coreCells.size,ring:ringCells.size};
+}
 function captureCoreDefenseChance(coreOwner){
   const me=S.cur;
   if(coreOwner===me) return;
