@@ -22,6 +22,14 @@ export const EASY_CORE_DEFENSE_AWARENESS = 0.6;
 export const EASY_DECLINE_WIN = 0.15;
 export const EASY_DECLINE_CORE = 0.3;
 export const EASY_DECLINE_RINGOUT = 0.5;
+// 쉬움이 코어 근처(반경 2)에 자기 말을 몇 개까지 두어도 되는가, 그리고 그
+// 이상일 때 얼마나 감점하는가. 예전에는 1개 초과를 320씩 깎고 후보 자체를
+// '코어 근처 1개 이하'로 걸렀다. 그래서 쉬움은 코어 점령을 준비할 수 없었고
+// 판이 무승부로 흘렀다. 결판이 안 나는 것과 약한 것은 다른 문제다.
+export const EASY_CORE_ZONE_ALLOWANCE = 2;
+export const EASY_EXCESS_DEFENSE_PENALTY = 160;
+// 쉬움이 링아웃 획득 자체를 깎던 값. 두 승리 조건 중 하나를 스스로 닫고 있었다.
+export const EASY_RINGOUT_PENALTY = 240;
 
 // 난수원(亂數源). 기본은 Math.random이고, 셀프플레이·리플레이에서만
 // setCoreRandom으로 시드 고정 난수를 끼워 넣어 같은 판을 재현한다.
@@ -805,7 +813,10 @@ export function aiPickActionEasy(
   const beforeRingScore = core.ringScore?.[me] ?? 0;
   let ranked = rankImmediateActions(core, me, rules)
     .map((candidate) => {
-      const excessDefense = Math.max(0, candidate.coreZoneCount - 1);
+      const excessDefense = Math.max(
+        0,
+        candidate.coreZoneCount - EASY_CORE_ZONE_ALLOWANCE,
+      );
       const grewDefense = candidate.coreZoneCount > beforeCoreZone;
       const ownsCore = candidate.next.board[TI]?.owner === me;
       const ringOutGain = Math.max(
@@ -824,9 +835,9 @@ export function aiPickActionEasy(
           && candidate.next.board[TI]?.owner === 1 - me,
         easyValue:
           candidate.value
-          - excessDefense * 320
+          - excessDefense * EASY_EXCESS_DEFENSE_PENALTY
           - (grewDefense && ownsCore ? 180 : 0)
-          - ringOutGain * 520,
+          - ringOutGain * EASY_RINGOUT_PENALTY,
       };
     })
     .sort((left, right) => right.easyValue - left.easyValue);
@@ -865,7 +876,7 @@ export function aiPickActionEasy(
     if (delayedCoreDefense.length) pool = delayedCoreDefense;
   } else {
     const imperfectDefense = ranked.filter((candidate) =>
-      candidate.coreZoneCount <= 1);
+      candidate.coreZoneCount <= EASY_CORE_ZONE_ALLOWANCE);
     if (imperfectDefense.length) pool = imperfectDefense;
 
     const deliberateMistake = coreRandom();

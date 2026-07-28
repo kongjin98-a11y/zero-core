@@ -23,6 +23,7 @@ import {
   makeSeededRandom,
   setCoreRandom,
   selfHarmPenalty,
+  EASY_CORE_ZONE_ALLOWANCE,
   coreRandom as coreRandomImport,
 } from "../public/polaris-core.mjs";
 
@@ -395,7 +396,10 @@ test("쉬움은 같은 판에서 보통·어려움과 다른 안전 우선 수�
   }
 });
 
-test("쉬움은 코어 반경 2칸에 두 번째 방어 자석을 우선 쌓지 않는다", () => {
+test("쉬움은 코어 반경 2칸에 자기 말을 허용치 넘게 쌓지 않는다", () => {
+  // 예전 계약은 '1개 이하'였다. 그 제한 때문에 쉬움이 코어 점령을 준비할 수
+  // 없어 판이 무승부로 흘렀다(쉬움끼리 무승부 51%, 사람 대전 3판 전부 무승부).
+  // 허용치를 2로 올렸다. 여전히 무한정 쌓지는 않는다.
   const core = newRoundCore();
   core.cur = 1;
   core.board[at(3, 2)] = piece("p", 1, 41);
@@ -410,7 +414,11 @@ test("쉬움은 코어 반경 2칸에 두 번째 방어 자석을 우선 쌓지 
   try {
     const action = aiPickAction(cloneCore(core), 1, rules, { level: "easy" });
     coreApply(core, action, 1, rules);
-    assert.equal(countCoreZone(core, 1) <= 1, true);
+    assert.equal(
+      countCoreZone(core, 1) <= EASY_CORE_ZONE_ALLOWANCE,
+      true,
+      `코어 근처에 ${countCoreZone(core, 1)}개를 쌓았다`,
+    );
   } finally {
     Math.random = originalRandom;
   }
@@ -573,7 +581,11 @@ test("첫 쉬움 대전은 14턴까지 코어 점령과 밀집 수비를 늦춘�
     });
     coreApply(core, action, 1, rules);
     assert.notEqual(core.board[TI]?.owner, 1);
-    assert.equal(countCoreZone(core, 1) <= 1, true);
+    assert.equal(
+      countCoreZone(core, 1) <= EASY_CORE_ZONE_ALLOWANCE,
+      true,
+      `코어 근처에 ${countCoreZone(core, 1)}개를 쌓았다`,
+    );
   } finally {
     Math.random = originalRandom;
   }
