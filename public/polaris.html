@@ -94,6 +94,12 @@
   .cell.defense-cell{
     box-shadow:inset 0 0 0 2px rgba(120,220,180,.5);
   }
+  .cell.defense-cell::after{
+    content:attr(data-defense-mark);
+    position:absolute; right:3px; bottom:1px; z-index:7;
+    font-size:10px; font-weight:900; letter-spacing:-.02em;
+    color:rgba(150,235,205,.95); pointer-events:none;
+  }
   .build-chip{
     position:fixed; left:8px; bottom:6px; z-index:40; pointer-events:none;
     font-size:9px; letter-spacing:.08em; color:var(--dim); opacity:.55;
@@ -702,13 +708,13 @@
 <script type="module">
 import {
   N, TI, CONTROL_TURNS, RING_OUT_TARGET,
-  STOCK, FLIP_LIMIT,
+  STOCK, FLIP_LIMIT, TARGET_R, TARGET_C,
   newRoundCore, cloneCore, computeForceMoves, filterCoreCooldownMoves,
   applyForceMoves,
   coreApplyForceMoves, coreCooldownViolation, scoreRingOutMoves,
   coreLegal, coreApply, corePreviewAction, coreResolveControl,
   aiPickAction, exhaustionResult
-} from './polaris-core.mjs?release=28';
+} from './polaris-core.mjs?release=29';
 'use strict';
 const $=id=>document.getElementById(id);
 const AI_LEVEL_LABELS={easy:'쉬움',normal:'보통',hard:'어려움'};
@@ -719,7 +725,7 @@ const AI_THINK_DELAY={easy:400,normal:700,hard:900};
 // 빌드 식별자. 외부 리뷰가 매번 '어느 버전을 테스트했는지 리포트에 못 쓴다'고
 // 지적했다. 화면에 노출한다.
 // 아래 import의 ?release= 값과 반드시 같아야 하며 자동검사가 그걸 강제한다.
-const RELEASE='28';
+const RELEASE='29';
 const GAME_RULES={
   controlTurns:CONTROL_TURNS,
   ringOutTarget:RING_OUT_TARGET,
@@ -1030,6 +1036,7 @@ function newMatch(mode,aiLevel=selectedAiLevel){
   undoSnapshot=null;
   crisisCount=0; crisisBlocked=0; crisisActive=false;
   probeTotal=0; probeMax=0;
+  defenseWindowUntil=-1; conversions=0;
   matchLog=[];
   clearSavedMatch();
   $('tutorialCoach').classList.remove('active');
@@ -1557,13 +1564,21 @@ function renderCoreStatus(){
       // 이 위기에서 헛짚은 칸 수를 남긴다. '개수만으로 충분한가'의 답이 된다.
       probeTotal+=probedCells.size;
       probeMax=Math.max(probeMax,probedCells.size);
+      defenseWindowUntil=S.turn+2;
     }
     crisisActive=false;
     failedProbes=0; probedCells.clear();
   }
   let hintText='';
   if(defenseHint!=='off'&&opponentThreat&&coreDefenseChance?.count){
-    hintText=`방어 가능한 행동 ${coreDefenseChance.count}개`;
+    const ax=coreDefenseChance.axis;
+    const axisText=[
+      ax.row?`코어 행 ${ax.row}`:'',
+      ax.col?`코어 열 ${ax.col}`:'',
+      ax.other?`그 밖 ${ax.other}`:''
+    ].filter(Boolean).join(' / ');
+    hintText=`방어 가능한 행동 ${coreDefenseChance.count}개`
+      +(axisText?` · ${axisText}`:'');
   }else if(defenseHint!=='off'&&humanTurn()&&!S.over){
     // 위기가 아닐 때는 공격 기회를 알려준다. 방어만 배우면 비기기만 한다.
     captureAttackChance();
@@ -1592,14 +1607,18 @@ const DEFENSE_HINT_LABELS={off:'꺼짐',count:'개수만',cells:'개수 + 칸(3�
 let defenseHint=(()=>{
   try{
     const saved=localStorage.getItem(DEFENSE_HINT_KEY);
-    return DEFENSE_HINT_MODES.includes(saved)?saved:'count';
-  }catch{ return 'count'; }
+    return DEFENSE_HINT_MODES.includes(saved)?saved:'cells';
+  }catch{ return 'cells'; }
 })();
 // 이번 위기에서 실패 후보를 몇 번 확인했는지. 위기가 끝나면 0으로 돌아간다.
 let crisisCount=0;
 let crisisBlocked=0;
 let probeTotal=0;
 let probeMax=0;
+// 방어 직후 2턴 안에 코어 진입이나 링아웃을 만들었는가.
+// 이 값이 없으면 '막기만 하다 비겼다'를 플레이어가 알 수 없다.
+let defenseWindowUntil=-1;
+let conversions=0;
 let crisisActive=false;
 let failedProbes=0;
 let probedCells=new Set();
@@ -1635,6 +1654,8 @@ function captureCoreDefenseChance(coreOwner){
   if(coreOwner===me) return;
   const defenses=[];
   const seenCells=new Set();
+  // 어느 축에 몇 개 있는지만 알려준다. 좌표는 알려주지 않는다.
+  const axis={row:0,col:0,other:0};
   for(const action of coreLegal(S,me,GAME_RULES)){
     const preview=corePreviewAction(S,action,me,GAME_RULES);
     if(preview.rejected) continue;
@@ -1646,28 +1667,44 @@ function captureCoreDefenseChance(coreOwner){
     const cellKey=action.r*N+action.c;
     if(seenCells.has(cellKey)) continue;
     seenCells.add(cellKey);
+    if(action.r===TARGET_R) axis.row++;
+    else if(action.c===TARGET_C) axis.col++;
+    else axis.other++;
     if(defenses.length<3){
       defenses.push(actionSummary(action,me).replace(/^[^:]+:\s*/,''));
     }
   }
   coreDefenseChance=defenses.length
-    ?{turn:S.turn,defenses,count:seenCells.size}
+    ?{turn:S.turn,defenses,count:seenCells.size,axis}
     :null;
 }
 function renderDefenseCells(){
-  document.querySelectorAll('.cell.defense-cell')
-    .forEach(cell=>cell.classList.remove('defense-cell'));
+  document.querySelectorAll('.cell.defense-cell').forEach(cell=>{
+    cell.classList.remove('defense-cell');
+    delete cell.dataset.defenseMark;
+  });
   if(defenseHint!=='cells') return;
   if(failedProbes<DEFENSE_CELL_REVEAL_AFTER) return;
   const owner=S?.board?.[TI]?.owner;
   if(owner==null||owner===S.cur||!S.control[owner]) return;
   // 처음부터 빛내지 않는다. 세 칸을 헛짚은 뒤에야 나온다.
+  // 같은 칸이라도 +와 −의 결과가 다르다. 칸만 빛나면 두 행동을 다시 훑어야 한다.
+  const marks=new Map();
   for(const action of coreLegal(S,S.cur,GAME_RULES)){
     const preview=corePreviewAction(S,action,S.cur,GAME_RULES);
     if(preview.rejected||preview.ownRingOuts>0) continue;
     if(preview.next.board[TI]?.owner===owner) continue;
-    document.querySelector(`.cell[data-i="${action.r*N+action.c}"]`)
-      ?.classList.add('defense-cell');
+    const key=action.r*N+action.c;
+    const mark=action.t==='flip'?'⟳':action.pol==='p'?'+':'−';
+    if(!marks.has(key)) marks.set(key,new Set());
+    marks.get(key).add(mark);
+  }
+  for(const [key,set] of marks){
+    const cell=document.querySelector(`.cell[data-i="${key}"]`);
+    if(!cell) continue;
+    cell.classList.add('defense-cell');
+    // 색만으로 구분하지 않는다. 기호를 함께 적는다.
+    cell.dataset.defenseMark=[...set].join('');
   }
 }
 function renderCoreThreats(corePiece){
@@ -1817,6 +1854,13 @@ function doAction(act){
       const controlResult=ringOutWinner!==null
         ?null
         :updateControl({announce:false});
+      if(p===0&&S.turn<=defenseWindowUntil){
+        const gained=S.ringScore[0]>(beforeState?.ringScore?.[0]??0);
+        if(gained||S.board[TI]?.owner===0){
+          conversions++;
+          defenseWindowUntil=-1;
+        }
+      }
       if(beforeState){
         matchLog.push({
           turn:beforeState.turn,
@@ -1978,6 +2022,7 @@ function matchSummaryText(){
       ?`\n코어 위기 ${crisisCount}회 · 막아낸 위기 ${crisisBlocked}회`
       +(crisisBlocked
         ?` · 방어 탐색 평균 ${(probeTotal/crisisBlocked).toFixed(1)}칸 · 최장 ${probeMax}칸`
+        +` · 방어 후 공격 전환 ${conversions}회`
         :'')
       +(coreDefenseChance?.defenses?.length
         ? ` · 마지막 방어 기회 ${coreDefenseChance.turn}턴`

@@ -1429,7 +1429,7 @@ test("되돌리기는 한 수에 한 번, 내 수와 컴퓨터 응수를 함께 
   assert.match(html, /undoSnapshot&&S&&!S\.over&&!busy/);
   assert.match(html, /&&S\.mode!=='tutorial'/);
   // 새 판을 시작하면 이전 판의 되돌리기와 기보가 남지 않는다.
-  assert.match(html, /undoSnapshot=null;\s*crisisCount=0;[\s\S]{0,80}matchLog=\[\];\s*clearSavedMatch\(\);/);
+  assert.match(html, /undoSnapshot=null;\s*crisisCount=0;[\s\S]{0,200}matchLog=\[\];\s*clearSavedMatch\(\);/);
   // 저장과 되돌리기가 같은 직렬화를 쓴다.
   assert.match(html, /function captureState\(\)\{/);
   assert.match(html, /function applyState\(data\)\{/);
@@ -1648,8 +1648,9 @@ test("코어 방어 힌트는 개수가 기본이고 칸 표시는 헛짚은 뒤
   // 외부 평가: 방어 수 하나를 찾는 데 평균 8칸을 훑어야 했다(9/7/8).
   // 개수만 알려주는 중간 단계를 옵션으로 둔다. 어느 칸인지는 알려주지 않는다.
   assert.match(html, /const DEFENSE_HINT_KEY='polaris-defense-hint-v1';/);
-  // 개수는 기본으로 알려준다. 평균 8칸을 훑어야 한다는 보고가 두 번 나왔다.
-  assert.match(html, /DEFENSE_HINT_MODES\.includes\(saved\)\?saved:'count'/);
+  // 평가자 판정: 가장 효과적인 변경은 '세 번 실패 후 칸 테두리'였다.
+  // 개수만으로는 탐색량이 1칸~19칸으로 불균일했다. 기본값을 칸까지로 올린다.
+  assert.match(html, /DEFENSE_HINT_MODES\.includes\(saved\)\?saved:'cells'/);
   assert.match(html, /`방어 가능한 행동 \$\{coreDefenseChance\.count\}개`/);
   assert.match(html, /id="helpToggleHint"/);
   // 칸 표시는 옵션이고, 켜도 세 칸을 헛짚은 뒤에야 나온다.
@@ -1712,4 +1713,45 @@ test("위기가 아닐 때는 공격 기회를 알려준다", () => {
   assert.match(html, /if\(defenseHint!=='off'&&opponentThreat&&coreDefenseChance\?\.count\)\{/);
   // 자기 말을 잃는 수는 공격 기회로 세지 않는다.
   assert.match(html, /if\(preview\.rejected\|\|preview\.ownRingOuts>0\) continue;/);
+});
+
+test("방어 가능한 칸은 극성 기호를 함께 표시한다", () => {
+  const html = readFileSync(
+    new URL("../public/polaris.html", import.meta.url),
+    "utf8",
+  );
+  // 외부 평가: 칸 테두리만으로는 필요한 극성을 즉시 알기 어렵다.
+  // 색만 쓰면 색각 접근성이 나빠지므로 기호를 병행한다.
+  assert.match(html, /const mark=action\.t==='flip'\?'⟳':action\.pol==='p'\?'\+':'−';/);
+  assert.match(html, /cell\.dataset\.defenseMark=\[\.\.\.set\]\.join\(''\);/);
+  assert.match(html, /content:attr\(data-defense-mark\);/);
+  // 같은 칸에 여러 극성이 통하면 함께 적는다.
+  assert.match(html, /if\(!marks\.has\(key\)\) marks\.set\(key,new Set\(\)\);/);
+});
+
+test("종료 화면이 '방어 후 공격 전환' 횟수를 알려준다", () => {
+  const html = readFileSync(
+    new URL("../public/polaris.html", import.meta.url),
+    "utf8",
+  );
+  // 외부 평가: 위기 방어율 88.9%인데 2승 2무 4패였다. 문제가 '코어를 못 막음'에서
+  // '막고 나서 무엇을 해야 할지 모름'으로 옮겨갔다. 이 값이 없으면 플레이어가
+  // 자기가 지나치게 수비적이었다는 사실을 알 수 없다.
+  assert.match(html, /방어 후 공격 전환 \$\{conversions\}회/);
+  // 방어 직후 2턴 안에 코어 진입이나 링아웃을 만들면 전환으로 센다.
+  assert.match(html, /defenseWindowUntil=S\.turn\+2;/);
+  assert.match(html, /if\(p===0&&S\.turn<=defenseWindowUntil\)\{/);
+});
+
+test("방어 개수 힌트는 축 정보까지만 알려준다", () => {
+  const html = readFileSync(
+    new URL("../public/polaris.html", import.meta.url),
+    "utf8",
+  );
+  // 외부 평가: 개수만으로는 탐색이 1~19칸으로 불균일했다. 후보 수는 안심은
+  // 주지만 방향은 주지 않는다. 축까지만 알려주고 좌표는 노출하지 않는다.
+  assert.match(html, /if\(action\.r===TARGET_R\) axis\.row\+\+;/);
+  assert.match(html, /`코어 행 \$\{ax\.row\}`/);
+  assert.match(html, /`코어 열 \$\{ax\.col\}`/);
+  assert.match(html, /`그 밖 \$\{ax\.other\}`/);
 });
