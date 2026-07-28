@@ -50,6 +50,41 @@
     font-size:12px; padding:9px 14px; letter-spacing:.02em;
   }
   .btn-undo:disabled{opacity:.32;}
+  /* 리플레이는 보드를 봐야 의미가 있다. 화면을 덮지 않고 하단에 얹는다. */
+  #replayScreen{
+    background:none; backdrop-filter:none;
+    align-items:flex-end; justify-content:center;
+    padding-bottom:8px; pointer-events:none;
+  }
+  .replay-modal{
+    max-width:min(96vw,520px); width:min(96vw,520px);
+    padding:12px 16px 14px; pointer-events:auto;
+    background:rgba(6,11,26,.96); box-shadow:0 -8px 40px rgba(0,0,0,.6);
+  }
+  .replay-modal h1{font-size:15px; letter-spacing:.28em; text-indent:.28em; margin-bottom:2px;}
+  /* .modal .btn{width:240px}이 소스 뒤에 있어 같은 명시도로는 덮인다. */
+  .modal.replay-modal .btn{width:auto; flex:0 0 auto; margin:0;}
+  .modal.replay-modal #replayClose{margin:4px auto 0;}
+  .replay-move{
+    margin:4px 0; font-size:11.5px; line-height:1.65; color:var(--text);
+    min-height:38px; letter-spacing:.02em;
+  }
+  .replay-move b{color:var(--gold);}
+  .replay-nav{
+    display:flex; align-items:center; justify-content:center; gap:6px;
+    flex-wrap:wrap; margin-bottom:8px;
+  }
+  .replay-nav .btn{font-size:11px; padding:7px 10px; margin:0;}
+  #replayClose{font-size:11px; padding:7px 14px; margin:2px auto 0;}
+  .replay-count{
+    font-size:11px; color:var(--dim); min-width:56px; text-align:center;
+    font-variant-numeric:tabular-nums;
+  }
+  .control-stage{
+    font-size:8.5px; letter-spacing:.06em; color:var(--dim); margin-top:3px;
+    white-space:nowrap; overflow:hidden; text-overflow:ellipsis;
+  }
+  .control-stage.holding{color:var(--gold); font-weight:800;}
   .build-chip{
     position:fixed; left:8px; bottom:6px; z-index:40; pointer-events:none;
     font-size:9px; letter-spacing:.08em; color:var(--dim); opacity:.55;
@@ -492,6 +527,7 @@
     <div class="stock"><span class="chip p">+</span><span id="sp0">5</span></div>
     <div class="stock"><span class="chip m">−</span><span id="sm0">5</span></div>
     <div class="control-label">코어 점령 <span id="control0">0/2</span></div>
+    <div class="control-stage" id="controlStage0">미진입</div>
     <div class="score-pips" id="pips0"></div>
     <div class="ringout-row"><span>RING OUT</span><strong id="ring0">0/4</strong></div>
   </div>
@@ -525,6 +561,7 @@
     <div class="stock"><span class="chip p">+</span><span id="sp1">5</span></div>
     <div class="stock"><span class="chip m">−</span><span id="sm1">5</span></div>
     <div class="control-label">코어 점령 <span id="control1">0/2</span></div>
+    <div class="control-stage" id="controlStage1">미진입</div>
     <div class="score-pips" id="pips1"></div>
     <div class="ringout-row"><span>RING OUT</span><strong id="ring1">0/4</strong></div>
   </div>
@@ -594,6 +631,8 @@
       · <b class="b">다른 극</b> → 나를 향해 한 칸 끌려온다 (붙어 있으면 그대로).<br>
       · <b class="r">같은 극</b> → 반대쪽으로 한 칸 밀려난다 (막혀 있으면 그대로).<br>
       · <b class="r">연쇄 재활성화</b>: 밀려난 자석 너머로 빈 칸을 건너 <b>같은 극</b> 자석이 또 있으면, 그 자석도 같은 방향으로 한 칸 밀린다. 예전에 놓아둔 자석이 다시 일한다.<br>
+      · <b class="g">밀기의 상한</b>: 한 방향에서 ① 붙어 있는 줄은 통째로 한 칸씩 밀리고, ② 그 너머 빈 칸을 건넌 <b>같은 극 하나</b>가 추가로 한 칸 밀린다. 재활성화는 방향마다 <b>한 번</b>뿐이며, 여기서 멈춘다.<br>
+      · <b class="b">당기기에는 연쇄도 재활성화도 없다.</b> 가장 가까운 다른 극 하나가 한 칸 올 뿐이다.<br>
       · <b>인접한 다른 극</b>은 끌려오지 않는다. 힘은 <b class="g">빈 코어 칸을 그대로 통과</b>한다.<br>
       · 중앙 <b class="g">제로 코어</b>에는 직접 배치할 수 없다. 자력으로 내 말을 올려야 한다.<br>
       · 코어를 점령하면 <b class="g">코어 점령 1/2</b>. 상대의 다음 행동 후에도 그 말이 코어에 남으면 <b class="g">2/2로 승리</b>한다.<br>
@@ -612,6 +651,21 @@
   </div>
 </div>
 
+<div class="overlay-screen" id="replayScreen" style="display:none;">
+  <div class="modal replay-modal">
+    <h1 id="replayTitle">REPLAY</h1>
+    <div class="replay-move" id="replayMove"></div>
+    <div class="replay-nav">
+      <button class="btn btn-f" id="replayFirst">⏮ 처음</button>
+      <button class="btn btn-f" id="replayPrev">◀ 이전</button>
+      <span class="replay-count" id="replayCount">0 / 0</span>
+      <button class="btn btn-f" id="replayNext">다음 ▶</button>
+      <button class="btn btn-f" id="replayLast">마지막 ⏭</button>
+    </div>
+    <button class="btn btn-m" id="replayClose">닫기</button>
+  </div>
+</div>
+
 <div class="overlay-screen" id="endScreen" style="display:none;">
   <div class="modal">
     <h1 id="endTitle">VICTORY</h1>
@@ -619,6 +673,7 @@
     <div class="end-stats" id="endStats"></div>
     <div class="end-advice" id="endAdvice" role="status" aria-live="polite"></div>
     <button class="btn btn-f" id="retryEasyBtn" style="display:none;">쉬움으로 다시 도전</button>
+    <button class="btn btn-f" id="replayBtn">기보 리플레이</button>
     <button class="btn btn-p" id="againBtn">REMATCH</button>
     <button class="btn btn-m" id="menuBtn">MENU</button>
   </div>
@@ -729,7 +784,7 @@ const TUTORIAL_STEPS=[
     title:'6. 놓아둔 자석이 다시 일한다',
     text:'A2에 +를 놓으세요. C2의 +가 밀리고, 빈 칸을 건너 있는 F2의 +까지 한 칸 더 밀립니다.',
     hint:'금색으로 빛나는 A2 칸에 + 자석을 놓으세요.',
-    success:'연쇄 재활성화입니다. 빈 칸을 건너 있는 같은 극 자석도 한 칸 밀립니다. 전에 놓아둔 자석이 계속 일합니다.',
+    success:'연쇄 재활성화입니다. 빈 칸을 건너 있는 같은 극 자석도 한 칸 밀립니다. 재활성화는 방향마다 한 번뿐이라 여기서 멈춥니다.',
     action:{t:'place',pol:'p',r:1,c:0},
     pieces:[
       {pol:'p',owner:1,r:1,c:2},
@@ -852,6 +907,65 @@ function undoLastMove(){
   saveMatch();
   setMsg(`${S.turn}턴으로 되돌렸습니다. 되돌리기는 한 수에 한 번만 쓸 수 있습니다.`);
 }
+
+/* ---------------- 기보 리플레이 ---------------- */
+// 보드만 기보의 한 시점으로 그린다. 입력은 받지 않는다.
+function renderReplayBoard(state,moves){
+  rebuildBoardDom();
+  let maxId=0;
+  for(let i=0;i<N*N;i++){
+    const cell=state.board[i];
+    if(!cell) continue;
+    maxId=Math.max(maxId,cell.id??0);
+    makePieceDom(cell.id,cell.pol,cell.owner,(i/N)|0,i%N);
+  }
+  pieceSeq=Math.max(pieceSeq,maxId);
+  clearArrows();
+  if(moves&&moves.length) drawArrows(moves);
+}
+function openReplay(){
+  if(!matchLog.length) return;
+  replayIndex=0;
+  $('endScreen').style.display='none';
+  $('replayScreen').style.display='flex';
+  showReplayStep();
+}
+function closeReplay(){
+  replayIndex=-1;
+  $('replayScreen').style.display='none';
+  $('endScreen').style.display='flex';
+  // 리플레이로 보드를 흐트러뜨렸으니 최종 판으로 되돌려 놓는다.
+  const last=matchLog[matchLog.length-1];
+  if(last) renderReplayBoard(last.after,null);
+}
+function showReplayStep(){
+  const entry=matchLog[replayIndex];
+  if(!entry) return;
+  // '그 수를 두기 전' 판에 그 수의 이동 화살표를 얹는다. 무엇이 왜 움직였는지
+  // 보이게 하는 것이 리플레이의 목적이다.
+  renderReplayBoard(entry.before,entry.moves);
+  $('replayCount').textContent=`${replayIndex+1} / ${matchLog.length}`;
+  const relay=entry.moves.filter(mv=>mv.relay).length;
+  const ringout=entry.moves.filter(mv=>mv.removed).length;
+  const detail=[
+    entry.moves.length?`이동 ${entry.moves.length}`:'이동 없음',
+    relay?`RELAY ${relay}`:'',
+    ringout?`RING OUT ${ringout}`:''
+  ].filter(Boolean).join(' · ');
+  const path=entry.moves.map(mv=>
+    `${cellName(mv.fr,mv.fc)}→${mv.removed?'OUT':cellName(mv.tr,mv.tc)}${mv.relay?'(R)':''}`
+  ).join(', ');
+  $('replayMove').innerHTML=`${entry.turn}턴 · <b>${entry.text}</b><br>${detail}`
+    +(path?`<br>${path}`:'');
+  $('replayPrev').disabled=replayIndex<=0;
+  $('replayFirst').disabled=replayIndex<=0;
+  $('replayNext').disabled=replayIndex>=matchLog.length-1;
+  $('replayLast').disabled=replayIndex>=matchLog.length-1;
+}
+function stepReplay(delta){
+  replayIndex=Math.min(matchLog.length-1,Math.max(0,replayIndex+delta));
+  showReplayStep();
+}
 function firstAiMatchPending(){
   try{
     return localStorage.getItem(FIRST_AI_MATCH_KEY)!=='complete';
@@ -889,6 +1003,7 @@ function newMatch(mode,aiLevel=selectedAiLevel){
   pendingCell=null;
   coreDefenseChance=null;
   undoSnapshot=null;
+  matchLog=[];
   clearSavedMatch();
   $('tutorialCoach').classList.remove('active');
   $('tutorialCompleteScreen').style.display='none';
@@ -1045,8 +1160,20 @@ function renderAll(){
   $('sp0').textContent=S.stock[0].p; $('sm0').textContent=S.stock[0].m;
   $('sp1').textContent=S.stock[1].p; $('sm1').textContent=S.stock[1].m;
   $('btnFlipCount').textContent=S.flips[S.cur];
-  $('control0').textContent=S.control[0]+'/'+CONTROL_TURNS;
-  $('control1').textContent=S.control[1]+'/'+CONTROL_TURNS;
+  const coreOwner=S.board[TI]?.owner;
+  for(const side of [0,1]){
+    const stage=S.control[side];
+    $('control'+side).textContent=stage+'/'+CONTROL_TURNS;
+    // 숫자만으로는 '코어 두 개'인지 '한 번 더 버티기'인지 알 수 없다.
+    const label=$('controlStage'+side);
+    if(!label) continue;
+    label.textContent=stage>=CONTROL_TURNS
+      ?'점령 완료'
+      :stage>0
+        ?'진입 완료 · 한 번 더 버티면 승리'
+        :coreOwner===side?'진입 판정 대기':'미진입';
+    label.classList.toggle('holding',stage>0&&stage<CONTROL_TURNS);
+  }
   $('ring0').textContent=S.ringScore[0]+'/'+RING_OUT_TARGET;
   $('ring1').textContent=S.ringScore[1]+'/'+RING_OUT_TARGET;
   for(const p of [0,1]){
@@ -1385,6 +1512,10 @@ let coreDefenseChance=null;
 // 되돌리기용 직전 상태. 사람이 수를 두기 직전 한 장만 들고 있는다.
 // 한 판에 여러 번 물리면 시행착오가 공짜가 되므로 되돌린 뒤에는 비운다.
 let undoSnapshot=null;
+// 기보. 한 수마다 '그 수를 두기 전 상태 + 무슨 수였나 + 그 결과 이동'을 남긴다.
+// 판이 끝난 뒤 처음부터 되짚어 볼 수 있어야 연쇄 계산을 배울 수 있다.
+let matchLog=[];
+let replayIndex=-1;
 function captureCoreDefenseChance(coreOwner){
   const me=S.cur;
   if(coreOwner===me) return;
@@ -1481,8 +1612,9 @@ function doAction(act){
   }
   // 사람의 수 직전 상태를 남긴다. AI 대전에서는 이 한 장으로 내 수와
   // 컴퓨터 응수를 한꺼번에 되돌린다.
+  const beforeState=S.mode==='tutorial'?null:captureState();
   if(S.mode!=='tutorial'&&(S.mode==='2p'||S.cur===0)){
-    undoSnapshot=captureState();
+    undoSnapshot=beforeState;
   }
   const actionToken=++actionGeneration;
   clearPending(); busy=true; clearArrows(); removeGhost(); clearReactionLog();
@@ -1552,6 +1684,16 @@ function doAction(act){
       const controlResult=ringOutWinner!==null
         ?null
         :updateControl({announce:false});
+      if(beforeState){
+        matchLog.push({
+          turn:beforeState.turn,
+          player:p,
+          text:actionText,
+          moves:applied.map(mv=>({...mv})),
+          before:beforeState,
+          after:captureState()
+        });
+      }
       renderAll();
       renderReactionLog(applied);
       clearArrows();
@@ -1718,6 +1860,7 @@ function finishMatch(w,reason='제로 코어 점령 성공',overlayDelay=420){
     $('endTitle').style.color=win0?'var(--gold)':'var(--silver)';
     $('endDesc').textContent=reason;
     $('endStats').textContent=matchSummaryText();
+    $('replayBtn').style.display=matchLog.length?'flex':'none';
     const advice=$('endAdvice');
     const retryEasy=$('retryEasyBtn');
     const aiDefeat=S.mode==='ai'&&!win0;
@@ -1753,6 +1896,7 @@ function finishDraw(reason='NO LEGAL MOVES'){
     $('endTitle').style.color='#cfd8ef';
     $('endDesc').textContent=reason;
     $('endStats').textContent=matchSummaryText();
+    $('replayBtn').style.display=matchLog.length?'flex':'none';
     $('endAdvice').classList.remove('active');
     $('endAdvice').textContent='';
     $('retryEasyBtn').style.display='none';
@@ -1774,6 +1918,12 @@ $('btnP').onclick=()=>chooseMode('p');
 $('btnM').onclick=()=>chooseMode('m');
 $('btnF').onclick=()=>chooseMode('f');
 $('btnUndo').onclick=undoLastMove;
+$('replayBtn').onclick=openReplay;
+$('replayClose').onclick=closeReplay;
+$('replayFirst').onclick=()=>stepReplay(-matchLog.length);
+$('replayPrev').onclick=()=>stepReplay(-1);
+$('replayNext').onclick=()=>stepReplay(1);
+$('replayLast').onclick=()=>stepReplay(matchLog.length);
 $('buildChip').textContent=`release ${RELEASE}`;
 document.querySelectorAll('.difficulty-option').forEach(button=>{
   button.onclick=()=>setAiLevel(button.dataset.level);

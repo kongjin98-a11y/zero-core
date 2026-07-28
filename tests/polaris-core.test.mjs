@@ -1406,17 +1406,65 @@ test("되돌리기는 한 수에 한 번, 내 수와 컴퓨터 응수를 함께 
   // 응수를 한꺼번에 되돌린다.
   assert.match(
     html,
-    /if\(S\.mode!=='tutorial'&&\(S\.mode==='2p'\|\|S\.cur===0\)\)\{\s*undoSnapshot=captureState\(\);/,
+    /if\(S\.mode!=='tutorial'&&\(S\.mode==='2p'\|\|S\.cur===0\)\)\{\s*undoSnapshot=beforeState;/,
   );
+  assert.match(html, /const beforeState=S\.mode==='tutorial'\?null:captureState\(\);/);
   // 되돌린 뒤에는 비운다. 여러 번 물리면 시행착오가 공짜가 된다.
   assert.match(html, /const snapshot=undoSnapshot;\s*undoSnapshot=null;/);
   // 애니메이션 중·판이 끝난 뒤·튜토리얼에서는 쓸 수 없다.
   assert.match(html, /undoSnapshot&&S&&!S\.over&&!busy/);
   assert.match(html, /&&S\.mode!=='tutorial'/);
-  // 새 판을 시작하면 이전 판의 되돌리기가 남지 않는다.
-  assert.match(html, /undoSnapshot=null;\s*clearSavedMatch\(\);/);
+  // 새 판을 시작하면 이전 판의 되돌리기와 기보가 남지 않는다.
+  assert.match(html, /undoSnapshot=null;\s*matchLog=\[\];\s*clearSavedMatch\(\);/);
   // 저장과 되돌리기가 같은 직렬화를 쓴다.
   assert.match(html, /function captureState\(\)\{/);
   assert.match(html, /function applyState\(data\)\{/);
   assert.match(html, /localStorage\.setItem\(SAVED_MATCH_KEY,JSON\.stringify\(captureState\(\)\)\);/);
+});
+
+test("기보 리플레이가 수마다 이전 판과 이동을 되짚는다", () => {
+  const html = readFileSync(
+    new URL("../public/polaris.html", import.meta.url),
+    "utf8",
+  );
+  // 외부 리뷰 세 건 공통: 복기 수단이 패배 후 팁 한 줄뿐이었다.
+  assert.match(html, /let matchLog=\[\];/);
+  assert.match(html, /matchLog\.push\(\{/);
+  // 한 수마다 '두기 전 상태 + 그 수 + 결과 이동'을 남긴다.
+  assert.match(html, /before:beforeState,\s*after:captureState\(\)/);
+  assert.match(html, /function showReplayStep\(\)\{/);
+  assert.match(html, /renderReplayBoard\(entry\.before,entry\.moves\);/);
+  // RELAY와 링아웃을 수마다 세어 보여준다. 연쇄를 배우는 게 목적이다.
+  assert.match(html, /const relay=entry\.moves\.filter\(mv=>mv\.relay\)\.length;/);
+  assert.match(html, /const ringout=entry\.moves\.filter\(mv=>mv\.removed\)\.length;/);
+  // 리플레이는 보드를 봐야 의미가 있으므로 화면을 덮지 않는다.
+  assert.match(html, /#replayScreen\{\s*background:none;/);
+  // .modal .btn{width:240px}이 뒤에 있어 명시도를 올려야 한 줄로 선다.
+  assert.match(html, /\.modal\.replay-modal \.btn\{width:auto;/);
+});
+
+test("코어 점령 진행을 숫자만이 아니라 단계 문장으로 보여준다", () => {
+  const html = readFileSync(
+    new URL("../public/polaris.html", import.meta.url),
+    "utf8",
+  );
+  // 외부 리뷰: '코어 1/2'만 보면 코어를 두 개 점령해야 하는지
+  // 한 번 더 버텨야 하는지 알 수 없다.
+  assert.match(html, /id="controlStage0"/);
+  assert.match(html, /id="controlStage1"/);
+  assert.match(html, /'진입 완료 · 한 번 더 버티면 승리'/);
+  assert.match(html, /stage>=CONTROL_TURNS\s*\?'점령 완료'/);
+});
+
+test("규칙 화면이 연쇄의 상한을 명시한다", () => {
+  const html = readFileSync(
+    new URL("../public/polaris.html", import.meta.url),
+    "utf8",
+  );
+  // 외부 리뷰: 60수를 두고도 연쇄 상한을 역산하지 못했다.
+  // 프리뷰가 유일한 진실 공급원이 되면 플레이어가 규칙을 세울 수 없다.
+  assert.match(html, /밀기의 상한/);
+  assert.match(html, /재활성화는 방향마다 <b>한 번<\/b>뿐이며/);
+  assert.match(html, /당기기에는 연쇄도 재활성화도 없다/);
+  assert.match(html, /재활성화는 방향마다 한 번뿐이라 여기서 멈춥니다/);
 });
