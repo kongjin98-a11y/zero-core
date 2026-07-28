@@ -70,6 +70,11 @@
     min-height:38px; letter-spacing:.02em;
   }
   .replay-move b{color:var(--gold);}
+  .replay-tag{
+    margin-left:6px; padding:1px 6px; border-radius:6px; font-size:9px;
+    border:1px solid var(--red-glow); color:var(--red-glow); letter-spacing:.06em;
+  }
+  .replay-hint{color:var(--gold); font-size:11px;}
   .replay-nav{
     display:flex; align-items:center; justify-content:center; gap:6px;
     flex-wrap:wrap; margin-bottom:8px;
@@ -587,7 +592,7 @@
   <button class="btn btn-p" id="btnP" aria-pressed="false"><span class="chip p" style="width:22px;height:22px;font-size:14px;">+</span> PLACE +</button>
   <button class="btn btn-m" id="btnM" aria-pressed="false"><span class="chip m" style="width:22px;height:22px;font-size:14px;">−</span> PLACE −</button>
   <button class="btn btn-f" id="btnF" aria-pressed="false">⟳ FLIP <span class="cost">남은 <b id="btnFlipCount">3</b></span></button>
-  <button class="btn btn-undo" id="btnUndo" title="직전 수를 되돌립니다">↩ 되돌리기</button>
+  <button class="btn btn-undo" id="btnUndo" title="직전 수를 되돌립니다">↩ 되돌리기 <span class="cost" id="undoLeft">1회 남음</span></button>
 </div>
 <div class="disabled-hint" id="disabledHint"></div>
 
@@ -698,16 +703,18 @@ import {
   coreApplyForceMoves, coreCooldownViolation, scoreRingOutMoves,
   coreLegal, coreApply, corePreviewAction, coreResolveControl,
   aiPickAction, exhaustionResult
-} from './polaris-core.mjs?release=25';
+} from './polaris-core.mjs?release=26';
 'use strict';
 const $=id=>document.getElementById(id);
 const AI_LEVEL_LABELS={easy:'쉬움',normal:'보통',hard:'어려움'};
 // 연출용 대기시간(ms). 어려움은 실제 탐색이 길어 추가 지연을 두지 않는다.
-const AI_THINK_DELAY={easy:420,normal:820,hard:260};
+// 어려움이 0.26초로 가장 짧아 '이름과 체감이 반대'라는 지적을 받았다.
+// 실제 탐색 시간과 별개로 최소 표시 시간을 난이도 순서대로 둔다.
+const AI_THINK_DELAY={easy:400,normal:700,hard:900};
 // 빌드 식별자. 외부 리뷰가 매번 '어느 버전을 테스트했는지 리포트에 못 쓴다'고
 // 지적했다. 화면에 노출한다.
 // 아래 import의 ?release= 값과 반드시 같아야 하며 자동검사가 그걸 강제한다.
-const RELEASE='25';
+const RELEASE='26';
 const GAME_RULES={
   controlTurns:CONTROL_TURNS,
   ringOutTarget:RING_OUT_TARGET,
@@ -905,7 +912,7 @@ function undoLastMove(){
   undoSnapshot=null;
   applyState(snapshot);
   saveMatch();
-  setMsg(`${S.turn}턴으로 되돌렸습니다. 되돌리기는 한 수에 한 번만 쓸 수 있습니다.`);
+  setMsg(`${S.turn}턴으로 되돌렸습니다. 되돌리기는 직전 수 하나에만 쓸 수 있고, 새 수를 두면 다시 한 번 생깁니다.`);
 }
 
 /* ---------------- 기보 리플레이 ---------------- */
@@ -955,8 +962,16 @@ function showReplayStep(){
   const path=entry.moves.map(mv=>
     `${cellName(mv.fr,mv.fc)}→${mv.removed?'OUT':cellName(mv.tr,mv.tc)}${mv.relay?'(R)':''}`
   ).join(', ');
-  $('replayMove').innerHTML=`${entry.turn}턴 · <b>${entry.text}</b><br>${detail}`
-    +(path?`<br>${path}`:'');
+  // 마지막 수와, 방어를 놓친 그 턴을 표시한다. 리플레이를 열어도 '어느 수가
+  // 문제였는지'는 사용자가 직접 해석해야 한다는 지적을 받았다.
+  const decisive=replayIndex===matchLog.length-1
+    ?'<span class="replay-tag">결정적 수</span>':'';
+  const missed=coreDefenseChance?.turn===entry.turn&&coreDefenseChance.defenses?.length
+    ?`<br><span class="replay-hint">가능했던 방어 예시 · `
+      +coreDefenseChance.defenses.join(' / ')+'</span>'
+    :'';
+  $('replayMove').innerHTML=`${entry.turn}턴 · <b>${entry.text}</b>${decisive}<br>${detail}`
+    +(path?`<br>${path}`:'')+missed;
   $('replayPrev').disabled=replayIndex<=0;
   $('replayFirst').disabled=replayIndex<=0;
   $('replayNext').disabled=replayIndex>=matchLog.length-1;
@@ -1231,6 +1246,8 @@ function updateButtons(){
   }
   $('btnUndo').disabled=!canUndo();
   $('btnUndo').style.display=S.mode==='tutorial'?'none':'';
+  // '한 수에 한 번'이 대국 전체 1회인지 매 수 1회인지 헷갈린다는 지적.
+  $('undoLeft').textContent=undoSnapshot?'1회 남음':'사용 완료';
   for(const [id,m] of [['btnP','p'],['btnM','m'],['btnF','f']]){
     const selected=uiMode===m&&canAct&&!$(id).disabled;
     $(id).classList.toggle('selected',selected);
@@ -1424,6 +1441,13 @@ function previewMessage(preview){
       :detail;
   }
   const warnings=[];
+  // 상대가 코어를 쥐고 있으면 '이 수가 그걸 막는가'가 다른 무엇보다 먼저다.
+  const threatOwner=S?.board?.[TI]?.owner;
+  if(threatOwner!=null&&threatOwner!==S.cur&&S.control[threatOwner]>0){
+    warnings.push(preview.next.board[TI]?.owner===threatOwner
+      ?'⚠ 코어를 막지 못합니다 · 이 수를 두면 패배'
+      :'✓ 코어 방어 성공');
+  }
   if(preview.ownRingOuts) warnings.push(`⚠ 내 자석 ${preview.ownRingOuts}개 RING OUT · 상대 +${preview.ownRingOuts}점`);
   if(preview.losesCore) warnings.push('⚠ 이 수를 두면 코어를 잃습니다');
   if(preview.opponentRingOuts) warnings.push(`상대 자석 ${preview.opponentRingOuts}개 RING OUT`);
@@ -1496,7 +1520,7 @@ function renderCoreStatus(){
   $('boardWrap').classList.toggle('core-danger',opponentThreat);
   alert.classList.toggle('active',opponentThreat||cooldownActive);
   const threatText=opponentThreat
-    ?`⚠ ${ownerLabel(owner)} 코어 ${control}/${CONTROL_TURNS} · 이번 턴 밀어내기`
+    ?`⚠ ${ownerLabel(owner)} 코어 ${control}/${CONTROL_TURNS} · 지금 밀어내지 않으면 패배`
     :'';
   const cooldownText=cooldownActive
     ?'CORE LOCK · 이번 턴 코어 재진입 불가'
@@ -1870,7 +1894,7 @@ function finishMatch(w,reason='제로 코어 점령 성공',overlayDelay=420){
       // 방어 수를 실제로 계산해 뒀으면 일반론 대신 그 좌표를 보여준다.
       // "같은 행·열에 놓으세요"만으로는 어느 수가 방어였는지 배울 수 없다.
       const missed=!ringOutWin&&coreDefenseChance?.defenses?.length
-        ?`${coreDefenseChance.turn}턴에 코어를 밀어낼 수 있었습니다 · `
+        ?`${coreDefenseChance.turn}턴에 가능했던 방어 예시 · `
           +coreDefenseChance.defenses.map(text=>`<b class="g">${text}</b>`).join(' / ')
         :'';
       const tip=missed||(ringOutWin

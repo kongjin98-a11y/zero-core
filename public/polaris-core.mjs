@@ -30,6 +30,13 @@ export const EASY_CORE_ZONE_ALLOWANCE = 2;
 export const EASY_EXCESS_DEFENSE_PENALTY = 160;
 // 쉬움이 링아웃 획득 자체를 깎던 값. 두 승리 조건 중 하나를 스스로 닫고 있었다.
 export const EASY_RINGOUT_PENALTY = 240;
+// 쉬움이 '초반에' 코어 점령을 미루는 구간과 그때의 회피 확률.
+// 결판을 내게 고친 뒤 외부 평가 8판에서 7패 중 4판이 5~7턴 코어 패배였다.
+// 무승부 문제(27턴 소진)는 종반 현상이고 이건 초반 현상이라, 턴으로 갈라
+// 다르게 다룬다. 초반에는 코어 마무리를 미루고 종반에는 결판을 낸다.
+// 승리 수 회피를 되살리면 무승부가 다시 늘어나므로 그 축은 건드리지 않는다.
+export const EASY_EARLY_TURNS = 13;
+export const EASY_EARLY_DECLINE_CORE = 0.85;
 
 // 난수원(亂數源). 기본은 Math.random이고, 셀프플레이·리플레이에서만
 // setCoreRandom으로 시드 고정 난수를 끼워 넣어 같은 판을 재현한다.
@@ -898,10 +905,13 @@ export function aiPickActionEasy(
 
     const nonCaptureChoices = pool.filter((candidate) =>
       !candidate.capturesCore);
+    const declineCore = core.turn <= EASY_EARLY_TURNS
+      ? EASY_EARLY_DECLINE_CORE
+      : EASY_DECLINE_CORE;
     if (
       nonCaptureChoices.length
       && pool.some((candidate) => candidate.capturesCore)
-      && deliberateMistake < EASY_DECLINE_CORE
+      && deliberateMistake < declineCore
     ) {
       pool = nonCaptureChoices;
     }

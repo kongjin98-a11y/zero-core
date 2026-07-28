@@ -680,7 +680,8 @@ test("상대 코어 점령은 지속 경고하고 데스크톱 프리뷰를 안�
   );
   assert.match(html, /id="coreAlert" role="alert" aria-live="assertive"/);
   assert.match(html, /classList\.toggle\('core-danger',opponentThreat\)/);
-  assert.match(html, /코어 \$\{control\}\/\$\{CONTROL_TURNS\} · 이번 턴 밀어내기/);
+  // 초보자가 최우선 위협임을 놓친다는 지적에 따라 문구에 결과를 넣었다.
+  assert.match(html, /코어 \$\{control\}\/\$\{CONTROL_TURNS\} · 지금 밀어내지 않으면 패배/);
   assert.match(html, /마우스를 올려 이동 미리보기 · 클릭해 실행/);
 });
 
@@ -1119,7 +1120,8 @@ test("패배 화면은 그때 가능했던 방어 수를 좌표로 제시한다"
   assert.match(html, /if\(preview\.ownRingOuts>0\) continue;/);
   assert.match(html, /if\(preview\.next\.board\[TI\]\?\.owner===coreOwner\) continue;/);
   // 패배 화면이 일반론 대신 좌표를 쓴다.
-  assert.match(html, /턴에 코어를 밀어낼 수 있었습니다/);
+  // 추천 수가 유일한 최선처럼 보이면 안 된다는 지적에 따라 '예시'로 쓴다.
+  assert.match(html, /턴에 가능했던 방어 예시/);
   assert.match(html, /const tip=missed\|\|\(ringOutWin/);
   // 새 판에서 지난 판의 후보가 남으면 안 된다.
   assert.match(html, /coreDefenseChance=null;\n  \$\('tutorialCoach'\)/);
@@ -1498,7 +1500,9 @@ test("쉬움은 이길 수 있는 수를 대체로 둔다", () => {
   assert.ok(ring <= 0.6, `링아웃을 너무 자주 피한다: ${ring}`);
   // 상수를 쓰지 않고 숫자를 다시 박아 넣는 회귀를 막는다.
   assert.match(source, /deliberateMistake < EASY_DECLINE_WIN/);
-  assert.match(source, /deliberateMistake < EASY_DECLINE_CORE/);
+  // 코어 회피 확률은 초반과 그 이후가 다르다. 상수를 거쳐 쓰는지만 본다.
+  assert.match(source, /deliberateMistake < declineCore/);
+  assert.match(source, /core\.turn <= EASY_EARLY_TURNS\s*\?\s*EASY_EARLY_DECLINE_CORE\s*:\s*EASY_DECLINE_CORE/);
   assert.match(source, /deliberateMistake < EASY_DECLINE_RINGOUT/);
 
   // 이길 수 있는 상황에서 실제로 이기는지 본다. 난수를 회피 확률 위로 고정하면
@@ -1526,4 +1530,81 @@ test("쉬움은 이길 수 있는 수를 대체로 둔다", () => {
   } finally {
     Math.random = originalRandom;
   }
+});
+
+test("상대가 코어를 쥐고 있으면 미리보기가 방어 성패를 먼저 알린다", () => {
+  const html = readFileSync(
+    new URL("../public/polaris.html", import.meta.url),
+    "utf8",
+  );
+  // 외부 평가: '얼핏 코어를 밀 것 같은 수가 주변 말만 움직이고 즉시 패배'가
+  // 가장 큰 학습 장벽이었다. 어느 수가 실제 방어인지 놓기 전에 알려준다.
+  assert.match(html, /const threatOwner=S\?\.board\?\.\[TI\]\?\.owner;/);
+  assert.match(html, /'⚠ 코어를 막지 못합니다 · 이 수를 두면 패배'/);
+  assert.match(html, /'✓ 코어 방어 성공'/);
+  // 다른 경고보다 먼저 붙어야 한다.
+  const idx = html.indexOf("코어 방어 성공");
+  const ring = html.indexOf("내 자석 ${preview.ownRingOuts}개 RING OUT");
+  assert.ok(idx > 0 && ring > idx, "방어 판정이 링아웃 경고보다 뒤에 있다");
+});
+
+test("쉬움은 초반에 코어 마무리를 미룬다", () => {
+  const source = readFileSync(
+    new URL("../public/polaris-core.mjs", import.meta.url),
+    "utf8",
+  );
+  // 외부 평가 8판에서 7패 중 4판이 5~7턴 코어 패배였다. 무승부(27턴 소진)는
+  // 종반 현상이고 조기 패배는 초반 현상이라 턴으로 갈라 다르게 다룬다.
+  const early = Number(source.match(/EASY_EARLY_TURNS = (\d+);/)?.[1]);
+  const declineEarly = Number(
+    source.match(/EASY_EARLY_DECLINE_CORE = ([\d.]+);/)?.[1],
+  );
+  const declineLate = Number(source.match(/EASY_DECLINE_CORE = ([\d.]+);/)?.[1]);
+  assert.ok(early >= 8, `초반 구간이 너무 짧다: ${early}`);
+  assert.ok(
+    declineEarly > declineLate,
+    "초반 회피 확률이 후반보다 높아야 한다",
+  );
+  // 승리 수 회피는 되살리지 않는다. 그쪽을 건드리면 무승부가 다시 는다.
+  const declineWin = Number(source.match(/EASY_DECLINE_WIN = ([\d.]+);/)?.[1]);
+  assert.ok(declineWin <= 0.2, `승리 수 회피가 되살아났다: ${declineWin}`);
+});
+
+test("AI 대기시간이 난이도 순서대로 길어진다", () => {
+  const html = readFileSync(
+    new URL("../public/polaris.html", import.meta.url),
+    "utf8",
+  );
+  // 외부 평가: 어려움이 0.26초로 가장 짧아 이름과 체감이 반대였다.
+  const [, easy, normal, hard] = html.match(
+    /AI_THINK_DELAY=\{easy:(\d+),normal:(\d+),hard:(\d+)\}/,
+  );
+  assert.ok(
+    Number(easy) < Number(normal) && Number(normal) < Number(hard),
+    `순서가 어긋난다: ${easy}/${normal}/${hard}`,
+  );
+});
+
+test("되돌리기 안내가 대국 1회인지 수마다 1회인지 헷갈리지 않는다", () => {
+  const html = readFileSync(
+    new URL("../public/polaris.html", import.meta.url),
+    "utf8",
+  );
+  assert.match(html, /id="undoLeft"/);
+  assert.match(html, /\$\('undoLeft'\)\.textContent=undoSnapshot\?'1회 남음':'사용 완료';/);
+  assert.match(html, /직전 수 하나에만 쓸 수 있고, 새 수를 두면 다시 한 번 생깁니다/);
+  assert.doesNotMatch(html, /한 수에 한 번만 쓸 수 있습니다/);
+});
+
+test("리플레이가 결정적 수와 가능했던 방어 예시를 표시한다", () => {
+  const html = readFileSync(
+    new URL("../public/polaris.html", import.meta.url),
+    "utf8",
+  );
+  // 외부 평가: 리플레이를 열어도 '어느 수가 문제였는지'는 사용자가 직접
+  // 해석해야 했다. '왜 졌지'가 '이번에는 막아보자'로 이어지게 만든다.
+  assert.match(html, /replayIndex===matchLog\.length-1/);
+  assert.match(html, /class="replay-tag">결정적 수</);
+  assert.match(html, /coreDefenseChance\?\.turn===entry\.turn/);
+  assert.match(html, /가능했던 방어 예시/);
 });

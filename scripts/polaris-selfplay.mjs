@@ -373,6 +373,20 @@ async function main() {
     relayGameShare: `${relayGames}/${total}`
       + ` (${(relayGames / total * 100).toFixed(1)}%)`,
     relayMax: Math.max(...relayTotals),
+    // 외부 평가 지적: 결판율 하나로는 사람 체감을 설명하지 못한다.
+    // 승률·무승부율·조기 패배율 셋을 함께 본다.
+    drawRate: `${games.filter((game) => game.draw).length}/${total}`
+      + ` (${(games.filter((game) => game.draw).length / total * 100)
+        .toFixed(1)}%)`,
+    earlyLossRate: (() => {
+      const early = games.filter((game) =>
+        !game.draw && game.turns <= 7).length;
+      return `${early}/${total} (${(early / total * 100).toFixed(1)}%)`;
+    })(),
+    firstCoreEntryTurnMedian: (() => {
+      const turns = games.map((game) => game.turns).sort((a, b) => a - b);
+      return turns.length ? turns[Math.floor(turns.length / 2)] : 0;
+    })(),
   };
 
   if (!options.quiet) {
