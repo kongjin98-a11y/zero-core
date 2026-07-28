@@ -1389,3 +1389,34 @@ test("AI 연출 지연이 난이도별로 다르다", () => {
   assert.ok(Number(easy) <= 600, "쉬움 지연이 여전히 길다");
   assert.doesNotMatch(html, /\}, 750\+Math\.random\(\)\*450\);/);
 });
+
+test("되돌리기는 한 수에 한 번, 내 수와 컴퓨터 응수를 함께 취소한다", () => {
+  const html = readFileSync(
+    new URL("../public/polaris.html", import.meta.url),
+    "utf8",
+  );
+  // 외부 리뷰 세 건이 모두 되돌리기를 요구했다. 연쇄 계산 실수의 학습 비용이 큰
+  // 게임인데 복기 수단이 사후 팁 한 줄뿐이었다.
+  assert.match(html, /function undoLastMove\(\)\{/);
+  assert.match(html, /function canUndo\(\)\{/);
+  assert.match(html, /id="btnUndo"/);
+  assert.match(html, /\$\('btnUndo'\)\.onclick=undoLastMove;/);
+
+  // 사람의 수 직전 한 장만 남긴다. AI 대전에서는 그 한 장이 내 수와 컴퓨터
+  // 응수를 한꺼번에 되돌린다.
+  assert.match(
+    html,
+    /if\(S\.mode!=='tutorial'&&\(S\.mode==='2p'\|\|S\.cur===0\)\)\{\s*undoSnapshot=captureState\(\);/,
+  );
+  // 되돌린 뒤에는 비운다. 여러 번 물리면 시행착오가 공짜가 된다.
+  assert.match(html, /const snapshot=undoSnapshot;\s*undoSnapshot=null;/);
+  // 애니메이션 중·판이 끝난 뒤·튜토리얼에서는 쓸 수 없다.
+  assert.match(html, /undoSnapshot&&S&&!S\.over&&!busy/);
+  assert.match(html, /&&S\.mode!=='tutorial'/);
+  // 새 판을 시작하면 이전 판의 되돌리기가 남지 않는다.
+  assert.match(html, /undoSnapshot=null;\s*clearSavedMatch\(\);/);
+  // 저장과 되돌리기가 같은 직렬화를 쓴다.
+  assert.match(html, /function captureState\(\)\{/);
+  assert.match(html, /function applyState\(data\)\{/);
+  assert.match(html, /localStorage\.setItem\(SAVED_MATCH_KEY,JSON\.stringify\(captureState\(\)\)\);/);
+});
