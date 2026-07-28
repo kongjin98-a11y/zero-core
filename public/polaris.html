@@ -94,6 +94,15 @@
   .cell.defense-cell{
     box-shadow:inset 0 0 0 2px rgba(120,220,180,.5);
   }
+  .cell.attack-cell{
+    box-shadow:inset 0 0 0 2px rgba(245,185,60,.42);
+  }
+  .cell.attack-cell::after{
+    content:attr(data-attack-mark);
+    position:absolute; left:3px; bottom:1px; z-index:7;
+    font-size:10px; font-weight:900; color:rgba(250,205,120,.95);
+    pointer-events:none;
+  }
   .cell.defense-cell::after{
     content:attr(data-defense-mark);
     position:absolute; right:3px; bottom:1px; z-index:7;
@@ -714,7 +723,7 @@ import {
   coreApplyForceMoves, coreCooldownViolation, scoreRingOutMoves,
   coreLegal, coreApply, corePreviewAction, coreResolveControl,
   aiPickAction, exhaustionResult
-} from './polaris-core.mjs?release=29';
+} from './polaris-core.mjs?release=30';
 'use strict';
 const $=id=>document.getElementById(id);
 const AI_LEVEL_LABELS={easy:'쉬움',normal:'보통',hard:'어려움'};
@@ -725,7 +734,7 @@ const AI_THINK_DELAY={easy:400,normal:700,hard:900};
 // 빌드 식별자. 외부 리뷰가 매번 '어느 버전을 테스트했는지 리포트에 못 쓴다'고
 // 지적했다. 화면에 노출한다.
 // 아래 import의 ?release= 값과 반드시 같아야 하며 자동검사가 그걸 강제한다.
-const RELEASE='29';
+const RELEASE='30';
 const GAME_RULES={
   controlTurns:CONTROL_TURNS,
   ringOutTarget:RING_OUT_TARGET,
@@ -1035,9 +1044,10 @@ function newMatch(mode,aiLevel=selectedAiLevel){
   coreDefenseChance=null;
   undoSnapshot=null;
   crisisCount=0; crisisBlocked=0; crisisActive=false;
-  probeTotal=0; probeMax=0;
+  probeTotal=0; probeTotalAll=0; crisisEnded=0; probeMax=0;
   defenseWindowUntil=-1; conversions=0;
   matchLog=[];
+  attackProbes.clear();
   clearSavedMatch();
   $('tutorialCoach').classList.remove('active');
   $('tutorialCompleteScreen').style.display='none';
@@ -1509,7 +1519,14 @@ function onCellHover(i){
     preview.probeKey=i;
     drawArrows(preview.moves);
     setMsg(previewMessage(preview));
+    // 공격 기회가 있는 턴에 그렇지 않은 칸을 훑으면 센다.
+    if((attackChance.core||attackChance.ring)
+      &&preview.next.board[TI]?.owner!==S.cur
+      &&!preview.opponentRingOuts){
+      attackProbes.add(i);
+    }
     renderDefenseCells();
+    renderAttackCells();
   }else if(uiMode==='f'){
     const x=S.board[i];
     if(i===TI||!x||x.owner!==S.cur||S.flips[S.cur]<1) return;
@@ -1557,13 +1574,19 @@ function renderCoreStatus(){
     :'';
   if(opponentThreat) captureCoreDefenseChance(owner);
   if(opponentThreat&&!crisisActive){ crisisActive=true; crisisCount++; }
+  if(opponentThreat) attackProbes.clear();
+  // 위기가 끝나면 막았든 못 막았든 탐색량을 남긴다.
+  if(crisisActive&&!opponentThreat){
+    crisisEnded++;
+    probeTotalAll+=probedCells.size;
+    probeMax=Math.max(probeMax,probedCells.size);
+  }
   if(!opponentThreat){
     // 위기가 걷혔다면 막아낸 것이다.
     if(crisisActive){
       crisisBlocked++;
       // 이 위기에서 헛짚은 칸 수를 남긴다. '개수만으로 충분한가'의 답이 된다.
       probeTotal+=probedCells.size;
-      probeMax=Math.max(probeMax,probedCells.size);
       defenseWindowUntil=S.turn+2;
     }
     crisisActive=false;
@@ -1582,10 +1605,21 @@ function renderCoreStatus(){
   }else if(defenseHint!=='off'&&humanTurn()&&!S.over){
     // 위기가 아닐 때는 공격 기회를 알려준다. 방어만 배우면 비기기만 한다.
     captureAttackChance();
+    renderAttackCells();
     const parts=[];
+    // 코어 진입을 먼저 적는다. 둘이 함께 나오면 어느 쪽이 승리에 가까운지
+    // 알기 어렵다는 지적 때문이다. 추천 수를 지정하지는 않는다.
     if(attackChance.core) parts.push(`코어 진입 ${attackChance.core}개`);
     if(attackChance.ring) parts.push(`밀어내기 ${attackChance.ring}개`);
-    hintText=parts.length?`이번 턴 공격 기회 · ${parts.join(' · ')}`:'';
+    const ax=attackChance.axis??{row:0,col:0,other:0};
+    const axisText=[
+      ax.row?`코어 행 ${ax.row}`:'',
+      ax.col?`코어 열 ${ax.col}`:'',
+      ax.other?`그 밖 ${ax.other}`:''
+    ].filter(Boolean).join(' / ');
+    hintText=parts.length
+      ?`이번 턴 공격 기회 · ${parts.join(' · ')}`+(axisText?` · ${axisText}`:'')
+      :'';
   }
   alert.textContent=[threatText,cooldownText,hintText].filter(Boolean).join(' · ');
   renderCoreThreats(core);
@@ -1613,7 +1647,9 @@ let defenseHint=(()=>{
 // 이번 위기에서 실패 후보를 몇 번 확인했는지. 위기가 끝나면 0으로 돌아간다.
 let crisisCount=0;
 let crisisBlocked=0;
-let probeTotal=0;
+let probeTotal=0;      // 막아낸 위기의 탐색 칸 합
+let probeTotalAll=0;   // 실패 포함 전체
+let crisisEnded=0;     // 실패 포함 종료된 위기 수
 let probeMax=0;
 // 방어 직후 2턴 안에 코어 진입이나 링아웃을 만들었는가.
 // 이 값이 없으면 '막기만 하다 비겼다'를 플레이어가 알 수 없다.
@@ -1622,6 +1658,9 @@ let conversions=0;
 let crisisActive=false;
 let failedProbes=0;
 let probedCells=new Set();
+// 공격 쪽도 같은 구조. 개수만으로는 후보를 특정할 수 없어 행동이 바뀌지 않았다는
+// 보고를 받았다(58턴 중 20턴에서 표시를 봤지만 배치 우선순위는 그대로).
+let attackProbes=new Set();
 const DEFENSE_CELL_REVEAL_AFTER=3;
 // 기보. 한 수마다 '그 수를 두기 전 상태 + 무슨 수였나 + 그 결과 이동'을 남긴다.
 // 판이 끝난 뒤 처음부터 되짚어 볼 수 있어야 연쇄 계산을 배울 수 있다.
@@ -1631,23 +1670,29 @@ let replayIndex=-1;
 // 평가자 진단: 정보 제공이 코어 패배는 막았지만 방어 이후 승리로 전환하는
 // 방법까지는 가르치지 못했다. 7판에서 코어 방어율 85.7%인데 승률 14.3%,
 // 무승부 28.6%였다. 막을 줄은 알게 됐는데 이길 줄을 모른다.
-let attackChance={core:0,ring:0};
+let attackChance={core:0,ring:0,axis:{row:0,col:0,other:0}};
 function captureAttackChance(){
-  attackChance={core:0,ring:0};
+  attackChance={core:0,ring:0,axis:{row:0,col:0,other:0}};
   if(!S||S.over) return;
   const me=S.cur;
   const coreOwner=S.board[TI]?.owner;
   if(coreOwner===me) return;   // 이미 내 것이면 진입 기회를 셀 필요가 없다
   const coreCells=new Set();
   const ringCells=new Set();
+  const axis={row:0,col:0,other:0};
   for(const action of coreLegal(S,me,GAME_RULES)){
     const preview=corePreviewAction(S,action,me,GAME_RULES);
     if(preview.rejected||preview.ownRingOuts>0) continue;
     const key=action.r*N+action.c;
+    const isAttack=preview.next.board[TI]?.owner===me||preview.opponentRingOuts>0;
     if(preview.next.board[TI]?.owner===me) coreCells.add(key);
     if(preview.opponentRingOuts>0) ringCells.add(key);
+    if(!isAttack) continue;
+    if(action.r===TARGET_R) axis.row++;
+    else if(action.c===TARGET_C) axis.col++;
+    else axis.other++;
   }
-  attackChance={core:coreCells.size,ring:ringCells.size};
+  attackChance={core:coreCells.size,ring:ringCells.size,axis};
 }
 function captureCoreDefenseChance(coreOwner){
   const me=S.cur;
@@ -1677,6 +1722,35 @@ function captureCoreDefenseChance(coreOwner){
   coreDefenseChance=defenses.length
     ?{turn:S.turn,defenses,count:seenCells.size,axis}
     :null;
+}
+// 공격 기회가 있는데 그렇지 않은 칸을 세 번 훑으면 공격 가능한 칸을 표시한다.
+function renderAttackCells(){
+  document.querySelectorAll('.cell.attack-cell').forEach(cell=>{
+    cell.classList.remove('attack-cell');
+    delete cell.dataset.attackMark;
+  });
+  if(defenseHint!=='cells') return;
+  if(attackProbes.size<DEFENSE_CELL_REVEAL_AFTER) return;
+  if(!attackChance.core&&!attackChance.ring) return;
+  const me=S.cur;
+  const marks=new Map();
+  for(const action of coreLegal(S,me,GAME_RULES)){
+    const preview=corePreviewAction(S,action,me,GAME_RULES);
+    if(preview.rejected||preview.ownRingOuts>0) continue;
+    const entersCore=preview.next.board[TI]?.owner===me;
+    if(!entersCore&&!preview.opponentRingOuts) continue;
+    const key=action.r*N+action.c;
+    const mark=action.t==='flip'?'⟳':action.pol==='p'?'+':'−';
+    if(!marks.has(key)) marks.set(key,new Set());
+    marks.get(key).add(entersCore?'◎':'▸');
+    marks.get(key).add(mark);
+  }
+  for(const [key,set] of marks){
+    const cell=document.querySelector(`.cell[data-i="${key}"]`);
+    if(!cell) continue;
+    cell.classList.add('attack-cell');
+    cell.dataset.attackMark=[...set].join('');
+  }
 }
 function renderDefenseCells(){
   document.querySelectorAll('.cell.defense-cell').forEach(cell=>{
@@ -2018,12 +2092,14 @@ function matchSummaryText(){
     +` · ${label(1)} ${S.ringScore[1]}/${RING_OUT_TARGET}`
     +` · 사용 자원 ${label(0)} +${me.p}/−${me.m}/FLIP ${me.f}`
     +` · ${label(1)} +${rival.p}/−${rival.m}/FLIP ${rival.f}`
-    +(S.mode==='ai'&&crisisCount
+    // 0도 생략하지 않는다. 막아낸 위기가 없는 판이야말로 왜 졌는지 봐야 하는 판이다.
+    // 탐색은 성공/전체로 나눈다. 성공만 세면 방어 실패가 많은 빌드일수록
+    // 탐색 자료가 사라진다. 전환은 기회 대비로 적어야 0의 의미가 해석된다.
+    +(S.mode==='ai'
       ?`\n코어 위기 ${crisisCount}회 · 막아낸 위기 ${crisisBlocked}회`
-      +(crisisBlocked
-        ?` · 방어 탐색 평균 ${(probeTotal/crisisBlocked).toFixed(1)}칸 · 최장 ${probeMax}칸`
-        +` · 방어 후 공격 전환 ${conversions}회`
-        :'')
+      +` · 방어 탐색 성공 ${crisisBlocked?(probeTotal/crisisBlocked).toFixed(1):'—'}칸`
+      +` / 전체 ${crisisEnded?(probeTotalAll/crisisEnded).toFixed(1):'—'}칸`
+      +` · 최장 ${probeMax}칸 · 방어 후 공격 전환 ${conversions}/${crisisBlocked}회`
       +(coreDefenseChance?.defenses?.length
         ? ` · 마지막 방어 기회 ${coreDefenseChance.turn}턴`
         : '')

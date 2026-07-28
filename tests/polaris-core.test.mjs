@@ -1429,7 +1429,8 @@ test("되돌리기는 한 수에 한 번, 내 수와 컴퓨터 응수를 함께 
   assert.match(html, /undoSnapshot&&S&&!S\.over&&!busy/);
   assert.match(html, /&&S\.mode!=='tutorial'/);
   // 새 판을 시작하면 이전 판의 되돌리기와 기보가 남지 않는다.
-  assert.match(html, /undoSnapshot=null;\s*crisisCount=0;[\s\S]{0,200}matchLog=\[\];\s*clearSavedMatch\(\);/);
+  assert.match(html, /undoSnapshot=null;\s*crisisCount=0;/);
+  assert.match(html, /matchLog=\[\];\s*attackProbes\.clear\(\);\s*clearSavedMatch\(\);/);
   // 저장과 되돌리기가 같은 직렬화를 쓴다.
   assert.match(html, /function captureState\(\)\{/);
   assert.match(html, /function applyState\(data\)\{/);
@@ -1693,7 +1694,9 @@ test("종료 화면이 방어 탐색 칸 수를 평균과 최장으로 알려준
   );
   // 외부 평가: 한 위기는 첫 후보에서 풀렸는데 다른 위기는 18번째에야 찾았다.
   // 평균만으로는 그 편차가 안 보인다. 개수 표시가 충분한지 판정하려면 둘 다 필요하다.
-  assert.match(html, /방어 탐색 평균 \$\{\(probeTotal\/crisisBlocked\)\.toFixed\(1\)\}칸 · 최장 \$\{probeMax\}칸/);
+  // 성공/전체로 나눈 뒤 문구가 바뀌었다. 자세한 것은 아래 별도 검사.
+  assert.match(html, /방어 탐색 성공 /);
+  assert.match(html, /최장 \$\{probeMax\}칸/);
   assert.match(html, /probeMax=Math\.max\(probeMax,probedCells\.size\);/);
 });
 
@@ -1737,7 +1740,8 @@ test("종료 화면이 '방어 후 공격 전환' 횟수를 알려준다", () =>
   // 외부 평가: 위기 방어율 88.9%인데 2승 2무 4패였다. 문제가 '코어를 못 막음'에서
   // '막고 나서 무엇을 해야 할지 모름'으로 옮겨갔다. 이 값이 없으면 플레이어가
   // 자기가 지나치게 수비적이었다는 사실을 알 수 없다.
-  assert.match(html, /방어 후 공격 전환 \$\{conversions\}회/);
+  // 0회의 의미를 해석하려면 분모가 필요하다는 지적에 따라 기회 대비로 적는다.
+  assert.match(html, /방어 후 공격 전환 \$\{conversions\}\/\$\{crisisBlocked\}회/);
   // 방어 직후 2턴 안에 코어 진입이나 링아웃을 만들면 전환으로 센다.
   assert.match(html, /defenseWindowUntil=S\.turn\+2;/);
   assert.match(html, /if\(p===0&&S\.turn<=defenseWindowUntil\)\{/);
@@ -1754,4 +1758,36 @@ test("방어 개수 힌트는 축 정보까지만 알려준다", () => {
   assert.match(html, /`코어 행 \$\{ax\.row\}`/);
   assert.match(html, /`코어 열 \$\{ax\.col\}`/);
   assert.match(html, /`그 밖 \$\{ax\.other\}`/);
+});
+
+test("종료 지표는 0도 생략하지 않고 탐색을 성공/전체로 나눈다", () => {
+  const html = readFileSync(
+    new URL("../public/polaris.html", import.meta.url),
+    "utf8",
+  );
+  // 내가 넣은 버그: 막아낸 위기가 0이면 새 지표가 아예 출력되지 않았다.
+  // 가장 필요한 실패 표본에서 안 보인다는 지적을 받았다.
+  assert.doesNotMatch(html, /\+\(crisisBlocked\s*\?` · 방어 탐색/);
+  assert.match(html, /방어 탐색 성공 \$\{crisisBlocked\?/);
+  // 성공만 세면 방어 실패가 많은 빌드일수록 탐색 자료가 사라진다.
+  assert.match(html, /전체 \$\{crisisEnded\?\(probeTotalAll\/crisisEnded\)/);
+  assert.match(html, /crisisEnded\+\+;\s*probeTotalAll\+=probedCells\.size;/);
+});
+
+test("공격 힌트도 개수 → 축 → 칸 순으로 단계화한다", () => {
+  const html = readFileSync(
+    new URL("../public/polaris.html", import.meta.url),
+    "utf8",
+  );
+  // 외부 평가: 표시는 눈에 들어왔지만(58턴 중 20턴 확인) 개수만으로는 후보를
+  // 특정할 수 없어 배치 우선순위를 바꾸지 못했다. 방어와 같은 구조로 단계화한다.
+  assert.match(html, /function renderAttackCells\(\)\{/);
+  assert.match(html, /if\(attackProbes\.size<DEFENSE_CELL_REVEAL_AFTER\) return;/);
+  assert.match(html, /cell\.dataset\.attackMark=\[\.\.\.set\]\.join\(''\);/);
+  // 축 정보가 중간 단계다.
+  assert.match(html, /const ax=attackChance\.axis\?\?\{row:0,col:0,other:0\};/);
+  // 코어 진입을 밀어내기보다 먼저 적는다.
+  const core = html.indexOf("코어 진입 ${attackChance.core}개");
+  const ring = html.indexOf("밀어내기 ${attackChance.ring}개");
+  assert.ok(core > 0 && ring > core, "코어 진입이 먼저 나와야 한다");
 });
