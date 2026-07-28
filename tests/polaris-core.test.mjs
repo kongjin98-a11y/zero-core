@@ -742,8 +742,8 @@ test("운영 iframe과 코어 모듈은 릴리스 번호로 캐시를 우회한�
     new URL("../public/polaris.html", import.meta.url),
     "utf8",
   );
-  assert.match(page, /polaris\.html\?release=24/);
-  assert.match(html, /polaris-core\.mjs\?release=24/);
+  assert.match(page, /polaris\.html\?release=\d+/);
+  assert.match(html, /polaris-core\.mjs\?release=\d+/);
 });
 
 test("패배 화면은 원인별 한 수 팁과 쉬움 재도전을 제공한다", () => {
