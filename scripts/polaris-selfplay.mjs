@@ -383,6 +383,26 @@ async function main() {
         !game.draw && game.turns <= 7).length;
       return `${early}/${total} (${(early / total * 100).toFixed(1)}%)`;
     })(),
+    // '7턴 이하'만 보면 11~13턴 코어 패배가 지표 밖으로 빠진다는 지적.
+    // 초보자에게는 11턴도 충분히 빠르다.
+    coreLossBy13: (() => {
+      const early = games.filter((game) =>
+        !game.draw && game.reason === "control" && game.turns <= 13).length;
+      return `${early}/${total} (${(early / total * 100).toFixed(1)}%)`;
+    })(),
+    // 무승부가 줄었다면 그 감소분이 어디로 갔는지 봐야 한다.
+    endTurnBuckets: (() => {
+      const bucket = { "≤7": 0, "8-13": 0, "14-19": 0, "20-26": 0, "27": 0 };
+      for (const game of games) {
+        const t = game.turns;
+        if (t <= 7) bucket["≤7"]++;
+        else if (t <= 13) bucket["8-13"]++;
+        else if (t <= 19) bucket["14-19"]++;
+        else if (t <= 26) bucket["20-26"]++;
+        else bucket["27"]++;
+      }
+      return bucket;
+    })(),
     firstCoreEntryTurnMedian: (() => {
       const turns = games.map((game) => game.turns).sort((a, b) => a - b);
       return turns.length ? turns[Math.floor(turns.length / 2)] : 0;

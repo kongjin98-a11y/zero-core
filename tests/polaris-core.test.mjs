@@ -1639,3 +1639,22 @@ test("첫 수 이전에는 되돌리기가 '사용 완료'로 보이지 않는�
   // 아직 아무 수도 두지 않았는데 '사용 완료'로 표시된다는 지적.
   assert.match(html, /:matchLog\.length\?'사용 완료':'되돌릴 수 없음';/);
 });
+
+test("코어 방어 힌트는 개수만 알려주고 기본값은 꺼짐이다", () => {
+  const html = readFileSync(
+    new URL("../public/polaris.html", import.meta.url),
+    "utf8",
+  );
+  // 외부 평가: 방어 수 하나를 찾는 데 평균 8칸을 훑어야 했다(9/7/8).
+  // 개수만 알려주는 중간 단계를 옵션으로 둔다. 어느 칸인지는 알려주지 않는다.
+  assert.match(html, /const DEFENSE_HINT_KEY='polaris-defense-hint-v1';/);
+  assert.match(html, /localStorage\.getItem\(DEFENSE_HINT_KEY\)==='count'/);
+  assert.match(html, /`방어 가능한 행동 \$\{coreDefenseChance\.count\}개`/);
+  assert.match(html, /id="helpToggleHint"/);
+  // 기본은 꺼짐. 후보 칸까지 짚어 주면 퍼즐을 대신 푸는 셈이다.
+  assert.match(html, /'코어 방어 힌트 · 꺼짐'/);
+  assert.doesNotMatch(html, /defenseHint=true;/);
+  // 개수를 세려면 3개에서 멈추면 안 된다.
+  assert.doesNotMatch(html, /if\(defenses\.length>=3\) break;/);
+  assert.match(html, /count:seenCells\.size/);
+});

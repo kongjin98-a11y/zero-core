@@ -652,7 +652,8 @@
       · <b class="b">파랑 화살표 ATTRACT</b>: 다른 극을 끌어당김.<br>
       · <b class="r">빨강 화살표 REPEL</b>: 같은 극을 밀어냄.
     </div>
-    <button class="btn btn-f" id="helpClose" style="margin-top:18px;">닫기</button>
+    <button class="btn btn-f" id="helpToggleHint" style="margin-top:14px;">코어 방어 힌트 · 꺼짐</button>
+    <button class="btn btn-f" id="helpClose" style="margin-top:10px;">닫기</button>
   </div>
 </div>
 
@@ -729,6 +730,11 @@ const FIRST_AI_MATCH_KEY='polaris-first-ai-match-v7';
 // 원인을 게임 코드인지 아티팩트 iframe 리마운트인지 가리지 못했으므로,
 // 원인 규명과 별개로 판이 사라지지 않게 매 턴 저장하고 복구를 제안한다.
 const SAVED_MATCH_KEY='polaris-saved-match-v1';
+// 코어 방어 힌트. 외부 평가에서 방어 수 하나를 찾는 데 평균 8칸을 훑어야 했다.
+// 정확성은 좋아졌지만 조작 피로가 늘었다는 지적이라, '몇 개 있는지'만 알려주는
+// 중간 단계를 옵션으로 둔다. 어느 칸인지는 알려주지 않는다.
+// 기본은 꺼짐. 후보 칸까지 짚어 주면 퍼즐을 대신 푸는 셈이 된다.
+const DEFENSE_HINT_KEY='polaris-defense-hint-v1';
 
 let S=null;            // game state
 let uiMode=null;       // 'p' | 'm' | 'f'
@@ -1528,8 +1534,11 @@ function renderCoreStatus(){
   const cooldownText=cooldownActive
     ?'CORE LOCK · 이번 턴 코어 재진입 불가'
     :'';
-  alert.textContent=[threatText,cooldownText].filter(Boolean).join(' · ');
   if(opponentThreat) captureCoreDefenseChance(owner);
+  const hintText=defenseHint&&opponentThreat&&coreDefenseChance?.count
+    ?`방어 가능한 행동 ${coreDefenseChance.count}개`
+    :'';
+  alert.textContent=[threatText,cooldownText,hintText].filter(Boolean).join(' · ');
   renderCoreThreats(core);
 }
 // 패배 화면에서 "그때 실제로 가능했던 방어 수"를 좌표로 보여주기 위해,
@@ -1539,6 +1548,9 @@ let coreDefenseChance=null;
 // 되돌리기용 직전 상태. 사람이 수를 두기 직전 한 장만 들고 있는다.
 // 한 판에 여러 번 물리면 시행착오가 공짜가 되므로 되돌린 뒤에는 비운다.
 let undoSnapshot=null;
+let defenseHint=(()=>{
+  try{ return localStorage.getItem(DEFENSE_HINT_KEY)==='count'; }catch{ return false; }
+})();
 // 기보. 한 수마다 '그 수를 두기 전 상태 + 무슨 수였나 + 그 결과 이동'을 남긴다.
 // 판이 끝난 뒤 처음부터 되짚어 볼 수 있어야 연쇄 계산을 배울 수 있다.
 let matchLog=[];
@@ -1559,10 +1571,13 @@ function captureCoreDefenseChance(coreOwner){
     const cellKey=action.r*N+action.c;
     if(seenCells.has(cellKey)) continue;
     seenCells.add(cellKey);
-    defenses.push(actionSummary(action,me).replace(/^[^:]+:\s*/,''));
-    if(defenses.length>=3) break;
+    if(defenses.length<3){
+      defenses.push(actionSummary(action,me).replace(/^[^:]+:\s*/,''));
+    }
   }
-  coreDefenseChance=defenses.length?{turn:S.turn,defenses}:null;
+  coreDefenseChance=defenses.length
+    ?{turn:S.turn,defenses,count:seenCells.size}
+    :null;
 }
 function renderCoreThreats(corePiece){
   const layer=$('threatLayer'); layer.innerHTML='';
@@ -1961,6 +1976,18 @@ $('start2p').onclick=()=>{$('startScreen').style.display='none'; newMatch('2p');
 $('tutorialExit').onclick=leaveTutorial;
 $('tutorialStartAi').onclick=()=>{$('tutorialCompleteScreen').style.display='none';newMatch('ai',selectedAiLevel);};
 $('tutorialMenu').onclick=leaveTutorial;
+function renderDefenseHintButton(){
+  $('helpToggleHint').textContent=defenseHint
+    ?'코어 방어 힌트 · 개수 표시'
+    :'코어 방어 힌트 · 꺼짐';
+}
+$('helpToggleHint').onclick=()=>{
+  defenseHint=!defenseHint;
+  try{ localStorage.setItem(DEFENSE_HINT_KEY,defenseHint?'count':'off'); }catch{ /* 무시 */ }
+  renderDefenseHintButton();
+  if(S&&!S.over) renderAll();
+};
+renderDefenseHintButton();
 $('helpBtn').onclick=()=>$('helpScreen').style.display='flex';
 $('helpClose').onclick=()=>$('helpScreen').style.display='none';
 $('retryEasyBtn').onclick=()=>{$('endScreen').style.display='none';setAiLevel('easy');newMatch('ai','easy');};
