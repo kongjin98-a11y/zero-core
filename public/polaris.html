@@ -41,6 +41,10 @@
     position:absolute; right:16px; top:16px; border:1px solid var(--line2); border-radius:20px;
     padding:4px 14px; font-size:12px; letter-spacing:.15em; color:var(--dim); background:rgba(10,18,38,.8);
   }
+  .end-stats{
+    margin:6px 0 2px; font-size:11px; line-height:1.7; color:var(--dim);
+    letter-spacing:.02em; font-variant-numeric:tabular-nums;
+  }
   .build-chip{
     position:fixed; left:8px; bottom:6px; z-index:40; pointer-events:none;
     font-size:9px; letter-spacing:.08em; color:var(--dim); opacity:.55;
@@ -568,6 +572,7 @@
         <button type="button" class="difficulty-option" data-level="hard" aria-pressed="false"><b>어려움</b><small>재대응 계산</small></button>
       </div>
     </div>
+    <button class="btn btn-f" id="resumeBtn" style="display:none;">이어하기</button>
     <button class="btn btn-p" id="startAi">VS 컴퓨터 · 쉬움</button>
     <button class="btn btn-f" id="startTutorial">튜토리얼</button>
     <button class="btn btn-m" id="start2p">2 PLAYERS</button>
@@ -605,6 +610,7 @@
   <div class="modal">
     <h1 id="endTitle">VICTORY</h1>
     <p id="endDesc"></p>
+    <div class="end-stats" id="endStats"></div>
     <div class="end-advice" id="endAdvice" role="status" aria-live="polite"></div>
     <button class="btn btn-f" id="retryEasyBtn" style="display:none;">쉬움으로 다시 도전</button>
     <button class="btn btn-p" id="againBtn">REMATCH</button>
@@ -625,6 +631,7 @@
 <script type="module">
 import {
   N, TI, CONTROL_TURNS, RING_OUT_TARGET,
+  STOCK, FLIP_LIMIT,
   newRoundCore, cloneCore, computeForceMoves, filterCoreCooldownMoves,
   applyForceMoves,
   coreApplyForceMoves, coreCooldownViolation, scoreRingOutMoves,
@@ -634,6 +641,8 @@ import {
 'use strict';
 const $=id=>document.getElementById(id);
 const AI_LEVEL_LABELS={easy:'쉬움',normal:'보통',hard:'어려움'};
+// 연출용 대기시간(ms). 어려움은 실제 탐색이 길어 추가 지연을 두지 않는다.
+const AI_THINK_DELAY={easy:420,normal:820,hard:260};
 // 빌드 식별자. 외부 리뷰가 매번 '어느 버전을 테스트했는지 리포트에 못 쓴다'고
 // 지적했다. 화면에 노출한다.
 // 아래 import의 ?release= 값과 반드시 같아야 하며 자동검사가 그걸 강제한다.
@@ -647,6 +656,11 @@ const GAME_RULES={
   chainReactivation:true
 };
 const FIRST_AI_MATCH_KEY='polaris-first-ai-match-v7';
+// 진행 중인 판 저장 키. 외부 리뷰가 대국 중 화면이 메인 메뉴로 초기화되어
+// 진행이 통째로 날아가는 것을 겪었다(7판 중 1회, 이후 재현 안 됨).
+// 원인을 게임 코드인지 아티팩트 iframe 리마운트인지 가리지 못했으므로,
+// 원인 규명과 별개로 판이 사라지지 않게 매 턴 저장하고 복구를 제안한다.
+const SAVED_MATCH_KEY='polaris-saved-match-v1';
 
 let S=null;            // game state
 let uiMode=null;       // 'p' | 'm' | 'f'
@@ -719,6 +733,94 @@ const TUTORIAL_STEPS=[
 ];
 
 /* ---------------- game shell ---------------- */
+/* ---------------- 진행 중인 판 저장·복구 ---------------- */
+// 튜토리얼과 끝난 판은 저장하지 않는다. 저장 대상은 실제 대국 상태뿐이고
+// DOM은 보드에서 다시 만든다.
+function saveMatch(){
+  if(!S||S.over||S.mode==='tutorial'||S.mode==='menu') return;
+  try{
+    localStorage.setItem(SAVED_MATCH_KEY,JSON.stringify({
+      v:RELEASE,
+      mode:S.mode, aiLevel:S.aiLevel, onboarding:!!S.onboarding,
+      score:S.score, round:S.round,
+      board:S.board, stock:S.stock, flips:S.flips,
+      cur:S.cur, passes:S.passes, control:S.control,
+      ringScore:S.ringScore, coreCooldown:S.coreCooldown, turn:S.turn
+    }));
+  }catch{
+    // 저장소가 차단돼도 진행에는 영향이 없다.
+  }
+}
+function readSavedMatch(){
+  try{
+    const raw=localStorage.getItem(SAVED_MATCH_KEY);
+    if(!raw) return null;
+    const data=JSON.parse(raw);
+    // 규칙이 바뀐 빌드의 저장본은 되살리지 않는다. 잘못된 판을 복구하느니 버린다.
+    if(data?.v!==RELEASE||!Array.isArray(data.board)||data.board.length!==N*N){
+      clearSavedMatch();
+      return null;
+    }
+    return data;
+  }catch{
+    return null;
+  }
+}
+function clearSavedMatch(){
+  try{ localStorage.removeItem(SAVED_MATCH_KEY); }catch{ /* 무시 */ }
+}
+function refreshResumeButton(){
+  const saved=readSavedMatch();
+  const button=$('resumeBtn');
+  if(!button) return;
+  button.style.display=saved?'flex':'none';
+  if(saved){
+    const label=saved.mode==='2p'?'2인전':`컴퓨터 · ${AI_LEVEL_LABELS[saved.aiLevel]??''}`;
+    button.textContent=`이어하기 · ${label} ${saved.turn}턴`;
+  }
+}
+function resumeMatch(){
+  const saved=readSavedMatch();
+  if(!saved) return;
+  invalidateAsyncActions();
+  clearBanners();
+  clearTimeout(tutorialTimer);
+  tutorialTimer=null;
+  tutorialStep=-1;
+  busy=false;
+  pendingCell=null;
+  coreDefenseChance=null;
+  $('tutorialCoach').classList.remove('active');
+  $('tutorialCompleteScreen').style.display='none';
+  S={
+    mode:saved.mode, aiLevel:saved.aiLevel, onboarding:saved.onboarding,
+    score:saved.score, round:saved.round, over:false,
+    board:saved.board, stock:saved.stock, flips:saved.flips,
+    cur:saved.cur, passes:saved.passes, control:saved.control,
+    ringScore:saved.ringScore, coreCooldown:saved.coreCooldown, turn:saved.turn
+  };
+  $('rivalName').textContent=S.mode==='ai'
+    ?`컴퓨터 · ${AI_LEVEL_LABELS[S.aiLevel]}`
+    :'PLAYER 2';
+  clearReactionLog();
+  rebuildBoardDom();
+  // 저장된 말 id를 그대로 살려야 이후 이동 애니메이션이 어긋나지 않는다.
+  let maxId=0;
+  for(let i=0;i<N*N;i++){
+    const cell=S.board[i];
+    if(!cell) continue;
+    maxId=Math.max(maxId,cell.id??0);
+    makePieceDom(cell.id,cell.pol,cell.owner,(i/N)|0,i%N);
+  }
+  pieceSeq=maxId;
+  uiMode='p';
+  $('startScreen').style.display='none';
+  $('endScreen').style.display='none';
+  renderAll();
+  setMsg(`${S.turn}턴부터 이어서 진행합니다.`);
+  if(coreLegal(S,S.cur,GAME_RULES).length===0){ autoPass(); return; }
+  maybeAiTurn();
+}
 function firstAiMatchPending(){
   try{
     return localStorage.getItem(FIRST_AI_MATCH_KEY)!=='complete';
@@ -755,6 +857,7 @@ function newMatch(mode,aiLevel=selectedAiLevel){
   busy=false;
   pendingCell=null;
   coreDefenseChance=null;
+  clearSavedMatch();
   $('tutorialCoach').classList.remove('active');
   $('tutorialCompleteScreen').style.display='none';
   const onboarding=mode==='ai'&&aiLevel==='easy'&&firstAiMatchPending();
@@ -863,6 +966,7 @@ function leaveTutorial(){
   $('tutorialCoach').classList.remove('active');
   $('tutorialCompleteScreen').style.display='none';
   $('startScreen').style.display='flex';
+  refreshResumeButton();
 }
 function rebuildBoardDom(){
   const g=$('grid'); g.innerHTML='';
@@ -957,8 +1061,17 @@ function updateButtons(){
   if(canAct&&S.flips[p]<1) reasons.push('FLIP 소진');
   else if(canAct&&ownCnt<1) reasons.push('FLIP 대상 없음');
   $('disabledHint').textContent=reasons.join(' · ');
+  // 재고를 다 쓴 액션이 '선택됨' 상태로 남아 있으면 아직 쓸 수 있는 것처럼 보인다.
+  // 선택을 놓아주고, 아직 쓸 수 있는 액션이 하나뿐이면 그쪽으로 옮겨 준다.
+  if(uiMode&&canAct&&$(uiMode==='p'?'btnP':uiMode==='m'?'btnM':'btnF').disabled){
+    const usable=[['btnP','p'],['btnM','m'],['btnF','f']]
+      .filter(([id])=>!$(id).disabled).map(([,mode])=>mode);
+    uiMode=usable.length===1?usable[0]:null;
+    clearPending();
+    clearArrows(); removeGhost();
+  }
   for(const [id,m] of [['btnP','p'],['btnM','m'],['btnF','f']]){
-    const selected=uiMode===m&&canAct;
+    const selected=uiMode===m&&canAct&&!$(id).disabled;
     $(id).classList.toggle('selected',selected);
     $(id).setAttribute('aria-pressed',selected?'true':'false');
   }
@@ -1464,6 +1577,7 @@ function endTurn(){
   S.turn++;
   busy=false;
   renderAll();
+  saveMatch();
   if(finishExhausted(permanentlyDeadlocked())) return;
   // auto-pass if no legal action
   if(coreLegal(S,S.cur,GAME_RULES).length===0){
@@ -1489,7 +1603,9 @@ function maybeAiTurn(){
       autoPass(); return;
     }
     doAction(act);
-  }, 750+Math.random()*450);
+    // 외부 리뷰: 쉬움도 한 수에 2~3초가 걸려 초반이 늘어진다.
+    // 실제 계산 시간이 아니라 연출용 지연이므로 난이도에 맞춘다.
+  }, AI_THINK_DELAY[S.aiLevel??'normal']??750);
 }
 function pumpBanner(){
   if(bannerTimer||!bannerQueue.length) return;
@@ -1528,8 +1644,23 @@ function clearFinishSignals(){
   clearArrows();
   removeGhost();
 }
+function matchSummaryText(){
+  if(!S) return '';
+  const used=side=>({
+    p:STOCK-S.stock[side].p,
+    m:STOCK-S.stock[side].m,
+    f:FLIP_LIMIT-S.flips[side]
+  });
+  const me=used(0), rival=used(1);
+  const label=side=>side===0?ownerLabel(0):ownerLabel(1);
+  return `${S.turn}턴 종료 · RING OUT ${label(0)} ${S.ringScore[0]}/${RING_OUT_TARGET}`
+    +` · ${label(1)} ${S.ringScore[1]}/${RING_OUT_TARGET}`
+    +` · 사용 자원 ${label(0)} +${me.p}/−${me.m}/FLIP ${me.f}`
+    +` · ${label(1)} +${rival.p}/−${rival.m}/FLIP ${rival.f}`;
+}
 function finishMatch(w,reason='제로 코어 점령 성공',overlayDelay=420){
   S.over=true; busy=true;
+  clearSavedMatch();
   completeFirstAiMatch();
   const finishToken=actionGeneration;
   const ringOutWin=reason.includes('RING OUT');
@@ -1544,6 +1675,7 @@ function finishMatch(w,reason='제로 코어 점령 성공',overlayDelay=420){
     $('endTitle').textContent=S.mode==='2p'?(win0?'PLAYER 1 WINS':'PLAYER 2 WINS'):(win0?'VICTORY':'DEFEAT');
     $('endTitle').style.color=win0?'var(--gold)':'var(--silver)';
     $('endDesc').textContent=reason;
+    $('endStats').textContent=matchSummaryText();
     const advice=$('endAdvice');
     const retryEasy=$('retryEasyBtn');
     const aiDefeat=S.mode==='ai'&&!win0;
@@ -1568,6 +1700,7 @@ function finishMatch(w,reason='제로 코어 점령 성공',overlayDelay=420){
 }
 function finishDraw(reason='NO LEGAL MOVES'){
   S.over=true; busy=true;
+  clearSavedMatch();
   completeFirstAiMatch();
   const finishToken=actionGeneration;
   showBanner('DRAW','#cfd8ef');
@@ -1577,6 +1710,7 @@ function finishDraw(reason='NO LEGAL MOVES'){
     $('endTitle').textContent='DRAW';
     $('endTitle').style.color='#cfd8ef';
     $('endDesc').textContent=reason;
+    $('endStats').textContent=matchSummaryText();
     $('endAdvice').classList.remove('active');
     $('endAdvice').textContent='';
     $('retryEasyBtn').style.display='none';
@@ -1611,7 +1745,13 @@ $('helpBtn').onclick=()=>$('helpScreen').style.display='flex';
 $('helpClose').onclick=()=>$('helpScreen').style.display='none';
 $('retryEasyBtn').onclick=()=>{$('endScreen').style.display='none';setAiLevel('easy');newMatch('ai','easy');};
 $('againBtn').onclick=()=>{$('endScreen').style.display='none'; newMatch(S.mode,S.aiLevel??selectedAiLevel);};
-$('menuBtn').onclick=()=>{$('endScreen').style.display='none'; $('startScreen').style.display='flex';};
+$('menuBtn').onclick=()=>{
+  $('endScreen').style.display='none';
+  $('startScreen').style.display='flex';
+  refreshResumeButton();
+};
+$('resumeBtn').onclick=resumeMatch;
+refreshResumeButton();
 setAiLevel(selectedAiLevel);
 </script>
 </body>

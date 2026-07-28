@@ -1320,3 +1320,72 @@ test("시작 화면이 코어 2단계와 CORE LOCK을 명시한다", () => {
   assert.match(html, /상대 행동을 한 번 견디면 <b>2\/2<\/b>로 승리/);
   assert.match(html, /다음 자기 턴에만 코어 재진입 금지<\/b>\(CORE LOCK\)/);
 });
+
+test("진행 중인 판을 저장하고 복구한다", () => {
+  const html = readFileSync(
+    new URL("../public/polaris.html", import.meta.url),
+    "utf8",
+  );
+  // 외부 리뷰: 대국 중 화면이 메인 메뉴로 초기화되어 진행이 통째로 날아갔다(1/7).
+  // 원인을 가리지 못했으므로 판이 사라지지 않게 하는 쪽을 먼저 넣는다.
+  assert.match(html, /const SAVED_MATCH_KEY='polaris-saved-match-v1';/);
+  assert.match(html, /function saveMatch\(\)\{/);
+  assert.match(html, /function resumeMatch\(\)\{/);
+  // 매 턴 저장하고, 판이 끝나거나 새 판을 시작하면 지운다.
+  assert.match(html, /renderAll\(\);\n  saveMatch\(\);/);
+  assert.match(html, /S\.over=true; busy=true;\n  clearSavedMatch\(\);/);
+  // 튜토리얼과 끝난 판은 저장 대상이 아니다.
+  assert.match(
+    html,
+    /if\(!S\|\|S\.over\|\|S\.mode==='tutorial'\|\|S\.mode==='menu'\) return;/,
+  );
+  // 규칙이 바뀐 빌드의 저장본은 되살리지 않는다.
+  assert.match(html, /if\(data\?\.v!==RELEASE/);
+  // 복구 시 말 id를 살려야 이후 이동 애니메이션이 어긋나지 않는다.
+  assert.match(html, /pieceSeq=maxId;/);
+  assert.match(html, /\$\('resumeBtn'\)\.onclick=resumeMatch;/);
+});
+
+test("재고를 소진한 액션은 선택 상태로 남지 않는다", () => {
+  const html = readFileSync(
+    new URL("../public/polaris.html", import.meta.url),
+    "utf8",
+  );
+  // 외부 리뷰: + 자석을 다 쓴 뒤에도 PLACE + 가 '선택됨' 스타일을 유지했다.
+  assert.match(
+    html,
+    /const selected=uiMode===m&&canAct&&!\$\(id\)\.disabled;/,
+  );
+  assert.match(html, /uiMode=usable\.length===1\?usable\[0\]:null;/);
+});
+
+test("종료 화면이 턴 수·링아웃·사용 자원을 보여준다", () => {
+  const html = readFileSync(
+    new URL("../public/polaris.html", import.meta.url),
+    "utf8",
+  );
+  // 외부 리뷰: 원인 한 줄뿐이라 종료 턴을 '~16'처럼 어림으로 적어야 했다.
+  assert.match(html, /id="endStats"/);
+  assert.match(html, /function matchSummaryText\(\)\{/);
+  assert.match(html, /STOCK-S\.stock\[side\]\.p/);
+  assert.match(html, /FLIP_LIMIT-S\.flips\[side\]/);
+  // 승패와 무승부 양쪽에서 채운다.
+  assert.equal(
+    (html.match(/\$\('endStats'\)\.textContent=matchSummaryText\(\);/g) ?? [])
+      .length,
+    2,
+  );
+});
+
+test("AI 연출 지연이 난이도별로 다르다", () => {
+  const html = readFileSync(
+    new URL("../public/polaris.html", import.meta.url),
+    "utf8",
+  );
+  // 외부 리뷰: 쉬움도 한 수에 2~3초가 걸려 초반이 늘어진다.
+  assert.match(html, /const AI_THINK_DELAY=\{easy:(\d+),normal:(\d+),hard:(\d+)\};/);
+  const [, easy, normal] = html.match(/easy:(\d+),normal:(\d+)/);
+  assert.ok(Number(easy) < Number(normal), "쉬움이 보통보다 빨라야 한다");
+  assert.ok(Number(easy) <= 600, "쉬움 지연이 여전히 길다");
+  assert.doesNotMatch(html, /\}, 750\+Math\.random\(\)\*450\);/);
+});
