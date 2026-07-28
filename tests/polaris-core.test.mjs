@@ -1673,7 +1673,7 @@ test("종료 화면이 코어 위기와 방어 성공 횟수를 알려준다", (
   // 힌트를 켠 채 잰 표본인지 알 수 있어야 한다.
   assert.match(html, /방어 힌트 \$\{DEFENSE_HINT_LABELS\[defenseHint\]\}/);
   // 위기가 걷히면 막아낸 것으로 센다.
-  assert.match(html, /if\(crisisActive\) crisisBlocked\+\+;/);
+  assert.match(html, /if\(crisisActive\)\{\s*crisisBlocked\+\+;/);
 });
 
 test("리플레이는 놓친 시점을 '마지막 방어 기회'로 부른다", () => {
@@ -1683,4 +1683,15 @@ test("리플레이는 놓친 시점을 '마지막 방어 기회'로 부른다", 
   );
   // 패배를 만든 상대 수보다 내가 놓친 시점이 재도전에 더 유용하다는 지적.
   assert.match(html, /마지막 방어 기회 · 가능했던 예시/);
+});
+
+test("종료 화면이 방어 탐색 칸 수를 평균과 최장으로 알려준다", () => {
+  const html = readFileSync(
+    new URL("../public/polaris.html", import.meta.url),
+    "utf8",
+  );
+  // 외부 평가: 한 위기는 첫 후보에서 풀렸는데 다른 위기는 18번째에야 찾았다.
+  // 평균만으로는 그 편차가 안 보인다. 개수 표시가 충분한지 판정하려면 둘 다 필요하다.
+  assert.match(html, /방어 탐색 평균 \$\{\(probeTotal\/crisisBlocked\)\.toFixed\(1\)\}칸 · 최장 \$\{probeMax\}칸/);
+  assert.match(html, /probeMax=Math\.max\(probeMax,probedCells\.size\);/);
 });

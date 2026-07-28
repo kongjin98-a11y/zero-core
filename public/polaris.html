@@ -1029,6 +1029,7 @@ function newMatch(mode,aiLevel=selectedAiLevel){
   coreDefenseChance=null;
   undoSnapshot=null;
   crisisCount=0; crisisBlocked=0; crisisActive=false;
+  probeTotal=0; probeMax=0;
   matchLog=[];
   clearSavedMatch();
   $('tutorialCoach').classList.remove('active');
@@ -1551,7 +1552,12 @@ function renderCoreStatus(){
   if(opponentThreat&&!crisisActive){ crisisActive=true; crisisCount++; }
   if(!opponentThreat){
     // 위기가 걷혔다면 막아낸 것이다.
-    if(crisisActive) crisisBlocked++;
+    if(crisisActive){
+      crisisBlocked++;
+      // 이 위기에서 헛짚은 칸 수를 남긴다. '개수만으로 충분한가'의 답이 된다.
+      probeTotal+=probedCells.size;
+      probeMax=Math.max(probeMax,probedCells.size);
+    }
     crisisActive=false;
     failedProbes=0; probedCells.clear();
   }
@@ -1584,6 +1590,8 @@ let defenseHint=(()=>{
 // 이번 위기에서 실패 후보를 몇 번 확인했는지. 위기가 끝나면 0으로 돌아간다.
 let crisisCount=0;
 let crisisBlocked=0;
+let probeTotal=0;
+let probeMax=0;
 let crisisActive=false;
 let failedProbes=0;
 let probedCells=new Set();
@@ -1938,6 +1946,9 @@ function matchSummaryText(){
     +` · ${label(1)} +${rival.p}/−${rival.m}/FLIP ${rival.f}`
     +(S.mode==='ai'&&crisisCount
       ?`\n코어 위기 ${crisisCount}회 · 막아낸 위기 ${crisisBlocked}회`
+      +(crisisBlocked
+        ?` · 방어 탐색 평균 ${(probeTotal/crisisBlocked).toFixed(1)}칸 · 최장 ${probeMax}칸`
+        :'')
       +(coreDefenseChance?.defenses?.length
         ? ` · 마지막 방어 기회 ${coreDefenseChance.turn}턴`
         : '')
