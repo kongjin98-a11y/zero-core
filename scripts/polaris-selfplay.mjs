@@ -357,6 +357,9 @@ async function main() {
     winsByLevel: levelWins,
     suicideGameRate: `${suicideGames}/${total}`
       + ` (${(suicideGames / total * 100).toFixed(1)}%)`,
+    // 기준 지표는 '진 쪽이 둔 자살 수'다. 전체 기준은 승리를 위한 희생까지
+    // 함께 세어, 3수를 읽는 어려움에서 거짓 양성이 난다(코어를 잠시 내주고
+    // 이기는 수순). 자세한 것은 measurements/README.md 참고.
     suicideMoveRate: `${totalSuicides}/${totalDecisions}`
       + ` (${(totalSuicides / Math.max(1, totalDecisions) * 100).toFixed(2)}%)`,
     suicidesByLevel,
