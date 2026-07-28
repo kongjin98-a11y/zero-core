@@ -13,6 +13,15 @@ export const CORE_ZONE_RADIUS = 2;
 // 값을 낮추는 것은 '자살 수를 고르게' 하는 것이 아니라 '위협을 가끔 놓치게'
 // 하는 것이다. 자멸 방지 필터는 그대로 유지된다.
 export const EASY_CORE_DEFENSE_AWARENESS = 0.6;
+// 쉬움이 '승리로 가는 수'를 일부러 피하는 확률.
+// 예전 값은 승리 수 회피 0.85, 코어 점령 회피 0.7, 링아웃 회피 0.85였다.
+// 즉 두 승리 조건 어느 쪽으로도 나아가지 않아서 판이 자원 소진까지 갔다.
+// 실제로 쉬움끼리는 93%가 무승부였고, 외부 평가자도 사람 대전 3판이 전부
+// 27턴 무승부로 끝났다. '이길 수 있는데 안 이기는' 것은 쉬운 게 아니라 고장 나
+// 보인다. 빈틈은 남기되 결판은 내게 한다.
+export const EASY_DECLINE_WIN = 0.15;
+export const EASY_DECLINE_CORE = 0.3;
+export const EASY_DECLINE_RINGOUT = 0.5;
 
 // 난수원(亂數源). 기본은 Math.random이고, 셀프플레이·리플레이에서만
 // setCoreRandom으로 시드 고정 난수를 끼워 넣어 같은 판을 재현한다.
@@ -862,7 +871,7 @@ export function aiPickActionEasy(
     const deliberateMistake = coreRandom();
     const nonRingOutChoices = pool.filter((candidate) =>
       candidate.ringOutGain === 0);
-    if (nonRingOutChoices.length && deliberateMistake < 0.85) {
+    if (nonRingOutChoices.length && deliberateMistake < EASY_DECLINE_RINGOUT) {
       pool = nonRingOutChoices;
     }
 
@@ -871,7 +880,7 @@ export function aiPickActionEasy(
     if (
       nonWinningChoices.length
       && pool.some((candidate) => candidate.immediateWin)
-      && deliberateMistake < 0.85
+      && deliberateMistake < EASY_DECLINE_WIN
     ) {
       pool = nonWinningChoices;
     }
@@ -881,7 +890,7 @@ export function aiPickActionEasy(
     if (
       nonCaptureChoices.length
       && pool.some((candidate) => candidate.capturesCore)
-      && deliberateMistake < 0.7
+      && deliberateMistake < EASY_DECLINE_CORE
     ) {
       pool = nonCaptureChoices;
     }
@@ -896,6 +905,12 @@ export function aiPickActionEasy(
       pool = missedDefense;
     }
   }
+
+  // 회피 필터를 통과하고도 승리 수가 후보에 남아 있으면 그건 '이 판을 끝내기로
+  // 정했다'는 뜻이다. 마지막 무작위 선택에서 그것을 버리면 이길 수 있는데 안
+  // 이기는 것처럼 보인다(균등 추출이 최악 수를 고르는 경우까지 있었다).
+  const finisher = pool.find((candidate) => candidate.immediateWin);
+  if (finisher) return finisher.action;
 
   const roll = coreRandom();
   if (roll < (onboarding ? 0.35 : 0.45)) return pool[0].action;

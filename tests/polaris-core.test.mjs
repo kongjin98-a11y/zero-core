@@ -1468,3 +1468,50 @@ test("규칙 화면이 연쇄의 상한을 명시한다", () => {
   assert.match(html, /당기기에는 연쇄도 재활성화도 없다/);
   assert.match(html, /재활성화는 방향마다 한 번뿐이라 여기서 멈춥니다/);
 });
+
+test("쉬움은 이길 수 있는 수를 대체로 둔다", () => {
+  // 예전에는 승리 수 회피 0.85, 코어 점령 회피 0.7, 링아웃 회피 0.85라
+  // 두 승리 조건 어느 쪽으로도 나아가지 않았다. 쉬움끼리 93%가 무승부였고
+  // 외부 평가자의 사람 대전 3판도 전부 27턴 무승부로 끝났다.
+  // '이길 수 있는데 안 이기는' 것은 쉬운 게 아니라 고장 나 보인다.
+  const source = readFileSync(
+    new URL("../public/polaris-core.mjs", import.meta.url),
+    "utf8",
+  );
+  const win = Number(source.match(/EASY_DECLINE_WIN = ([\d.]+);/)?.[1]);
+  const core = Number(source.match(/EASY_DECLINE_CORE = ([\d.]+);/)?.[1]);
+  const ring = Number(source.match(/EASY_DECLINE_RINGOUT = ([\d.]+);/)?.[1]);
+  assert.ok(win <= 0.2, `승리 수를 너무 자주 피한다: ${win}`);
+  assert.ok(core <= 0.4, `코어 점령을 너무 자주 피한다: ${core}`);
+  assert.ok(ring <= 0.6, `링아웃을 너무 자주 피한다: ${ring}`);
+  // 상수를 쓰지 않고 숫자를 다시 박아 넣는 회귀를 막는다.
+  assert.match(source, /deliberateMistake < EASY_DECLINE_WIN/);
+  assert.match(source, /deliberateMistake < EASY_DECLINE_CORE/);
+  assert.match(source, /deliberateMistake < EASY_DECLINE_RINGOUT/);
+
+  // 이길 수 있는 상황에서 실제로 이기는지 본다. 난수를 회피 확률 위로 고정하면
+  // 승리 수를 피하지 않아야 한다.
+  const rules = {
+    controlTurns: CONTROL_TURNS,
+    ringOutTarget: RING_OUT_TARGET,
+    coreReentryCooldown: true,
+    chainReactivation: true,
+  };
+  const originalRandom = Math.random;
+  Math.random = () => 0.99;
+  try {
+    const board = newRoundCore();
+    board.cur = 0;
+    board.ringScore = [RING_OUT_TARGET - 1, 0];
+    board.board[at(3, 6)] = piece("p", 1, 301); // G4 상대 말, 가장자리
+    const action = aiPickAction(cloneCore(board), 0, rules, { level: "easy" });
+    coreApply(board, action, 0, rules);
+    assert.equal(
+      board.ringScore[0],
+      RING_OUT_TARGET,
+      `이길 수 있는 수를 두지 않았다: ${JSON.stringify(action)}`,
+    );
+  } finally {
+    Math.random = originalRandom;
+  }
+});
