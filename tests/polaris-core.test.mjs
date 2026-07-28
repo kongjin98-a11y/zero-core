@@ -1429,7 +1429,7 @@ test("되돌리기는 한 수에 한 번, 내 수와 컴퓨터 응수를 함께 
   assert.match(html, /undoSnapshot&&S&&!S\.over&&!busy/);
   assert.match(html, /&&S\.mode!=='tutorial'/);
   // 새 판을 시작하면 이전 판의 되돌리기와 기보가 남지 않는다.
-  assert.match(html, /undoSnapshot=null;\s*matchLog=\[\];\s*clearSavedMatch\(\);/);
+  assert.match(html, /undoSnapshot=null;\s*crisisCount=0;[\s\S]{0,80}matchLog=\[\];\s*clearSavedMatch\(\);/);
   // 저장과 되돌리기가 같은 직렬화를 쓴다.
   assert.match(html, /function captureState\(\)\{/);
   assert.match(html, /function applyState\(data\)\{/);
@@ -1640,7 +1640,7 @@ test("첫 수 이전에는 되돌리기가 '사용 완료'로 보이지 않는�
   assert.match(html, /:matchLog\.length\?'사용 완료':'되돌릴 수 없음';/);
 });
 
-test("코어 방어 힌트는 개수만 알려주고 기본값은 꺼짐이다", () => {
+test("코어 방어 힌트는 개수가 기본이고 칸 표시는 헛짚은 뒤에만 나온다", () => {
   const html = readFileSync(
     new URL("../public/polaris.html", import.meta.url),
     "utf8",
@@ -1648,13 +1648,39 @@ test("코어 방어 힌트는 개수만 알려주고 기본값은 꺼짐이다",
   // 외부 평가: 방어 수 하나를 찾는 데 평균 8칸을 훑어야 했다(9/7/8).
   // 개수만 알려주는 중간 단계를 옵션으로 둔다. 어느 칸인지는 알려주지 않는다.
   assert.match(html, /const DEFENSE_HINT_KEY='polaris-defense-hint-v1';/);
-  assert.match(html, /localStorage\.getItem\(DEFENSE_HINT_KEY\)==='count'/);
+  // 개수는 기본으로 알려준다. 평균 8칸을 훑어야 한다는 보고가 두 번 나왔다.
+  assert.match(html, /DEFENSE_HINT_MODES\.includes\(saved\)\?saved:'count'/);
   assert.match(html, /`방어 가능한 행동 \$\{coreDefenseChance\.count\}개`/);
   assert.match(html, /id="helpToggleHint"/);
-  // 기본은 꺼짐. 후보 칸까지 짚어 주면 퍼즐을 대신 푸는 셈이다.
-  assert.match(html, /'코어 방어 힌트 · 꺼짐'/);
-  assert.doesNotMatch(html, /defenseHint=true;/);
+  // 칸 표시는 옵션이고, 켜도 세 칸을 헛짚은 뒤에야 나온다.
+  assert.match(html, /const DEFENSE_CELL_REVEAL_AFTER=3;/);
+  assert.match(html, /if\(failedProbes<DEFENSE_CELL_REVEAL_AFTER\) return;/);
+  assert.match(html, /if\(defenseHint!=='cells'\) return;/);
   // 개수를 세려면 3개에서 멈추면 안 된다.
   assert.doesNotMatch(html, /if\(defenses\.length>=3\) break;/);
   assert.match(html, /count:seenCells\.size/);
+});
+
+test("종료 화면이 코어 위기와 방어 성공 횟수를 알려준다", () => {
+  const html = readFileSync(
+    new URL("../public/polaris.html", import.meta.url),
+    "utf8",
+  );
+  // 외부 평가: 종료 통계가 결과는 보여주지만 승패를 가른 변곡점과 연결되지
+  // 않는다. '코어 위기 4회 / 방어 성공 3회'가 다음 판 계획에 더 직접적이다.
+  assert.match(html, /코어 위기 \$\{crisisCount\}회 · 막아낸 위기 \$\{crisisBlocked\}회/);
+  assert.match(html, /마지막 방어 기회 \$\{coreDefenseChance\.turn\}턴/);
+  // 힌트를 켠 채 잰 표본인지 알 수 있어야 한다.
+  assert.match(html, /방어 힌트 \$\{DEFENSE_HINT_LABELS\[defenseHint\]\}/);
+  // 위기가 걷히면 막아낸 것으로 센다.
+  assert.match(html, /if\(crisisActive\) crisisBlocked\+\+;/);
+});
+
+test("리플레이는 놓친 시점을 '마지막 방어 기회'로 부른다", () => {
+  const html = readFileSync(
+    new URL("../public/polaris.html", import.meta.url),
+    "utf8",
+  );
+  // 패배를 만든 상대 수보다 내가 놓친 시점이 재도전에 더 유용하다는 지적.
+  assert.match(html, /마지막 방어 기회 · 가능했던 예시/);
 });
