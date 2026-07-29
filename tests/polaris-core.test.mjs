@@ -1791,13 +1791,13 @@ test("공격 힌트도 개수 → 축 → 칸 순으로 단계화한다", () => 
   assert.match(html, /function renderAttackCells\(\)\{/);
   // 공격은 턴 단위 기준이다. 호버 2회 또는 실행 미스 2턴이면 칸을 보여준다.
   assert.match(html, /const ATTACK_CELL_REVEAL_AFTER=2;/);
-  // 실행 미스 기준은 1턴이다. r33에서 8판 마커 2회로 '3회 미만이면 당긴다'는
-  // 사전 판정표에 걸렸다. 전술 실현이 미스를 리셋하므로 공격이 통하는 동안에는
-  // 마커가 나오지 않는다.
-  assert.match(html, /const ATTACK_REVEAL_MISSES=1;/);
+  // r35에서 공개율 62.5%로 과다해져 단계형으로 되돌렸다:
+  // 미스 0 = 개수만 / 미스 1 = 축 추가 / 미스 2 = 칸 공개.
+  assert.match(html, /const ATTACK_REVEAL_MISSES=2;/);
+  assert.match(html, /const axisText=attackMisses>=1\?/);
   assert.match(html, /attackProbes\.size<ATTACK_CELL_REVEAL_AFTER\s*&&attackMisses<ATTACK_REVEAL_MISSES/);
   // 수를 두면 보드가 바뀌므로 호버 계측은 턴마다 비운다.
-  assert.match(html, /if\(p===0\) attackProbes\.clear\(\);/);
+  assert.match(html, /if\(p===0\)\{ attackProbes\.clear\(\); markerVisibleThisTurn=false; \}/);
   // 마커는 액션 단위 쌍(◎+ ▸−)이다. 병합('◎+▸−')은 어느 극성이 코어
   // 진입인지 알 수 없어 'D5 ◎−' 같은 성립하지 않는 조합으로 읽혔다.
   assert.match(html, /marks\.get\(key\)\.add\(\(entersCore\?'◎':'▸'\)\+mark\);/);
@@ -2007,4 +2007,106 @@ test("마커가 떠 있으면 상태줄이 알려준다", () => {
   // r34 3판: 종료 화면은 공개 1회인데 사용자가 진행 중 포착하지 못했다.
   // 어느 칸인지는 말하지 않는다 — 존재만 알린다.
   assert.match(html, /if\(markerVisibleThisTurn&&hintText\) hintText\+=' · 보드에 칸 표시 있음';/);
+});
+
+test("마커 추종 턴을 따로 세어 '놓침'과 '무시'를 구분한다", () => {
+  const html = readFileSync(
+    new URL("../public/polaris.html", import.meta.url),
+    "utf8",
+  );
+  // r35에서 종료 화면 공개 10회 중 3회를 사용자가 포착하지 못했다.
+  // 표시 시간을 늘리면 스테일이 재발하므로, 대신 추종 여부를 기록해
+  // 공개-인지 격차를 데이터로 남긴다는 평가자 제안.
+  assert.match(html, /if\(markerVisibleThisTurn&&markerCheck\)\{\n\s*markerFollowed\+\+;/);
+  assert.match(html, /마커 공개 \$\{markerTurns\}\/\$\{attackTurns\}턴 · 추종 \$\{markerFollowed\}턴/);
+  // ◎/▸ 기여 강도 분리 — 승리까지의 거리가 다를 수 있다는 지적.
+  assert.match(html, /markerContribCore\+\+/);
+  assert.match(html, /◎ 기여 \$\{markerContribCore\}\/\$\{markerFollowCore\}/);
+  // 마커가 나온 순간(좌표·표시·선택 여부)이 기보에 남는다.
+  assert.match(html, /markerCells:markerCellsAtMove/);
+});
+
+test("CORE LOCK·재고 소진 상태에서 마커 후보는 전부 실행 가능하다", () => {
+  // r34에서 한 번 나온 실행 불가능 마커가 r35에서 재현되지 않았다고 해결된
+  // 것은 아니라는 지적. 마커 후보가 coreLegal(재고·CORE LOCK 반영)과
+  // 예고 필터에서만 나온다는 계약을 상태별로 명시적으로 고정한다.
+  const rules = {
+    controlTurns: CONTROL_TURNS,
+    ringOutTarget: RING_OUT_TARGET,
+    coreReentryCooldown: true,
+    chainReactivation: true,
+  };
+  // 화면의 renderAttackCells와 같은 필터.
+  const markerCandidates = (core, me) => {
+    const out = [];
+    for (const action of coreLegal(core, me, rules)) {
+      const preview = corePreviewAction(core, action, me, rules);
+      if (preview.rejected || preview.ownRingOuts > 0) continue;
+      const entersCore = preview.next.board[TI]?.owner === me;
+      const ring = preview.opponentRingOuts > 0;
+      if (!entersCore && !ring) continue;
+      out.push({ action, entersCore, ring });
+    }
+    return out;
+  };
+  const build = (mutate) => {
+    const core = newRoundCore();
+    core.cur = 0;
+    mutate(core);
+    return core;
+  };
+
+  // ① CORE LOCK: D5의 내 +를 코어로 당기는 D3 −는 후보에 없어야 하고,
+  //    남은 후보는 전부 거부 없이 실행되며 예고 범주가 실제로 일어나야 한다.
+  const lockSetup = (core) => {
+    core.board[at(4, 3)] = piece("p", 0, 101);
+    core.board[at(3, 5)] = piece("m", 1, 102); // ▸ 후보를 만들 상대 말
+    core.coreCooldown = { player: 0 };
+  };
+  const locked = build(lockSetup);
+  const lockedCands = markerCandidates(locked, 0);
+  assert.equal(
+    lockedCands.some((c) =>
+      c.action.t === "place" && c.action.pol === "m"
+      && c.action.r === 2 && c.action.c === 3),
+    false,
+    "CORE LOCK 재진입 수가 마커 후보에 남았다",
+  );
+  assert.equal(lockedCands.every((c) => !c.entersCore), true,
+    "락 중인데 ◎ 후보가 나왔다");
+  for (const cand of lockedCands) {
+    const fresh = build(lockSetup);
+    const result = coreApply(fresh, cand.action, 0, rules);
+    assert.equal(result.rejected, false,
+      `실행 불가능 마커: ${JSON.stringify(cand.action)}`);
+    const ringOuts = result.moves.filter((mv) => mv.out && mv.owner === 1).length;
+    assert.equal(ringOuts > 0, cand.ring,
+      `▸ 예고와 실제 링아웃 불일치: ${JSON.stringify(cand.action)}`);
+  }
+
+  // ② 재고 소진: 배치 자석이 0이면 후보는 FLIP뿐이어야 한다.
+  const noStockSetup = (core) => {
+    core.stock[0] = { p: 0, m: 0 };
+    core.board[at(3, 2)] = piece("m", 0, 111); // FLIP하면 +가 되어 코어(D4)로 갈 수 있는 자리
+    core.board[at(3, 5)] = piece("m", 1, 112);
+  };
+  const noStock = build(noStockSetup);
+  const noStockCands = markerCandidates(noStock, 0);
+  assert.equal(noStockCands.every((c) => c.action.t === "flip"), true,
+    "재고가 0인데 배치 후보가 마커에 남았다");
+  for (const cand of noStockCands) {
+    const fresh = build(noStockSetup);
+    const result = coreApply(fresh, cand.action, 0, rules);
+    assert.equal(result.rejected, false,
+      `실행 불가능 마커: ${JSON.stringify(cand.action)}`);
+  }
+
+  // ③ 재고·FLIP 모두 소진이면 마커 자체가 없어야 한다.
+  const drained = build((core) => {
+    core.stock[0] = { p: 0, m: 0 };
+    core.flips[0] = 0;
+    core.board[at(3, 2)] = piece("p", 0, 121);
+  });
+  assert.equal(markerCandidates(drained, 0).length, 0,
+    "행동이 없는데 마커 후보가 나왔다");
 });

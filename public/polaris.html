@@ -723,7 +723,7 @@ import {
   coreApplyForceMoves, coreCooldownViolation, scoreRingOutMoves,
   coreLegal, coreApply, corePreviewAction, coreResolveControl,
   aiPickAction, exhaustionResult
-} from './polaris-core.mjs?release=35';
+} from './polaris-core.mjs?release=36';
 'use strict';
 const $=id=>document.getElementById(id);
 const AI_LEVEL_LABELS={easy:'쉬움',normal:'보통',hard:'어려움'};
@@ -734,7 +734,7 @@ const AI_THINK_DELAY={easy:400,normal:700,hard:900};
 // 빌드 식별자. 외부 리뷰가 매번 '어느 버전을 테스트했는지 리포트에 못 쓴다'고
 // 지적했다. 화면에 노출한다.
 // 아래 import의 ?release= 값과 반드시 같아야 하며 자동검사가 그걸 강제한다.
-const RELEASE='35';
+const RELEASE='36';
 const GAME_RULES={
   controlTurns:CONTROL_TURNS,
   ringOutTarget:RING_OUT_TARGET,
@@ -1048,7 +1048,8 @@ function newMatch(mode,aiLevel=selectedAiLevel){
   defenseWindowUntil=-1; conversions=0;
   defenseWindow3Until=-1; conversions3=0;
   tacticalRealized=0; winContrib=0;
-  attackTurns=0; markerTurns=0; markerVisibleThisTurn=false;
+  attackTurns=0; markerTurns=0; markerFollowed=0; markerVisibleThisTurn=false;
+  markerFollowCore=0; markerContribCore=0; markerFollowRing=0; markerContribRing=0;
   matchLog=[];
   attackProbes.clear();
   attackMisses=0;
@@ -1615,12 +1616,13 @@ function renderCoreStatus(){
     // 알기 어렵다는 지적 때문이다. 추천 수를 지정하지는 않는다.
     if(attackChance.core) parts.push(`코어 진입 ${attackChance.core}개`);
     if(attackChance.ring) parts.push(`밀어내기 ${attackChance.ring}개`);
+    // 단계형 공개: 미스 0에는 개수만, 미스 1부터 축, 미스 2에 칸(마커).
     const ax=attackChance.axis??{row:0,col:0,other:0};
-    const axisText=[
+    const axisText=attackMisses>=1?[
       ax.row?`행 방향 후보 ${ax.row}개`:'',
       ax.col?`열 방향 후보 ${ax.col}개`:'',
       ax.other?`기타 ${ax.other}개`:''
-    ].filter(Boolean).join(' / ');
+    ].filter(Boolean).join(' / '):'';
     hintText=parts.length
       ?`이번 턴 공격 기회 · ${parts.join(' · ')}`+(axisText?` · ${axisText}`:'')
       :'';
@@ -1685,13 +1687,18 @@ let attackProbes=new Set();
 // 공격을 실현하면 0으로 돌아간다.
 let attackMisses=0;
 const ATTACK_CELL_REVEAL_AFTER=2;   // 같은 턴 호버 헛짚음 기준
-// 실행 미스 기준. 2턴이던 것을 1턴으로 당겼다 — r33에서 8판에 마커 2회로
-// '3회 미만이면 당긴다'는 사전 판정표에 걸렸다. 전술 실현이 미스를 리셋하므로
-// 1턴 기준이어도 공격이 통하는 동안에는 마커가 나오지 않는다.
-const ATTACK_REVEAL_MISSES=1;
+// 실행 미스 기준. r35에서 1턴 기준 + 기여 리셋으로 공개율이 62.5%까지 올라
+// 한 판에서는 4/4턴 전부 공개돼 탐색을 대신했다. 평가자 제안대로 단계형으로:
+//   미스 0 = 개수만 / 미스 1 = 축 정보 추가 / 미스 2 = 칸 공개
+const ATTACK_REVEAL_MISSES=2;
 // 공개율 지표용: 공격 기회가 있던 내 턴 수 / 마커가 보인 턴 수
 let attackTurns=0;
 let markerTurns=0;
+let markerFollowed=0;
+// ◎(코어 진입)와 ▸(링아웃)는 둘 다 기여지만 승리까지의 거리가 다를 수 있다.
+// 추종과 기여를 범주별로 나눠 세야 어느 마커가 실제로 이기게 하는지 보인다.
+let markerFollowCore=0,markerContribCore=0;
+let markerFollowRing=0,markerContribRing=0;
 let markerVisibleThisTurn=false;
 const DEFENSE_CELL_REVEAL_AFTER=3;
 // 기보. 한 수마다 '그 수를 두기 전 상태 + 무슨 수였나 + 그 결과 이동'을 남긴다.
@@ -1898,6 +1905,15 @@ function doAction(act){
   // r32에서 이걸 빠뜨려 attackMisses가 영영 쌓이지 않았고, r31에서 4회
   // 나오던 칸 마커가 8판 내내 0회가 됐다.
   const attackAtMove={...attackChance};
+  // 마커가 나온 순간을 기보에 남긴다 — 턴·좌표·표시. 선택 여부와 자가 점검은
+  // 아래 markerCheck·missTrace가 잇는다. 후보가 coreLegal(재고·CORE LOCK 반영)
+  // 에서만 나오므로 표시 시점 실행 가능성은 구조적으로 보장된다. 예외는
+  // 스테일뿐이었고 r32에서 수리했다.
+  const markerCellsAtMove=markerVisibleThisTurn
+    ?[...document.querySelectorAll('.cell.attack-cell')].map(el=>({
+      cell:cellName(Math.floor(+el.dataset.i/N),+el.dataset.i%N),
+      marks:el.dataset.attackMark}))
+    :null;
   let markerCheck=null;
   {
     const el=document.querySelector(`.cell[data-i="${act.r*N+act.c}"]`);
@@ -2024,12 +2040,25 @@ function doAction(act){
         tacticalRealized+=tactical?1:0;
         winContrib+=contributes?1:0;
         if(markerVisibleThisTurn) markerTurns++;
-        // 공개가 왜 안 나오는지 추적할 수 있게 기보에 남긴다.
+        // markerCheck는 마커 칸을 그 극성으로 실행했을 때만 생긴다.
+        if(markerVisibleThisTurn&&markerCheck){
+          markerFollowed++;
+          if(markerCheck.shown[0]==='◎'){
+            markerFollowCore++; if(contributes) markerContribCore++;
+          }else{
+            markerFollowRing++; if(contributes) markerContribRing++;
+          }
+        }
+        // 공개가 왜 안 나오는지, 공개됐는데 왜 선택되지 않았는지(못 봄/다른 수/
+        // 실행 불가)를 기보만으로 재구성할 수 있어야 한다.
         missTrace={before:missBefore,after:attackMisses,
-          markerShown:markerVisibleThisTurn,tactical,contributes};
+          markerShown:markerVisibleThisTurn,
+          markerCells:markerCellsAtMove,
+          followed:!!(markerVisibleThisTurn&&markerCheck),
+          followedType:markerCheck?.shown?.[0]??null,
+          tactical,contributes};
       }
       if(p===0){ attackProbes.clear(); markerVisibleThisTurn=false; }
-      if(p===0) attackProbes.clear();
       if(beforeState){
         matchLog.push({
           turn:beforeState.turn,
@@ -2201,7 +2230,8 @@ function matchSummaryText(){
       +` · 최장 ${probeMax}칸 · 방어 후 공격 전환 ${conversions}/${crisisBlocked}회`
       +` (3턴 기준 ${conversions3}회)`
       +` · 공격 턴 ${attackTurns}회 중 전술 실현 ${tacticalRealized} · 승리 기여 ${winContrib}`
-      +` · 마커 공개 ${markerTurns}/${attackTurns}턴`
+      +` · 마커 공개 ${markerTurns}/${attackTurns}턴 · 추종 ${markerFollowed}턴`
+      +(markerFollowed?` (◎ 기여 ${markerContribCore}/${markerFollowCore} · ▸ 기여 ${markerContribRing}/${markerFollowRing})`:'')
       +(coreDefenseChance?.defenses?.length
         ? ` · 마지막 방어 기회 ${coreDefenseChance.turn}턴`
         : '')
