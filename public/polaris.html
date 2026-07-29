@@ -723,7 +723,7 @@ import {
   coreApplyForceMoves, coreCooldownViolation, scoreRingOutMoves,
   coreLegal, coreApply, corePreviewAction, coreResolveControl,
   aiPickAction, exhaustionResult
-} from './polaris-core.mjs?release=31';
+} from './polaris-core.mjs?release=32';
 'use strict';
 const $=id=>document.getElementById(id);
 const AI_LEVEL_LABELS={easy:'쉬움',normal:'보통',hard:'어려움'};
@@ -734,7 +734,7 @@ const AI_THINK_DELAY={easy:400,normal:700,hard:900};
 // 빌드 식별자. 외부 리뷰가 매번 '어느 버전을 테스트했는지 리포트에 못 쓴다'고
 // 지적했다. 화면에 노출한다.
 // 아래 import의 ?release= 값과 반드시 같아야 하며 자동검사가 그걸 강제한다.
-const RELEASE='31';
+const RELEASE='32';
 const GAME_RULES={
   controlTurns:CONTROL_TURNS,
   ringOutTarget:RING_OUT_TARGET,
@@ -1606,7 +1606,6 @@ function renderCoreStatus(){
   }else if(defenseHint!=='off'&&humanTurn()&&!S.over){
     // 위기가 아닐 때는 공격 기회를 알려준다. 방어만 배우면 비기기만 한다.
     captureAttackChance();
-    renderAttackCells();
     const parts=[];
     // 코어 진입을 먼저 적는다. 둘이 함께 나오면 어느 쪽이 승리에 가까운지
     // 알기 어렵다는 지적 때문이다. 추천 수를 지정하지는 않는다.
@@ -1622,6 +1621,12 @@ function renderCoreStatus(){
       ?`이번 턴 공격 기회 · ${parts.join(' · ')}`+(axisText?` · ${axisText}`:'')
       :'';
   }
+  // 공격 힌트가 유효하지 않은 상태(위기 중·AI 턴·게임 종료)에서는 기회를
+  // 0으로 되돌린다. 그래야 아래 렌더가 지난 턴 마커를 지운다.
+  if(!(defenseHint!=='off'&&!opponentThreat&&humanTurn()&&!S.over)){
+    attackChance={core:0,ring:0,axis:{row:0,col:0,other:0}};
+  }
+  renderAttackCells();
   alert.textContent=[threatText,cooldownText,hintText].filter(Boolean).join(' · ');
   renderCoreThreats(core);
 }
@@ -1750,14 +1755,15 @@ function renderAttackCells(){
     const key=action.r*N+action.c;
     const mark=action.t==='flip'?'⟳':action.pol==='p'?'+':'−';
     if(!marks.has(key)) marks.set(key,new Set());
-    marks.get(key).add(entersCore?'◎':'▸');
-    marks.get(key).add(mark);
+    // 범주와 극성을 한 쌍으로 묶는다. '◎+ ▸−'는 명확하지만
+    // 병합된 '◎+▸−'나 '◎−'는 어느 극성이 코어 진입인지 알 수 없다.
+    marks.get(key).add((entersCore?'◎':'▸')+mark);
   }
   for(const [key,set] of marks){
     const cell=document.querySelector(`.cell[data-i="${key}"]`);
     if(!cell) continue;
     cell.classList.add('attack-cell');
-    cell.dataset.attackMark=[...set].join('');
+    cell.dataset.attackMark=[...set].join(' ');
   }
 }
 function renderDefenseCells(){

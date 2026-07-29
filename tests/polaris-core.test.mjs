@@ -1790,11 +1790,30 @@ test("공격 힌트도 개수 → 축 → 칸 순으로 단계화한다", () => 
   assert.match(html, /attackProbes\.size<ATTACK_CELL_REVEAL_AFTER\s*&&attackMisses<ATTACK_CELL_REVEAL_AFTER/);
   // 수를 두면 보드가 바뀌므로 호버 계측은 턴마다 비운다.
   assert.match(html, /if\(p===0\) attackProbes\.clear\(\);/);
-  assert.match(html, /cell\.dataset\.attackMark=\[\.\.\.set\]\.join\(''\);/);
+  // 마커는 액션 단위 쌍(◎+ ▸−)이다. 병합('◎+▸−')은 어느 극성이 코어
+  // 진입인지 알 수 없어 'D5 ◎−' 같은 성립하지 않는 조합으로 읽혔다.
+  assert.match(html, /marks\.get\(key\)\.add\(\(entersCore\?'◎':'▸'\)\+mark\);/);
+  assert.match(html, /cell\.dataset\.attackMark=\[\.\.\.set\]\.join\(' '\);/);
   // 축 정보가 중간 단계다.
   assert.match(html, /const ax=attackChance\.axis\?\?\{row:0,col:0,other:0\};/);
   // 코어 진입을 밀어내기보다 먼저 적는다.
   const core = html.indexOf("코어 진입 ${attackChance.core}개");
   const ring = html.indexOf("밀어내기 ${attackChance.ring}개");
   assert.ok(core > 0 && ring > core, "코어 진입이 먼저 나와야 한다");
+});
+
+test("공격 마커는 상태줄과 같은 곳에서 무조건 정리된다", () => {
+  const html = readFileSync(
+    new URL("../public/polaris.html", import.meta.url),
+    "utf8",
+  );
+  // 외부 평가 불일치 두 건의 뿌리. 마커가 공격 브랜치 안에서만 그려져서
+  // 위기가 뜨거나 AI 턴이 되면 상태줄은 바뀌는데 마커만 이전 턴 것이 남았다.
+  // (7판: 상태줄 없는데 E5 ▸⟳ 잔류 / 4판: 스테일 마커 D5 ◎−를 믿고 실행)
+  assert.match(
+    html,
+    /if\(!\(defenseHint!=='off'&&!opponentThreat&&humanTurn\(\)&&!S\.over\)\)\{\s*attackChance=\{core:0,ring:0,axis:\{row:0,col:0,other:0\}\};\s*\}\s*renderAttackCells\(\);/,
+  );
+  // 브랜치 안의 개별 호출은 제거됐다.
+  assert.doesNotMatch(html, /captureAttackChance\(\);\s*renderAttackCells\(\);/);
 });
