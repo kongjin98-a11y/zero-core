@@ -1430,7 +1430,7 @@ test("되돌리기는 한 수에 한 번, 내 수와 컴퓨터 응수를 함께 
   assert.match(html, /&&S\.mode!=='tutorial'/);
   // 새 판을 시작하면 이전 판의 되돌리기와 기보가 남지 않는다.
   assert.match(html, /undoSnapshot=null;\s*crisisCount=0;/);
-  assert.match(html, /matchLog=\[\];\s*attackProbes\.clear\(\);\s*clearSavedMatch\(\);/);
+  assert.match(html, /matchLog=\[\];\s*attackProbes\.clear\(\);\s*attackMisses=0;\s*clearSavedMatch\(\);/);
   // 저장과 되돌리기가 같은 직렬화를 쓴다.
   assert.match(html, /function captureState\(\)\{/);
   assert.match(html, /function applyState\(data\)\{/);
@@ -1755,9 +1755,10 @@ test("방어 개수 힌트는 축 정보까지만 알려준다", () => {
   // 외부 평가: 개수만으로는 탐색이 1~19칸으로 불균일했다. 후보 수는 안심은
   // 주지만 방향은 주지 않는다. 축까지만 알려주고 좌표는 노출하지 않는다.
   assert.match(html, /if\(action\.r===TARGET_R\) axis\.row\+\+;/);
-  assert.match(html, /`코어 행 \$\{ax\.row\}`/);
-  assert.match(html, /`코어 열 \$\{ax\.col\}`/);
-  assert.match(html, /`그 밖 \$\{ax\.other\}`/);
+  // '코어 행 1'은 좌표처럼 읽힌다는 지적. 방향과 개수임을 명시한다.
+  assert.match(html, /`행 방향 후보 \$\{ax\.row\}개`/);
+  assert.match(html, /`열 방향 후보 \$\{ax\.col\}개`/);
+  assert.match(html, /`기타 \$\{ax\.other\}개`/);
 });
 
 test("종료 지표는 0도 생략하지 않고 탐색을 성공/전체로 나눈다", () => {
@@ -1770,7 +1771,9 @@ test("종료 지표는 0도 생략하지 않고 탐색을 성공/전체로 나�
   assert.doesNotMatch(html, /\+\(crisisBlocked\s*\?` · 방어 탐색/);
   assert.match(html, /방어 탐색 성공 \$\{crisisBlocked\?/);
   // 성공만 세면 방어 실패가 많은 빌드일수록 탐색 자료가 사라진다.
-  assert.match(html, /전체 \$\{crisisEnded\?\(probeTotalAll\/crisisEnded\)/);
+  // '0.0칸'은 측정 실패처럼 읽힌다는 지적에 따라 '즉시 선택'으로 표기한다.
+  assert.match(html, /전체 \$\{crisisEnded\?\(probeTotalAll\?/);
+  assert.match(html, /'즉시 선택'/);
   assert.match(html, /crisisEnded\+\+;\s*probeTotalAll\+=probedCells\.size;/);
 });
 
@@ -1782,7 +1785,11 @@ test("공격 힌트도 개수 → 축 → 칸 순으로 단계화한다", () => 
   // 외부 평가: 표시는 눈에 들어왔지만(58턴 중 20턴 확인) 개수만으로는 후보를
   // 특정할 수 없어 배치 우선순위를 바꾸지 못했다. 방어와 같은 구조로 단계화한다.
   assert.match(html, /function renderAttackCells\(\)\{/);
-  assert.match(html, /if\(attackProbes\.size<DEFENSE_CELL_REVEAL_AFTER\) return;/);
+  // 공격은 턴 단위 기준이다. 호버 2회 또는 실행 미스 2턴이면 칸을 보여준다.
+  assert.match(html, /const ATTACK_CELL_REVEAL_AFTER=2;/);
+  assert.match(html, /attackProbes\.size<ATTACK_CELL_REVEAL_AFTER\s*&&attackMisses<ATTACK_CELL_REVEAL_AFTER/);
+  // 수를 두면 보드가 바뀌므로 호버 계측은 턴마다 비운다.
+  assert.match(html, /if\(p===0\) attackProbes\.clear\(\);/);
   assert.match(html, /cell\.dataset\.attackMark=\[\.\.\.set\]\.join\(''\);/);
   // 축 정보가 중간 단계다.
   assert.match(html, /const ax=attackChance\.axis\?\?\{row:0,col:0,other:0\};/);

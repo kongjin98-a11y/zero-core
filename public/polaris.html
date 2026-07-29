@@ -723,7 +723,7 @@ import {
   coreApplyForceMoves, coreCooldownViolation, scoreRingOutMoves,
   coreLegal, coreApply, corePreviewAction, coreResolveControl,
   aiPickAction, exhaustionResult
-} from './polaris-core.mjs?release=30';
+} from './polaris-core.mjs?release=31';
 'use strict';
 const $=id=>document.getElementById(id);
 const AI_LEVEL_LABELS={easy:'쉬움',normal:'보통',hard:'어려움'};
@@ -734,7 +734,7 @@ const AI_THINK_DELAY={easy:400,normal:700,hard:900};
 // 빌드 식별자. 외부 리뷰가 매번 '어느 버전을 테스트했는지 리포트에 못 쓴다'고
 // 지적했다. 화면에 노출한다.
 // 아래 import의 ?release= 값과 반드시 같아야 하며 자동검사가 그걸 강제한다.
-const RELEASE='30';
+const RELEASE='31';
 const GAME_RULES={
   controlTurns:CONTROL_TURNS,
   ringOutTarget:RING_OUT_TARGET,
@@ -1048,6 +1048,7 @@ function newMatch(mode,aiLevel=selectedAiLevel){
   defenseWindowUntil=-1; conversions=0;
   matchLog=[];
   attackProbes.clear();
+  attackMisses=0;
   clearSavedMatch();
   $('tutorialCoach').classList.remove('active');
   $('tutorialCompleteScreen').style.display='none';
@@ -1596,9 +1597,9 @@ function renderCoreStatus(){
   if(defenseHint!=='off'&&opponentThreat&&coreDefenseChance?.count){
     const ax=coreDefenseChance.axis;
     const axisText=[
-      ax.row?`코어 행 ${ax.row}`:'',
-      ax.col?`코어 열 ${ax.col}`:'',
-      ax.other?`그 밖 ${ax.other}`:''
+      ax.row?`행 방향 후보 ${ax.row}개`:'',
+      ax.col?`열 방향 후보 ${ax.col}개`:'',
+      ax.other?`기타 ${ax.other}개`:''
     ].filter(Boolean).join(' / ');
     hintText=`방어 가능한 행동 ${coreDefenseChance.count}개`
       +(axisText?` · ${axisText}`:'');
@@ -1613,9 +1614,9 @@ function renderCoreStatus(){
     if(attackChance.ring) parts.push(`밀어내기 ${attackChance.ring}개`);
     const ax=attackChance.axis??{row:0,col:0,other:0};
     const axisText=[
-      ax.row?`코어 행 ${ax.row}`:'',
-      ax.col?`코어 열 ${ax.col}`:'',
-      ax.other?`그 밖 ${ax.other}`:''
+      ax.row?`행 방향 후보 ${ax.row}개`:'',
+      ax.col?`열 방향 후보 ${ax.col}개`:'',
+      ax.other?`기타 ${ax.other}개`:''
     ].filter(Boolean).join(' / ');
     hintText=parts.length
       ?`이번 턴 공격 기회 · ${parts.join(' · ')}`+(axisText?` · ${axisText}`:'')
@@ -1661,6 +1662,10 @@ let probedCells=new Set();
 // 공격 쪽도 같은 구조. 개수만으로는 후보를 특정할 수 없어 행동이 바뀌지 않았다는
 // 보고를 받았다(58턴 중 20턴에서 표시를 봤지만 배치 우선순위는 그대로).
 let attackProbes=new Set();
+// 기회가 표시된 턴에 뒀는데 공격이 실현되지 않은 횟수(턴 단위, 연속 누적).
+// 공격을 실현하면 0으로 돌아간다.
+let attackMisses=0;
+const ATTACK_CELL_REVEAL_AFTER=2;
 const DEFENSE_CELL_REVEAL_AFTER=3;
 // 기보. 한 수마다 '그 수를 두기 전 상태 + 무슨 수였나 + 그 결과 이동'을 남긴다.
 // 판이 끝난 뒤 처음부터 되짚어 볼 수 있어야 연쇄 계산을 배울 수 있다.
@@ -1730,7 +1735,10 @@ function renderAttackCells(){
     delete cell.dataset.attackMark;
   });
   if(defenseHint!=='cells') return;
-  if(attackProbes.size<DEFENSE_CELL_REVEAL_AFTER) return;
+  if(
+    attackProbes.size<ATTACK_CELL_REVEAL_AFTER
+    &&attackMisses<ATTACK_CELL_REVEAL_AFTER
+  ) return;
   if(!attackChance.core&&!attackChance.ring) return;
   const me=S.cur;
   const marks=new Map();
@@ -1935,6 +1943,17 @@ function doAction(act){
           defenseWindowUntil=-1;
         }
       }
+      // 공격 기회가 표시된 턴의 실현 여부. 실현 못 하면 칸 표시가 가까워진다.
+      // 호버 계측은 턴 단위로 비운다. 수를 두면 보드가 바뀌므로
+      // 지난 턴의 헛짚음을 이월할 이유가 없다(방어와 다른 점).
+      if(p===0&&(attackChance.core||attackChance.ring)){
+        const realized=
+          S.board[TI]?.owner===0
+          ||S.ringScore[0]>(beforeState?.ringScore?.[0]??0);
+        if(realized) attackMisses=0;
+        else attackMisses++;
+      }
+      if(p===0) attackProbes.clear();
       if(beforeState){
         matchLog.push({
           turn:beforeState.turn,
@@ -2097,8 +2116,8 @@ function matchSummaryText(){
     // 탐색 자료가 사라진다. 전환은 기회 대비로 적어야 0의 의미가 해석된다.
     +(S.mode==='ai'
       ?`\n코어 위기 ${crisisCount}회 · 막아낸 위기 ${crisisBlocked}회`
-      +` · 방어 탐색 성공 ${crisisBlocked?(probeTotal/crisisBlocked).toFixed(1):'—'}칸`
-      +` / 전체 ${crisisEnded?(probeTotalAll/crisisEnded).toFixed(1):'—'}칸`
+      +` · 방어 탐색 성공 ${crisisBlocked?(probeTotal?(probeTotal/crisisBlocked).toFixed(1)+'칸':'즉시 선택'):'—'}`
+      +` / 전체 ${crisisEnded?(probeTotalAll?(probeTotalAll/crisisEnded).toFixed(1)+'칸':'즉시 선택'):'—'}`
       +` · 최장 ${probeMax}칸 · 방어 후 공격 전환 ${conversions}/${crisisBlocked}회`
       +(coreDefenseChance?.defenses?.length
         ? ` · 마지막 방어 기회 ${coreDefenseChance.turn}턴`
