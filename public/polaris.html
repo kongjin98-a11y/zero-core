@@ -723,7 +723,7 @@ import {
   coreApplyForceMoves, coreCooldownViolation, scoreRingOutMoves,
   coreLegal, coreApply, corePreviewAction, coreResolveControl,
   aiPickAction, exhaustionResult
-} from './polaris-core.mjs?release=33';
+} from './polaris-core.mjs?release=34';
 'use strict';
 const $=id=>document.getElementById(id);
 const AI_LEVEL_LABELS={easy:'쉬움',normal:'보통',hard:'어려움'};
@@ -734,7 +734,7 @@ const AI_THINK_DELAY={easy:400,normal:700,hard:900};
 // 빌드 식별자. 외부 리뷰가 매번 '어느 버전을 테스트했는지 리포트에 못 쓴다'고
 // 지적했다. 화면에 노출한다.
 // 아래 import의 ?release= 값과 반드시 같아야 하며 자동검사가 그걸 강제한다.
-const RELEASE='33';
+const RELEASE='34';
 const GAME_RULES={
   controlTurns:CONTROL_TURNS,
   ringOutTarget:RING_OUT_TARGET,
@@ -1048,6 +1048,7 @@ function newMatch(mode,aiLevel=selectedAiLevel){
   defenseWindowUntil=-1; conversions=0;
   defenseWindow3Until=-1; conversions3=0;
   tacticalRealized=0; winContrib=0;
+  attackTurns=0; markerTurns=0; markerVisibleThisTurn=false;
   matchLog=[];
   attackProbes.clear();
   attackMisses=0;
@@ -1680,7 +1681,15 @@ let attackProbes=new Set();
 // 기회가 표시된 턴에 뒀는데 공격이 실현되지 않은 횟수(턴 단위, 연속 누적).
 // 공격을 실현하면 0으로 돌아간다.
 let attackMisses=0;
-const ATTACK_CELL_REVEAL_AFTER=2;
+const ATTACK_CELL_REVEAL_AFTER=2;   // 같은 턴 호버 헛짚음 기준
+// 실행 미스 기준. 2턴이던 것을 1턴으로 당겼다 — r33에서 8판에 마커 2회로
+// '3회 미만이면 당긴다'는 사전 판정표에 걸렸다. 전술 실현이 미스를 리셋하므로
+// 1턴 기준이어도 공격이 통하는 동안에는 마커가 나오지 않는다.
+const ATTACK_REVEAL_MISSES=1;
+// 공개율 지표용: 공격 기회가 있던 내 턴 수 / 마커가 보인 턴 수
+let attackTurns=0;
+let markerTurns=0;
+let markerVisibleThisTurn=false;
 const DEFENSE_CELL_REVEAL_AFTER=3;
 // 기보. 한 수마다 '그 수를 두기 전 상태 + 무슨 수였나 + 그 결과 이동'을 남긴다.
 // 판이 끝난 뒤 처음부터 되짚어 볼 수 있어야 연쇄 계산을 배울 수 있다.
@@ -1752,7 +1761,7 @@ function renderAttackCells(){
   if(defenseHint!=='cells') return;
   if(
     attackProbes.size<ATTACK_CELL_REVEAL_AFTER
-    &&attackMisses<ATTACK_CELL_REVEAL_AFTER
+    &&attackMisses<ATTACK_REVEAL_MISSES
   ) return;
   if(!attackChance.core&&!attackChance.ring) return;
   const me=S.cur;
@@ -1775,6 +1784,7 @@ function renderAttackCells(){
     cell.classList.add('attack-cell');
     cell.dataset.attackMark=[...set].join('·');
   }
+  if(marks.size) markerVisibleThisTurn=true;
 }
 function renderDefenseCells(){
   document.querySelectorAll('.cell.defense-cell').forEach(cell=>{
@@ -1885,6 +1895,27 @@ function doAction(act){
   // r32에서 이걸 빠뜨려 attackMisses가 영영 쌓이지 않았고, r31에서 4회
   // 나오던 칸 마커가 8판 내내 0회가 됐다.
   const attackAtMove={...attackChance};
+  let markerCheck=null;
+  {
+    const el=document.querySelector(`.cell[data-i="${act.r*N+act.c}"]`);
+    const shown=el?.dataset.attackMark;
+    if(shown){
+      const polMark=act.t==='flip'?'⟳':act.pol==='p'?'+':'−';
+      const pair=shown.split('·').find(x=>x.endsWith(polMark));
+      if(pair){
+        const fresh=corePreviewAction(S,act,S.cur,GAME_RULES);
+        const freshCore=fresh.next.board[TI]?.owner===S.cur;
+        const freshRing=fresh.opponentRingOuts>0;
+        const match=pair[0]==='◎'?freshCore:freshRing;
+        markerCheck={cell:cellName(act.r,act.c),shown:pair,freshCore,freshRing,match};
+        if(!match){
+          // 재현에 필요한 전부를 남긴다: 보드·재고·FLIP·쿨다운·턴.
+          markerCheck.state=captureState();
+          console.warn('마커 자가 점검 불일치',markerCheck);
+        }
+      }
+    }
+  }
   if(S.mode!=='tutorial'&&(S.mode==='2p'||S.cur===0)){
     undoSnapshot=beforeState;
   }
@@ -1967,18 +1998,30 @@ function doAction(act){
       // 공격 기회가 표시된 턴의 실현 여부. 실현 못 하면 칸 표시가 가까워진다.
       // 호버 계측은 턴 단위로 비운다. 수를 두면 보드가 바뀌므로
       // 지난 턴의 헛짚음을 이월할 이유가 없다(방어와 다른 점).
+      let missTrace=null;
       if(p===0&&(attackAtMove.core||attackAtMove.ring)){
+        attackTurns++;
         const scored=S.ringScore[0]>(beforeState?.ringScore?.[0]??0);
-        const realized=S.board[TI]?.owner===0||scored;
-        if(realized) attackMisses=0;
+        const enteredCore=S.board[TI]?.owner===0
+          &&beforeState?.board?.[TI]?.owner!==0;
+        // 전술 실현: 코어 진입 또는 상대 말을 물리적으로 움직임.
+        // 승리 기여: 내 점수 증가 또는 코어 확보.
+        // r33에서 두 값이 같은 조건식이라 모든 판에 동일했고, '밀어냄'이
+        // 빠져 수동 관찰(약 17회)보다 크게 적었다(7회). 경로를 분리한다.
+        const pushedOpponent=applied.some(mv=>mv.owner===1);
+        const tactical=enteredCore||pushedOpponent;
+        const contributes=scored||enteredCore;
+        const missBefore=attackMisses;
+        if(tactical) attackMisses=0;
         else attackMisses++;
-        // 승리 기여를 게임 내부에서 직접 센다. 화면을 시간차로 읽는 방식은
-        // RING OUT 연쇄에서 귀속이 흐려진다는 지적을 받았다.
-        // 내 점수가 오르거나 코어를 잡은 경우만 기여다. 내 말이 나간 것은
-        // 상대 점수라 여기에 섞이지 않는다(ringScore[0]은 내 득점만 담는다).
-        tacticalRealized+=realized?1:0;
-        winContrib+=(scored||S.board[TI]?.owner===0)?1:0;
+        tacticalRealized+=tactical?1:0;
+        winContrib+=contributes?1:0;
+        if(markerVisibleThisTurn) markerTurns++;
+        // 공개가 왜 안 나오는지 추적할 수 있게 기보에 남긴다.
+        missTrace={before:missBefore,after:attackMisses,
+          markerShown:markerVisibleThisTurn,tactical,contributes};
       }
+      if(p===0){ attackProbes.clear(); markerVisibleThisTurn=false; }
       if(p===0) attackProbes.clear();
       if(beforeState){
         matchLog.push({
@@ -1986,6 +2029,10 @@ function doAction(act){
           player:p,
           text:actionText,
           moves:applied.map(mv=>({...mv})),
+          // 마커 자가 점검과 미스 카운터 추적 — 공개가 왜 안 나오는지,
+          // 표시가 실행과 어긋나는지 기보만으로 재구성할 수 있어야 한다.
+          markerCheck,
+          missTrace,
           before:beforeState,
           after:captureState()
         });
@@ -2146,7 +2193,8 @@ function matchSummaryText(){
       +` / 전체 ${crisisEnded?(probeTotalAll?(probeTotalAll/crisisEnded).toFixed(1)+'칸':'즉시 선택'):'—'}`
       +` · 최장 ${probeMax}칸 · 방어 후 공격 전환 ${conversions}/${crisisBlocked}회`
       +` (3턴 기준 ${conversions3}회)`
-      +` · 공격 턴 전술 실현 ${tacticalRealized}회 · 승리 기여 ${winContrib}회`
+      +` · 공격 턴 ${attackTurns}회 중 전술 실현 ${tacticalRealized} · 승리 기여 ${winContrib}`
+      +` · 마커 공개 ${markerTurns}/${attackTurns}턴`
       +(coreDefenseChance?.defenses?.length
         ? ` · 마지막 방어 기회 ${coreDefenseChance.turn}턴`
         : '')

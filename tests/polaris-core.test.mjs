@@ -1791,7 +1791,11 @@ test("공격 힌트도 개수 → 축 → 칸 순으로 단계화한다", () => 
   assert.match(html, /function renderAttackCells\(\)\{/);
   // 공격은 턴 단위 기준이다. 호버 2회 또는 실행 미스 2턴이면 칸을 보여준다.
   assert.match(html, /const ATTACK_CELL_REVEAL_AFTER=2;/);
-  assert.match(html, /attackProbes\.size<ATTACK_CELL_REVEAL_AFTER\s*&&attackMisses<ATTACK_CELL_REVEAL_AFTER/);
+  // 실행 미스 기준은 1턴이다. r33에서 8판 마커 2회로 '3회 미만이면 당긴다'는
+  // 사전 판정표에 걸렸다. 전술 실현이 미스를 리셋하므로 공격이 통하는 동안에는
+  // 마커가 나오지 않는다.
+  assert.match(html, /const ATTACK_REVEAL_MISSES=1;/);
+  assert.match(html, /attackProbes\.size<ATTACK_CELL_REVEAL_AFTER\s*&&attackMisses<ATTACK_REVEAL_MISSES/);
   // 수를 두면 보드가 바뀌므로 호버 계측은 턴마다 비운다.
   assert.match(html, /if\(p===0\) attackProbes\.clear\(\);/);
   // 마커는 액션 단위 쌍(◎+ ▸−)이다. 병합('◎+▸−')은 어느 극성이 코어
@@ -1843,9 +1847,16 @@ test("승리 기여는 게임 내부에서 직접 센다", () => {
   );
   // 화면을 시간차로 읽으면 RING OUT 연쇄에서 귀속이 흐려진다는 지적.
   // 내 점수(ringScore[0])와 코어 소유만 세므로 내 말이 나간 것은 섞이지 않는다.
-  assert.match(html, /tacticalRealized\+=realized\?1:0;/);
-  assert.match(html, /winContrib\+=\(scored\|\|S\.board\[TI\]\?\.owner===0\)\?1:0;/);
-  assert.match(html, /공격 턴 전술 실현 \$\{tacticalRealized\}회 · 승리 기여 \$\{winContrib\}회/);
+  // r33에서 두 값이 같은 조건식이라 모든 판에 동일했고 '밀어냄'이 빠져
+  // 수동 관찰보다 크게 적었다. 경로가 분리돼 있어야 한다.
+  assert.match(html, /const pushedOpponent=applied\.some\(mv=>mv\.owner===1\);/);
+  assert.match(html, /const tactical=enteredCore\|\|pushedOpponent;/);
+  assert.match(html, /const contributes=scored\|\|enteredCore;/);
+  assert.match(html, /tacticalRealized\+=tactical\?1:0;/);
+  assert.match(html, /winContrib\+=contributes\?1:0;/);
+  assert.match(html, /공격 턴 \$\{attackTurns\}회 중 전술 실현 \$\{tacticalRealized\} · 승리 기여 \$\{winContrib\}/);
+  // 공개율 — r31→r32→r33 같은 회귀를 즉시 발견하기 위한 정식 지표.
+  assert.match(html, /마커 공개 \$\{markerTurns\}\/\$\{attackTurns\}턴/);
 });
 
 test("고정 보드 진단 — 마커 범주 예고와 실제 실행이 일치한다", () => {
@@ -1898,4 +1909,79 @@ test("고정 보드 진단 — 마커 범주 예고와 실제 실행이 일치�
     if (sc.expect === "core") assert.equal(actualCore, true, `${sc.name}: 코어 미진입`);
     if (sc.expect === "ring") assert.equal(actualRing, true, `${sc.name}: 링아웃 미발생`);
   }
+});
+
+test("마커 자가 점검이 실행 순간 표시를 재계산과 대조하고 상태를 남긴다", () => {
+  const html = readFileSync(
+    new URL("../public/polaris.html", import.meta.url),
+    "utf8",
+  );
+  // r33에서 D1 ◎+ 불일치(1/2)가 보고됐지만 판 상태를 확보하지 못했다.
+  // 다음 발생 시 보드 전체가 기보와 콘솔에 남아야 재현 검사를 만들 수 있다.
+  assert.match(html, /const shown=el\?\.dataset\.attackMark;/);
+  assert.match(html, /const match=pair\[0\]==='◎'\?freshCore:freshRing;/);
+  assert.match(html, /markerCheck\.state=captureState\(\);/);
+  assert.match(html, /console\.warn\('마커 자가 점검 불일치',markerCheck\);/);
+  // 기보에 함께 남는다.
+  assert.match(html, /markerCheck,\s*missTrace,/);
+});
+
+test("속성 검사 — 임의 상태 1,000개에서 예고와 실행이 일치한다", () => {
+  // 평가자 제안: 고정 사례만 늘리는 방식에는 한계가 있다. 임의의 합법 보드에서
+  // '예고 결과 === 실제 실행 결과'를 검사한다. corePreviewAction이 내부에서
+  // coreApply를 쓰므로 이 계약이 깨지면 구조 자체가 바뀐 것이다.
+  const rules = {
+    controlTurns: CONTROL_TURNS,
+    ringOutTarget: RING_OUT_TARGET,
+    coreReentryCooldown: true,
+    chainReactivation: true,
+  };
+  const rand = makeSeededRandom(20260728);
+  let checked = 0;
+  for (let stateIndex = 0; stateIndex < 1000; stateIndex++) {
+    const core = newRoundCore();
+    core.cur = 0;
+    // 임의 배치: 0~10개 말을 아무 칸에나, 재고·FLIP도 임의 소비 상태로.
+    const pieceCount = Math.floor(rand() * 11);
+    for (let k = 0; k < pieceCount; k++) {
+      const idx = Math.floor(rand() * N * N);
+      if (idx === TI || core.board[idx]) continue;
+      core.board[idx] = {
+        pol: rand() < 0.5 ? "p" : "m",
+        owner: rand() < 0.5 ? 0 : 1,
+        id: 1000 + stateIndex * 20 + k,
+      };
+    }
+    core.stock[0].p = 1 + Math.floor(rand() * 5);
+    core.stock[0].m = 1 + Math.floor(rand() * 5);
+    core.flips[0] = Math.floor(rand() * 4);
+    if (rand() < 0.15) core.coreCooldown = { player: 0 };
+
+    const legal = coreLegal(core, 0, rules);
+    if (!legal.length) continue;
+    // 상태당 최대 5개 행동을 무작위 표본으로.
+    for (let a = 0; a < Math.min(5, legal.length); a++) {
+      const action = legal[Math.floor(rand() * legal.length)];
+      const preview = corePreviewAction(cloneCore(core), action, 0, rules);
+      if (preview.rejected) continue;
+      const actual = cloneCore(core);
+      const result = coreApply(actual, action, 0, rules);
+      assert.equal(result.rejected, false,
+        `상태 ${stateIndex}: 예고는 통과했는데 실행이 거부됨 ${JSON.stringify(action)}`);
+      assert.equal(
+        preview.next.board[TI]?.owner === 0,
+        actual.board[TI]?.owner === 0,
+        `상태 ${stateIndex}: 코어 진입 예고 불일치 ${JSON.stringify(action)}`,
+      );
+      assert.equal(
+        preview.opponentRingOuts,
+        actual.ringScore[0] - core.ringScore[0],
+        `상태 ${stateIndex}: 링아웃 예고 불일치 ${JSON.stringify(action)}`,
+      );
+      assert.deepEqual(preview.next.board, actual.board,
+        `상태 ${stateIndex}: 최종 보드 불일치 ${JSON.stringify(action)}`);
+      checked++;
+    }
+  }
+  assert.ok(checked > 2000, `표본이 너무 적다: ${checked}`);
 });
