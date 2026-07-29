@@ -723,7 +723,7 @@ import {
   coreApplyForceMoves, coreCooldownViolation, scoreRingOutMoves,
   coreLegal, coreApply, corePreviewAction, coreResolveControl,
   aiPickAction, exhaustionResult
-} from './polaris-core.mjs?release=34';
+} from './polaris-core.mjs?release=35';
 'use strict';
 const $=id=>document.getElementById(id);
 const AI_LEVEL_LABELS={easy:'쉬움',normal:'보통',hard:'어려움'};
@@ -734,7 +734,7 @@ const AI_THINK_DELAY={easy:400,normal:700,hard:900};
 // 빌드 식별자. 외부 리뷰가 매번 '어느 버전을 테스트했는지 리포트에 못 쓴다'고
 // 지적했다. 화면에 노출한다.
 // 아래 import의 ?release= 값과 반드시 같아야 하며 자동검사가 그걸 강제한다.
-const RELEASE='34';
+const RELEASE='35';
 const GAME_RULES={
   controlTurns:CONTROL_TURNS,
   ringOutTarget:RING_OUT_TARGET,
@@ -1631,6 +1631,9 @@ function renderCoreStatus(){
     attackChance={core:0,ring:0,axis:{row:0,col:0,other:0}};
   }
   renderAttackCells();
+  // 마커가 실제로 떠 있으면 상태줄에도 알린다. 어느 칸인지는 말하지 않는다.
+  // r34 3판에서 마커가 공개됐는데 사용자가 포착하지 못한 사례가 있었다.
+  if(markerVisibleThisTurn&&hintText) hintText+=' · 보드에 칸 표시 있음';
   alert.textContent=[threatText,cooldownText,hintText].filter(Boolean).join(' · ');
   renderCoreThreats(core);
 }
@@ -2012,7 +2015,11 @@ function doAction(act){
         const tactical=enteredCore||pushedOpponent;
         const contributes=scored||enteredCore;
         const missBefore=attackMisses;
-        if(tactical) attackMisses=0;
+        // 리셋은 승리 기여 기준이다. 마커가 가리키는 칸은 전부 득점 기회
+        // (◎=코어 진입, ▸=링아웃)인데 단순 밀기로 리셋하면, 밀기만 되고
+        // 득점이 안 되는 턴에 마커가 영영 나오지 않는다. r34에서 공격 턴
+        // 13회 중 전술 11회로 미스가 2번뿐이었던 이유다.
+        if(contributes) attackMisses=0;
         else attackMisses++;
         tacticalRealized+=tactical?1:0;
         winContrib+=contributes?1:0;

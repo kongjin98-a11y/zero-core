@@ -1985,3 +1985,26 @@ test("속성 검사 — 임의 상태 1,000개에서 예고와 실행이 일치�
   }
   assert.ok(checked > 2000, `표본이 너무 적다: ${checked}`);
 });
+
+test("마커 미스 리셋은 승리 기여 기준이다", () => {
+  const html = readFileSync(
+    new URL("../public/polaris.html", import.meta.url),
+    "utf8",
+  );
+  // 표시가 약속하는 칸은 전부 득점 기회(◎=코어 진입, ▸=링아웃)인데 리셋이
+  // 단순 밀기(tactical) 기준이면, 밀기만 되고 득점이 안 되는 턴에 마커가
+  // 영영 나오지 않는다. r34에서 공격 턴 13회 중 전술 11회 · 기여 5회 —
+  // 미스가 2번뿐이라 마커도 2회에 그친 이유다.
+  assert.match(html, /if\(contributes\) attackMisses=0;/);
+  assert.doesNotMatch(html, /if\(tactical\) attackMisses=0;/);
+});
+
+test("마커가 떠 있으면 상태줄이 알려준다", () => {
+  const html = readFileSync(
+    new URL("../public/polaris.html", import.meta.url),
+    "utf8",
+  );
+  // r34 3판: 종료 화면은 공개 1회인데 사용자가 진행 중 포착하지 못했다.
+  // 어느 칸인지는 말하지 않는다 — 존재만 알린다.
+  assert.match(html, /if\(markerVisibleThisTurn&&hintText\) hintText\+=' · 보드에 칸 표시 있음';/);
+});
