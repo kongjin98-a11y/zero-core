@@ -723,7 +723,7 @@ import {
   coreApplyForceMoves, coreCooldownViolation, scoreRingOutMoves,
   coreLegal, coreApply, corePreviewAction, coreResolveControl,
   aiPickAction, exhaustionResult
-} from './polaris-core.mjs?release=32';
+} from './polaris-core.mjs?release=33';
 'use strict';
 const $=id=>document.getElementById(id);
 const AI_LEVEL_LABELS={easy:'쉬움',normal:'보통',hard:'어려움'};
@@ -734,7 +734,7 @@ const AI_THINK_DELAY={easy:400,normal:700,hard:900};
 // 빌드 식별자. 외부 리뷰가 매번 '어느 버전을 테스트했는지 리포트에 못 쓴다'고
 // 지적했다. 화면에 노출한다.
 // 아래 import의 ?release= 값과 반드시 같아야 하며 자동검사가 그걸 강제한다.
-const RELEASE='32';
+const RELEASE='33';
 const GAME_RULES={
   controlTurns:CONTROL_TURNS,
   ringOutTarget:RING_OUT_TARGET,
@@ -1046,6 +1046,8 @@ function newMatch(mode,aiLevel=selectedAiLevel){
   crisisCount=0; crisisBlocked=0; crisisActive=false;
   probeTotal=0; probeTotalAll=0; crisisEnded=0; probeMax=0;
   defenseWindowUntil=-1; conversions=0;
+  defenseWindow3Until=-1; conversions3=0;
+  tacticalRealized=0; winContrib=0;
   matchLog=[];
   attackProbes.clear();
   attackMisses=0;
@@ -1589,6 +1591,7 @@ function renderCoreStatus(){
       // 이 위기에서 헛짚은 칸 수를 남긴다. '개수만으로 충분한가'의 답이 된다.
       probeTotal+=probedCells.size;
       defenseWindowUntil=S.turn+2;
+      defenseWindow3Until=S.turn+3;
     }
     crisisActive=false;
     failedProbes=0; probedCells.clear();
@@ -1661,6 +1664,13 @@ let probeMax=0;
 // 이 값이 없으면 '막기만 하다 비겼다'를 플레이어가 알 수 없다.
 let defenseWindowUntil=-1;
 let conversions=0;
+// 3턴째 전환 그림자 지표. 2턴 정의(누적 1/10)를 바꾸기 전에, 정의가 짧아서
+// 놓치는 것인지 먼저 잰다. 정의를 바로 바꾸면 과거 릴리스와 비교가 끊긴다.
+let conversions3=0;
+let defenseWindow3Until=-1;
+// 공격 기회 턴의 전술 실현·승리 기여 (게임 내부 계측)
+let tacticalRealized=0;
+let winContrib=0;
 let crisisActive=false;
 let failedProbes=0;
 let probedCells=new Set();
@@ -1763,7 +1773,7 @@ function renderAttackCells(){
     const cell=document.querySelector(`.cell[data-i="${key}"]`);
     if(!cell) continue;
     cell.classList.add('attack-cell');
-    cell.dataset.attackMark=[...set].join(' ');
+    cell.dataset.attackMark=[...set].join('·');
   }
 }
 function renderDefenseCells(){
@@ -1871,6 +1881,10 @@ function doAction(act){
   // 사람의 수 직전 상태를 남긴다. AI 대전에서는 이 한 장으로 내 수와
   // 컴퓨터 응수를 한꺼번에 되돌린다.
   const beforeState=S.mode==='tutorial'?null:captureState();
+  // busy 렌더가 attackChance를 0으로 되돌리기 전에 스냅샷을 잡는다.
+  // r32에서 이걸 빠뜨려 attackMisses가 영영 쌓이지 않았고, r31에서 4회
+  // 나오던 칸 마커가 8판 내내 0회가 됐다.
+  const attackAtMove={...attackChance};
   if(S.mode!=='tutorial'&&(S.mode==='2p'||S.cur===0)){
     undoSnapshot=beforeState;
   }
@@ -1942,22 +1956,28 @@ function doAction(act){
       const controlResult=ringOutWinner!==null
         ?null
         :updateControl({announce:false});
-      if(p===0&&S.turn<=defenseWindowUntil){
+      if(p===0&&S.turn<=defenseWindow3Until){
         const gained=S.ringScore[0]>(beforeState?.ringScore?.[0]??0);
         if(gained||S.board[TI]?.owner===0){
-          conversions++;
-          defenseWindowUntil=-1;
+          if(S.turn<=defenseWindowUntil){ conversions++; defenseWindowUntil=-1; }
+          conversions3++;
+          defenseWindow3Until=-1;
         }
       }
       // 공격 기회가 표시된 턴의 실현 여부. 실현 못 하면 칸 표시가 가까워진다.
       // 호버 계측은 턴 단위로 비운다. 수를 두면 보드가 바뀌므로
       // 지난 턴의 헛짚음을 이월할 이유가 없다(방어와 다른 점).
-      if(p===0&&(attackChance.core||attackChance.ring)){
-        const realized=
-          S.board[TI]?.owner===0
-          ||S.ringScore[0]>(beforeState?.ringScore?.[0]??0);
+      if(p===0&&(attackAtMove.core||attackAtMove.ring)){
+        const scored=S.ringScore[0]>(beforeState?.ringScore?.[0]??0);
+        const realized=S.board[TI]?.owner===0||scored;
         if(realized) attackMisses=0;
         else attackMisses++;
+        // 승리 기여를 게임 내부에서 직접 센다. 화면을 시간차로 읽는 방식은
+        // RING OUT 연쇄에서 귀속이 흐려진다는 지적을 받았다.
+        // 내 점수가 오르거나 코어를 잡은 경우만 기여다. 내 말이 나간 것은
+        // 상대 점수라 여기에 섞이지 않는다(ringScore[0]은 내 득점만 담는다).
+        tacticalRealized+=realized?1:0;
+        winContrib+=(scored||S.board[TI]?.owner===0)?1:0;
       }
       if(p===0) attackProbes.clear();
       if(beforeState){
@@ -2125,6 +2145,8 @@ function matchSummaryText(){
       +` · 방어 탐색 성공 ${crisisBlocked?(probeTotal?(probeTotal/crisisBlocked).toFixed(1)+'칸':'즉시 선택'):'—'}`
       +` / 전체 ${crisisEnded?(probeTotalAll?(probeTotalAll/crisisEnded).toFixed(1)+'칸':'즉시 선택'):'—'}`
       +` · 최장 ${probeMax}칸 · 방어 후 공격 전환 ${conversions}/${crisisBlocked}회`
+      +` (3턴 기준 ${conversions3}회)`
+      +` · 공격 턴 전술 실현 ${tacticalRealized}회 · 승리 기여 ${winContrib}회`
       +(coreDefenseChance?.defenses?.length
         ? ` · 마지막 방어 기회 ${coreDefenseChance.turn}턴`
         : '')

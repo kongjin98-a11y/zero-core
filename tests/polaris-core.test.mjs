@@ -1742,9 +1742,13 @@ test("종료 화면이 '방어 후 공격 전환' 횟수를 알려준다", () =>
   // 자기가 지나치게 수비적이었다는 사실을 알 수 없다.
   // 0회의 의미를 해석하려면 분모가 필요하다는 지적에 따라 기회 대비로 적는다.
   assert.match(html, /방어 후 공격 전환 \$\{conversions\}\/\$\{crisisBlocked\}회/);
+  // 2턴 정의를 바꾸기 전에 3턴째 전환을 그림자로 잰다. 비교 가능성 유지.
+  assert.match(html, /\(3턴 기준 \$\{conversions3\}회\)/);
   // 방어 직후 2턴 안에 코어 진입이나 링아웃을 만들면 전환으로 센다.
   assert.match(html, /defenseWindowUntil=S\.turn\+2;/);
-  assert.match(html, /if\(p===0&&S\.turn<=defenseWindowUntil\)\{/);
+  // 3턴 그림자 창이 바깥 조건이 됐다. 2턴 판정은 그 안에서 이뤄진다.
+  assert.match(html, /if\(p===0&&S\.turn<=defenseWindow3Until\)\{/);
+  assert.match(html, /if\(S\.turn<=defenseWindowUntil\)\{ conversions\+\+; defenseWindowUntil=-1; \}/);
 });
 
 test("방어 개수 힌트는 축 정보까지만 알려준다", () => {
@@ -1793,7 +1797,8 @@ test("공격 힌트도 개수 → 축 → 칸 순으로 단계화한다", () => 
   // 마커는 액션 단위 쌍(◎+ ▸−)이다. 병합('◎+▸−')은 어느 극성이 코어
   // 진입인지 알 수 없어 'D5 ◎−' 같은 성립하지 않는 조합으로 읽혔다.
   assert.match(html, /marks\.get\(key\)\.add\(\(entersCore\?'◎':'▸'\)\+mark\);/);
-  assert.match(html, /cell\.dataset\.attackMark=\[\.\.\.set\]\.join\(' '\);/);
+  // 공백만으로는 작은 화면에서 쌍이 다시 붙어 보인다. 구분점을 쓴다.
+  assert.match(html, /cell\.dataset\.attackMark=\[\.\.\.set\]\.join\('·'\);/);
   // 축 정보가 중간 단계다.
   assert.match(html, /const ax=attackChance\.axis\?\?\{row:0,col:0,other:0\};/);
   // 코어 진입을 밀어내기보다 먼저 적는다.
@@ -1816,4 +1821,81 @@ test("공격 마커는 상태줄과 같은 곳에서 무조건 정리된다", ()
   );
   // 브랜치 안의 개별 호출은 제거됐다.
   assert.doesNotMatch(html, /captureAttackChance\(\);\s*renderAttackCells\(\);/);
+});
+
+test("공격 미스 카운터는 수를 두는 순간의 기회 스냅샷을 쓴다", () => {
+  const html = readFileSync(
+    new URL("../public/polaris.html", import.meta.url),
+    "utf8",
+  );
+  // r32 회귀: busy 렌더가 attackChance를 0으로 되돌린 뒤에 미스를 세서
+  // attackMisses가 영영 쌓이지 않았다. r31에서 4회 나오던 칸 마커가
+  // 8판 내내 0회가 된 원인이다.
+  assert.match(html, /const attackAtMove=\{\.\.\.attackChance\};/);
+  assert.match(html, /if\(p===0&&\(attackAtMove\.core\|\|attackAtMove\.ring\)\)\{/);
+  assert.doesNotMatch(html, /if\(p===0&&\(attackChance\.core\|\|attackChance\.ring\)\)\{/);
+});
+
+test("승리 기여는 게임 내부에서 직접 센다", () => {
+  const html = readFileSync(
+    new URL("../public/polaris.html", import.meta.url),
+    "utf8",
+  );
+  // 화면을 시간차로 읽으면 RING OUT 연쇄에서 귀속이 흐려진다는 지적.
+  // 내 점수(ringScore[0])와 코어 소유만 세므로 내 말이 나간 것은 섞이지 않는다.
+  assert.match(html, /tacticalRealized\+=realized\?1:0;/);
+  assert.match(html, /winContrib\+=\(scored\|\|S\.board\[TI\]\?\.owner===0\)\?1:0;/);
+  assert.match(html, /공격 턴 전술 실현 \$\{tacticalRealized\}회 · 승리 기여 \$\{winContrib\}회/);
+});
+
+test("고정 보드 진단 — 마커 범주 예고와 실제 실행이 일치한다", () => {
+  // 평가자 제안: ◎+/◎−/▸+/▸−/▸⟳/복합을 각각 실행해 예고와 실제를 자동 대조.
+  // 마커 생성(corePreviewAction)과 실행(coreApply)은 같은 판정 함수를 쓴다 —
+  // 이 검사가 그 계약을 고정한다.
+  const rules = {
+    controlTurns: CONTROL_TURNS,
+    ringOutTarget: RING_OUT_TARGET,
+    coreReentryCooldown: true,
+    chainReactivation: true,
+  };
+  const me = 0, opp = 1;
+
+  const scenarios = [
+    { name: "◎+ 코어 진입(+)", setup: (c) => { c.board[at(3, 4)] = piece("p", me, 1); },
+      action: { t: "place", pol: "p", r: 3, c: 6 }, expect: "core" },
+    { name: "◎− 코어 진입(−)", setup: (c) => { c.board[at(3, 4)] = piece("m", me, 1); },
+      action: { t: "place", pol: "m", r: 3, c: 6 }, expect: "core" },
+    { name: "▸+ 밀어내기(+)", setup: (c) => { c.board[at(0, 6)] = piece("p", opp, 1); },
+      action: { t: "place", pol: "p", r: 0, c: 5 }, expect: "ring" },
+    { name: "▸− 밀어내기(−)", setup: (c) => { c.board[at(0, 6)] = piece("m", opp, 1); },
+      action: { t: "place", pol: "m", r: 0, c: 5 }, expect: "ring" },
+    { name: "▸⟳ FLIP 밀어내기", setup: (c) => {
+        c.board[at(0, 5)] = piece("m", me, 1);
+        c.board[at(0, 6)] = piece("p", opp, 2);
+      },
+      action: { t: "flip", r: 0, c: 5 }, expect: "ring" },
+  ];
+
+  for (const sc of scenarios) {
+    const core = newRoundCore();
+    core.cur = me;
+    sc.setup(core);
+
+    // 마커가 예고하는 범주 (UI와 같은 판정: corePreviewAction)
+    const preview = corePreviewAction(cloneCore(core), sc.action, me, rules);
+    assert.equal(preview.rejected, false, `${sc.name}: 수가 거부됐다`);
+    const predictedCore = preview.next.board[TI]?.owner === me;
+    const predictedRing = preview.opponentRingOuts > 0;
+
+    // 실제 실행
+    const actual = cloneCore(core);
+    coreApply(actual, sc.action, me, rules);
+    const actualCore = actual.board[TI]?.owner === me;
+    const actualRing = actual.ringScore[me] > 0;
+
+    assert.equal(predictedCore, actualCore, `${sc.name}: 코어 예고 불일치`);
+    assert.equal(predictedRing, actualRing, `${sc.name}: 밀어내기 예고 불일치`);
+    if (sc.expect === "core") assert.equal(actualCore, true, `${sc.name}: 코어 미진입`);
+    if (sc.expect === "ring") assert.equal(actualRing, true, `${sc.name}: 링아웃 미발생`);
+  }
 });
