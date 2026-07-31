@@ -2294,6 +2294,22 @@ test("탭 첫 미리보기는 경고를 덮어쓰지 않고 안내를 뒤에 잇
   assert.doesNotMatch(html, /onCellHover\(i\);\n\s*setMsg\(S\.onboarding/);
 });
 
+test("보드에 A1~G7 좌표 표기가 있고 cellName과 같은 매핑이다", () => {
+  const html = readFileSync(
+    new URL("../public/polaris.html", import.meta.url),
+    "utf8",
+  );
+  // 메시지·기보·마커·평가 좌표가 전부 A1~G7인데 보드에 표기가 없어
+  // 칸을 세어봐야 했다(Jin 지적). 라벨은 cellName과 같은 매핑이어야
+  // 한다: 열 문자 = 65+c, 행 숫자 = r+1.
+  assert.match(html, /id="coordLayer"/);
+  assert.match(html, /s\.textContent=String\.fromCharCode\(65\+c\);/);
+  assert.match(html, /s\.textContent=String\(r\+1\);/);
+  assert.match(html, /function cellName\(r,c\)\{\n\s*return `\$\{String\.fromCharCode\(65\+c\)\}\$\{r\+1\}`;/);
+  // 정보 표시(말 z3·마크 z7)를 가리지 않도록 라벨은 그 아래 층이다.
+  assert.match(html, /\.coord-layer\{position:absolute; inset:0; pointer-events:none; z-index:2;\}/);
+});
+
 test("극성 불일치 분류는 순수 함수로 분리돼 시나리오를 직접 실행할 수 있다", () => {
   const html = readFileSync(
     new URL("../public/polaris.html", import.meta.url),
