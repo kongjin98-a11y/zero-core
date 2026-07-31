@@ -28,6 +28,7 @@ import {
   NORMAL_DECLINE_CORE,
   NORMAL_DECLINE_UNTIL_TURN,
   normalDeclineEvents,
+  playerHasSafeAttack,
   coreRandom as coreRandomImport,
 } from "../public/polaris-core.mjs";
 
@@ -2646,4 +2647,64 @@ test("r45 거절 계측이 화면 경로에 배선돼 있다", () => {
   // 종료 화면은 보통 난이도에서만 거절 블록을 붙인다.
   assert.match(html, /완결 거절 \$\{declineTurns\.length\}회 \(링 \$\{declineRing\} · 코어 \$\{declineCore\}\)/);
   assert.match(html, /거절 후 공격 기회 \$\{declineWindowChance\}\/\$\{declineWindows\}턴 · 실현 \$\{declineWindowRealized\}회/);
+  // r46 폴백 교정: 엔진이 창을 남긴 횟수도 화면이 센다.
+  assert.match(html, /if\(d\.window\) declineWindowLeft\+\+;/);
+  assert.match(html, /창 남김 \$\{declineWindowLeft\}회/);
+});
+
+test("r46 폴백은 창을 남기는 비완결 수가 있으면 그것을 고른다", () => {
+  // r45 사람 대전: 거절 25회 · 거절 후 공격 기회 1턴 · 실현 0.
+  // 평가자 진단 — 폴백이 평가 최선 비완결 수라 거절해도 압박이 그대로다.
+  // 교정 계약: 비완결 수 중 '플레이어에게 안전한 공격 행동(거부 없음 ·
+  // 자기 낙하 없음 · 코어 진입 또는 상대 링아웃)을 남기는 수'를 평가
+  // 순서로 우선한다. 손으로 국면을 고정하는 대신 계약 자체를 검사한다:
+  // 거절이 일어난 수의 결과 국면에서, '창을 남기는 비완결 수'가 하나라도
+  // 존재했다면 선택된 수도 창을 남겨야 한다.
+  const rules = {
+    controlTurns: CONTROL_TURNS,
+    ringOutTarget: RING_OUT_TARGET,
+    coreReentryCooldown: true,
+    chainReactivation: true,
+  };
+  const build = () => {
+    const core = newRoundCore();
+    core.cur = 1;
+    core.turn = 12;
+    core.board[at(3, 5)] = piece("m", 0, 51);
+    core.board[at(3, 6)] = piece("m", 0, 52);
+    core.board[at(5, 1)] = piece("p", 1, 53);
+    core.board[at(1, 2)] = piece("p", 0, 54);
+    return core;
+  };
+  setCoreRandom(() => 0.5);   // 거절 발동 구간
+  normalDeclineEvents.length = 0;
+  const act = aiPickAction(build(), 1, rules, { level: "normal" });
+  assert.equal(normalDeclineEvents.length, 1, "거절이 발동하지 않았다");
+  const event = normalDeclineEvents[0];
+  assert.equal(typeof event.window, "boolean");
+
+  // 선택된 수를 실행한 국면에서 창 존재 여부가 이벤트와 일치해야 한다.
+  const after = build();
+  coreApply(after, act, 1, rules);
+  assert.equal(
+    playerHasSafeAttack(after, 0, rules),
+    event.window,
+    "이벤트의 window 값이 실제 국면과 다르다",
+  );
+
+  // 창을 남기는 비완결 대안이 존재하는데 window=false면 계약 위반.
+  if (!event.window) {
+    let anyWindow = false;
+    for (const alt of coreLegal(build(), 1, rules)) {
+      const sim = build();
+      coreApply(sim, alt, 1, rules);
+      const gainedRing = (sim.ringScore?.[1] ?? 0) > 0;
+      const tookCore = sim.board[TI]?.owner === 1;
+      if (gainedRing || tookCore) continue;   // 비완결 수만
+      if (playerHasSafeAttack(sim, 0, rules)) { anyWindow = true; break; }
+    }
+    assert.equal(anyWindow, false,
+      "창을 남기는 비완결 수가 있는데 폴백이 그것을 고르지 않았다");
+  }
+  setCoreRandom(null);
 });

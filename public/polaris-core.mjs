@@ -975,6 +975,23 @@ export const NORMAL_DECLINE_UNTIL_TURN = 17;
 // 판마다 비우고 종료 화면에 집계한다.)
 export const normalDeclineEvents = [];
 
+// r46 폴백 교정의 판정: 이 국면에서 플레이어(다음 차례)에게 '안전한 공격
+// 행동'이 하나라도 남는가. 정의는 화면 captureAttackChance와 동일 —
+// 거부되지 않고, 내 말 즉시 낙하가 없고, 코어 진입 또는 상대 링아웃을
+// 만드는 수. 즉시 자기 낙하를 공격 가능성으로 세지 않는 것은 r44 안전
+// 정의 교정과 같은 원칙이다.
+export function playerHasSafeAttack(core, player, rules = {}) {
+  for (const action of coreLegal(core, player, rules)) {
+    const preview = corePreviewAction(core, action, player, rules);
+    if (preview.rejected || preview.ownRingOuts > 0) continue;
+    if (
+      preview.next.board[TI]?.owner === player
+      || preview.opponentRingOuts > 0
+    ) return true;
+  }
+  return false;
+}
+
 export function aiPickActionNormal(core, me, rules = {}) {
   const opponent = 1 - me;
   const actions = coreLegal(core, me, rules);
@@ -1023,6 +1040,7 @@ export function aiPickActionNormal(core, me, rules = {}) {
     value += coreRandom() * 0.001;
     scored.push({
       action,
+      next,
       value,
       immediateWin,
       capturesCore: beforeCoreOwner !== me && next.board[TI]?.owner === me,
@@ -1056,13 +1074,26 @@ export function aiPickActionNormal(core, me, rules = {}) {
     ) pool = nonCapture;
   }
 
-  // 폴백은 기존 평가상 최선인 비완결 수. 대안이 없으면 원래 수 그대로.
-  const chosen = pool[0] ?? best;
+  // 폴백 교정 (r46): 평가 최선 비완결 수만 고르면 거절해도 폴백이 계속
+  // 최강 압박을 만든다 — r45 사람 대전에서 거절 25회에 공격 창 1턴,
+  // 실현 0으로 확인된 병목. 비완결 수를 평가 순서로 훑어 '플레이어에게
+  // 안전한 공격 행동을 남기는' 첫 수를 고르고, 그런 수가 없으면 기존
+  // 최선 비완결 수 그대로. 대안 자체가 없으면 원래 수를 실행한다.
+  let chosen = pool[0] ?? best;
   if (chosen !== best) {
+    let windowLeft = false;
+    for (const candidate of pool) {
+      if (playerHasSafeAttack(candidate.next, opponent, rules)) {
+        chosen = candidate;
+        windowLeft = true;
+        break;
+      }
+    }
     normalDeclineEvents.push({
       turn: core.turn,
       ring: best.ringOutGain,
       core: best.capturesCore,
+      window: windowLeft,
     });
   }
   return chosen.action;

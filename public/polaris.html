@@ -754,7 +754,7 @@ import {
   coreApplyForceMoves, coreCooldownViolation, scoreRingOutMoves,
   coreLegal, coreApply, corePreviewAction, coreResolveControl,
   aiPickAction, exhaustionResult, normalDeclineEvents
-} from './polaris-core.mjs?release=45';
+} from './polaris-core.mjs?release=46';
 'use strict';
 const $=id=>document.getElementById(id);
 const AI_LEVEL_LABELS={easy:'쉬움',normal:'보통',hard:'어려움'};
@@ -765,7 +765,7 @@ const AI_THINK_DELAY={easy:400,normal:700,hard:900};
 // 빌드 식별자. 외부 리뷰가 매번 '어느 버전을 테스트했는지 리포트에 못 쓴다'고
 // 지적했다. 화면에 노출한다.
 // 아래 import의 ?release= 값과 반드시 같아야 하며 자동검사가 그걸 강제한다.
-const RELEASE='45';
+const RELEASE='46';
 const GAME_RULES={
   controlTurns:CONTROL_TURNS,
   ringOutTarget:RING_OUT_TARGET,
@@ -1083,6 +1083,7 @@ function newMatch(mode,aiLevel=selectedAiLevel){
   declineRing=0; declineCore=0; declineTurns=[];
   declineWindowPending=false;
   declineWindows=0; declineWindowChance=0; declineWindowRealized=0;
+  declineWindowLeft=0;
   lastAiDeclines=null; normalDeclineEvents.length=0;
   markerFollowCore=0; markerContribCore=0; markerFollowRing=0; markerContribRing=0;
   markerStageCount={count:0,axis:0,cells:0};
@@ -1771,6 +1772,7 @@ let attackTurns=0;
 let declineRing=0,declineCore=0,declineTurns=[];
 let declineWindowPending=false;
 let declineWindows=0,declineWindowChance=0,declineWindowRealized=0;
+let declineWindowLeft=0;   // 엔진이 '창을 남기는 폴백'을 실제로 찾은 횟수
 let lastAiDeclines=null;
 let markerTurns=0;
 let markerFollowed=0;
@@ -2539,6 +2541,7 @@ function maybeAiTurn(){
       for(const d of newDeclines){
         if(d.ring) declineRing++;
         if(d.core) declineCore++;
+        if(d.window) declineWindowLeft++;
         declineTurns.push(d.turn);
       }
       declineWindowPending=true;
@@ -2628,7 +2631,7 @@ function matchSummaryText(){
       +(S.aiLevel==='normal'
         ?`\n완결 거절 ${declineTurns.length}회 (링 ${declineRing} · 코어 ${declineCore})`
         +(declineTurns.length?` · 턴 ${declineTurns.join(',')}`:'')
-        +` · 거절 후 공격 기회 ${declineWindowChance}/${declineWindows}턴 · 실현 ${declineWindowRealized}회`
+        +` · 창 남김 ${declineWindowLeft}회 · 거절 후 공격 기회 ${declineWindowChance}/${declineWindows}턴 · 실현 ${declineWindowRealized}회`
         :'')
       :'')
     +`\n방어 힌트 ${DEFENSE_HINT_LABELS[defenseHint]}`;
