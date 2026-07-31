@@ -723,7 +723,7 @@ import {
   coreApplyForceMoves, coreCooldownViolation, scoreRingOutMoves,
   coreLegal, coreApply, corePreviewAction, coreResolveControl,
   aiPickAction, exhaustionResult
-} from './polaris-core.mjs?release=38';
+} from './polaris-core.mjs?release=39';
 'use strict';
 const $=id=>document.getElementById(id);
 const AI_LEVEL_LABELS={easy:'쉬움',normal:'보통',hard:'어려움'};
@@ -734,7 +734,7 @@ const AI_THINK_DELAY={easy:400,normal:700,hard:900};
 // 빌드 식별자. 외부 리뷰가 매번 '어느 버전을 테스트했는지 리포트에 못 쓴다'고
 // 지적했다. 화면에 노출한다.
 // 아래 import의 ?release= 값과 반드시 같아야 하며 자동검사가 그걸 강제한다.
-const RELEASE='38';
+const RELEASE='39';
 const GAME_RULES={
   controlTurns:CONTROL_TURNS,
   ringOutTarget:RING_OUT_TARGET,
@@ -1053,7 +1053,8 @@ function newMatch(mode,aiLevel=selectedAiLevel){
   markerStageCount={count:0,axis:0,cells:0};
   markerPathMiss=0; markerPathHover=0; markerRevealPath=null;
   markerIgnored=0; markerFlash=0; markerExecFail=0; markerPolMismatch=0;
-  markerRingBackfire=0; ringFollowPending=false;
+  markerRingBackfire=0; ringFollowPending=null;
+  markerCoreHold=0; markerCoreLost=0; coreHoldPending=null;
   matchLog=[];
   attackProbes.clear();
   attackMisses=0;
@@ -1719,7 +1720,19 @@ let markerPolMismatch=0;
 // 추종 ▸ 직후 상대 행동에서 내 말이 떨어진 횟수. ▸ 6/6 기여인데 5판을
 // 진 이유가 '정확하지만 위험한 마커'인지 가리기 위한 후속 판세 신호.
 let markerRingBackfire=0;
-let ringFollowPending=false;
+let ringFollowPending=null;   // {id} — 추종 ▸를 실행한 말
+// ◎ 유지(r38 평가자 최우선 제안): 추종 ◎로 들어간 말이 바로 다음 상대
+// 행동까지 코어에 남았는가. B3에서 ◎ 4/4로 정확했는데 진입 직후 계속
+// 밀려나 패배 — '정확한 진입'과 '유지되는 진입'은 다른 지표다.
+let markerCoreHold=0,markerCoreLost=0;
+let coreHoldPending=null;     // {id} — 추종 ◎로 코어에 들어간 말
+// B7 유형(마커 칸 CORE LOCK 거부) 분류. 순수 함수로 분리해 자동검사가
+// 직접 실행한다 — 자연 발동을 기다리지 않는다(평가자 제안 5).
+function classifyMarkerRejection(shownMark,polMark){
+  if(!shownMark) return null;
+  return shownMark.split('·').some(x=>x.endsWith(polMark))
+    ?'exec-fail':'pol-mismatch';
+}
 const DEFENSE_CELL_REVEAL_AFTER=3;
 // 기보. 한 수마다 '그 수를 두기 전 상태 + 무슨 수였나 + 그 결과 이동'을 남긴다.
 // 판이 끝난 뒤 처음부터 되짚어 볼 수 있어야 연쇄 계산을 배울 수 있다.
@@ -1901,17 +1914,17 @@ function onCellClick(i){
     // 어느 행동용 표시였는지 메시지로 알린다.
     const shownMark=document.querySelector(`.cell[data-i="${i}"]`)?.dataset.attackMark;
     const polMark=action.t==='flip'?'⟳':action.pol==='p'?'+':'−';
-    const matchedPair=shownMark?.split('·').find(x=>x.endsWith(polMark));
-    if(matchedPair){
+    const verdict=classifyMarkerRejection(shownMark,polMark);
+    if(verdict==='exec-fail'){
       markerExecFail++;
       console.warn('마커 실행 거부',
         {cell:cellName(r,c),shown:shownMark,state:captureState()});
-    }else if(shownMark){
+    }else if(verdict==='pol-mismatch'){
       markerPolMismatch++;
     }
     clearPending(); clearArrows(); removeGhost();
     setMsg('CORE LOCK · 코어 재진입 수는 실행할 수 없습니다. 턴과 자석은 그대로입니다.'
-      +(shownMark&&!matchedPair?` · 이 칸의 표시 ${shownMark}는 다른 행동용입니다`:''));
+      +(verdict==='pol-mismatch'?` · 이 칸의 표시 ${shownMark}는 다른 행동용입니다`:''));
     showBanner('CORE LOCK · ACTION CANCELLED','var(--gold)');
     return;
   }
@@ -1999,14 +2012,18 @@ function doAction(act){
   const actionToken=++actionGeneration;
   clearPending(); busy=true; clearArrows(); removeGhost(); clearReactionLog();
   const p=S.cur;
+  // 이 수를 실행한 말의 id. ▸ 역풍 분해(득점 말 자신이 떨어졌는가)에 쓴다.
+  let actPieceId=null;
   // DOM: place piece first
   if(act.t==='place'){
     const id=++pieceSeq;
+    actPieceId=id;
     S.board[act.r*N+act.c]={pol:act.pol,owner:p,id};
     S.stock[p][act.pol]--;
     makePieceDom(id,act.pol,p,act.r,act.c);
   }else{ // flip
     const cell=S.board[act.r*N+act.c];
+    actPieceId=cell.id;
     cell.pol=cell.pol==='p'?'m':'p';
     S.flips[p]--;
     const el=pieces.get(cell.id);
@@ -2108,10 +2125,14 @@ function doAction(act){
           markerFollowed++;
           if(markerCheck.shown[0]==='◎'){
             markerFollowCore++; if(contributes) markerContribCore++;
+            // 유지 계측의 분모는 실제로 진입이 일어난 추종 ◎만.
+            if(enteredCore&&S.board[TI]?.owner===0){
+              coreHoldPending={id:S.board[TI].id};
+            }
           }else{
             markerFollowRing++; if(contributes) markerContribRing++;
             // 다음 상대 행동에서 내 말이 떨어지면 ▸ 역풍으로 센다.
-            ringFollowPending=true;
+            ringFollowPending={id:actPieceId};
           }
         }else if(markerVisibleThisTurn){
           // 공개됐는데 안 따랐다. 실행 순간 화면 상태로 '무시'와
@@ -2130,12 +2151,27 @@ function doAction(act){
           followedType:markerCheck?.shown?.[0]??null,
           tactical,contributes};
       }
-      // 추종 ▸의 후속 판세(라이트 계측): 바로 다음 상대 행동에서 상대
-      // 점수가 오르면 내 말이 떨어진 것이다(점수는 떨어진 말의 소유자 기준).
-      // '한 점을 만들었다'와 '그 수가 판세를 개선했다'를 가르는 신호.
+      // 추종 ▸의 후속 판세: 바로 다음 상대 행동에서 내 말이 떨어지면
+      // 역풍이다. 종료 화면은 합계 하나만 유지하고, 어느 말이 떨어졌는지
+      // (득점 말 자신/다른 말)와 순점수는 기보에만 남긴다(평가자 제안 2 —
+      // B3의 G1 ▸+는 '득점 후 같은 말 즉시 손실, 순점수 0'으로 잡힌다).
+      let ringFollowOutcome=null;
       if(p===1&&ringFollowPending){
-        if(S.ringScore[1]>(beforeState?.ringScore?.[1]??0)) markerRingBackfire++;
-        ringFollowPending=false;
+        const myLost=applied.filter(mv=>mv.removed&&mv.owner===0);
+        if(myLost.length) markerRingBackfire++;
+        ringFollowOutcome={
+          scoringPieceLost:myLost.some(mv=>mv.id===ringFollowPending.id),
+          otherPieceLost:myLost.some(mv=>mv.id!==ringFollowPending.id),
+          net:applied.filter(mv=>mv.removed&&mv.owner===1).length-myLost.length};
+        ringFollowPending=null;
+      }
+      // 추종 ◎의 유지: 같은 말이 상대 행동 후에도 코어에 남았는가.
+      let coreHoldOutcome=null;
+      if(p===1&&coreHoldPending){
+        const held=S.board[TI]?.owner===0&&S.board[TI]?.id===coreHoldPending.id;
+        if(held) markerCoreHold++; else markerCoreLost++;
+        coreHoldOutcome={held};
+        coreHoldPending=null;
       }
       if(p===0){ attackProbes.clear(); markerVisibleThisTurn=false; markerRevealPath=null; }
       if(beforeState){
@@ -2148,6 +2184,9 @@ function doAction(act){
           // 표시가 실행과 어긋나는지 기보만으로 재구성할 수 있어야 한다.
           markerCheck,
           missTrace,
+          // 추종 ◎/▸의 후속 판세 상세는 기보에만 — 종료 화면은 요약값.
+          ringFollow:ringFollowOutcome,
+          coreHold:coreHoldOutcome,
           before:beforeState,
           after:captureState()
         });
@@ -2312,7 +2351,7 @@ function matchSummaryText(){
       +` · 공개 단계 개수 ${markerStageCount.count} · 축 ${markerStageCount.axis} · 칸 ${markerStageCount.cells}`
       +` · 마커 공개 ${markerTurns}/${attackTurns}턴 (미스 ${markerPathMiss} · 호버 ${markerPathHover})`
       +` · 추종 ${markerFollowed}턴 · 표시 중 비추종 ${markerIgnored} · 잠깐 표시 ${markerFlash} · 실행 실패 ${markerExecFail} · 극성 불일치 ${markerPolMismatch}`
-      +(markerFollowed?` (◎ 기여 ${markerContribCore}/${markerFollowCore} · ▸ 기여 ${markerContribRing}/${markerFollowRing} · ▸ 역풍 ${markerRingBackfire})`:'')
+      +(markerFollowed?` (◎ 기여 ${markerContribCore}/${markerFollowCore} · 유지 ${markerCoreHold}/${markerCoreHold+markerCoreLost} · ▸ 기여 ${markerContribRing}/${markerFollowRing} · ▸ 역풍 ${markerRingBackfire})`:'')
       +(coreDefenseChance?.defenses?.length
         ? ` · 마지막 방어 기회 ${coreDefenseChance.turn}턴`
         : '')

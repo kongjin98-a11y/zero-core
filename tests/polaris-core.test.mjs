@@ -2071,14 +2071,72 @@ test("추종 ▸ 직후 상대 턴의 역링아웃을 역풍으로 센다", () =
     new URL("../public/polaris.html", import.meta.url),
     "utf8",
   );
-  // r36에서 ▸ 기여 6/6인데 그 판 다섯을 전부 상대 RING OUT 4점으로 졌다.
-  // '한 점을 만들었다'와 '그 수가 판세를 개선했다'는 다른 지표라는 지적.
-  // 점수는 떨어진 말의 소유자 기준이므로 상대 턴의 상대 점수 증가 = 내 말 손실.
-  assert.match(html, /ringFollowPending=true;/);
-  assert.match(html, /if\(p===1&&ringFollowPending\)\{\n\s*if\(S\.ringScore\[1\]>\(beforeState\?\.ringScore\?\.\[1\]\?\?0\)\) markerRingBackfire\+\+;/);
+  // r36에서 ▸ 기여 6/6인데 그 판 다섯을 전부 상대 RING OUT 4점으로 졌고,
+  // r38 B3에서 실제 역풍 1건이 실증됐다(G1 ▸+ 득점 직후 같은 말 낙하).
+  // 실행 말 id를 들고 있다가 상대 행동의 실제 낙하 목록으로 판정한다.
+  assert.match(html, /ringFollowPending=\{id:actPieceId\};/);
+  assert.match(html, /const myLost=applied\.filter\(mv=>mv\.removed&&mv\.owner===0\);/);
+  assert.match(html, /if\(myLost\.length\) markerRingBackfire\+\+;/);
   assert.match(html, /▸ 역풍 \$\{markerRingBackfire\}/);
   // 새 판에서는 이월되지 않는다.
-  assert.match(html, /markerRingBackfire=0; ringFollowPending=false;/);
+  assert.match(html, /markerRingBackfire=0; ringFollowPending=null;/);
+});
+
+test("▸ 역풍 상세와 ◎ 유지 상세는 기보에 남고 종료 화면은 요약만 둔다", () => {
+  const html = readFileSync(
+    new URL("../public/polaris.html", import.meta.url),
+    "utf8",
+  );
+  // r38 평가자 제안 2: 득점 말 자신이 떨어졌는지/다른 말인지/순점수를
+  // 분해하되, 종료 화면 복잡도를 늘리지 말고 기보에만 남긴다.
+  // B3의 G1 ▸+는 '득점 후 같은 말 즉시 손실, 순점수 0'으로 잡혀야 한다.
+  assert.match(html, /scoringPieceLost:myLost\.some\(mv=>mv\.id===ringFollowPending\.id\)/);
+  assert.match(html, /otherPieceLost:myLost\.some\(mv=>mv\.id!==ringFollowPending\.id\)/);
+  assert.match(html, /net:applied\.filter\(mv=>mv\.removed&&mv\.owner===1\)\.length-myLost\.length/);
+  assert.match(html, /ringFollow:ringFollowOutcome,/);
+  assert.match(html, /coreHold:coreHoldOutcome,/);
+});
+
+test("◎ 유지 — 추종 진입이 다음 상대 행동까지 남았는지 같은 말 기준으로 센다", () => {
+  const html = readFileSync(
+    new URL("../public/polaris.html", import.meta.url),
+    "utf8",
+  );
+  // r38 평가자 최우선 제안: '정확한 진입'과 '유지되는 진입'은 다르다.
+  // B3에서 ◎ 4/4 정확인데 진입 직후 계속 밀려나 패배했다.
+  // 분모는 실제 진입이 일어난 추종 ◎만, 판정은 말 id 동일성 기준.
+  assert.match(html, /if\(enteredCore&&S\.board\[TI\]\?\.owner===0\)\{\n\s*coreHoldPending=\{id:S\.board\[TI\]\.id\};/);
+  assert.match(html, /const held=S\.board\[TI\]\?\.owner===0&&S\.board\[TI\]\?\.id===coreHoldPending\.id;/);
+  assert.match(html, /if\(held\) markerCoreHold\+\+; else markerCoreLost\+\+;/);
+  assert.match(html, /유지 \$\{markerCoreHold\}\/\$\{markerCoreHold\+markerCoreLost\}/);
+  // 새 판에서는 이월되지 않는다.
+  assert.match(html, /markerCoreHold=0; markerCoreLost=0; coreHoldPending=null;/);
+});
+
+test("극성 불일치 분류는 순수 함수로 분리돼 시나리오를 직접 실행할 수 있다", () => {
+  const html = readFileSync(
+    new URL("../public/polaris.html", import.meta.url),
+    "utf8",
+  );
+  // r38 평가자 제안 5: 자연 발동을 기다리지 말고 B7 시나리오를 자동으로
+  // 검증한다. D6 ▸− 표시에 + 시도=극성 불일치, − 시도=일치(계약 위반 후보),
+  // 표시 없음=해당 없음.
+  const src = html.match(
+    /function classifyMarkerRejection\(shownMark,polMark\)\{[\s\S]*?\n\}/,
+  )?.[0];
+  assert.ok(src, "classifyMarkerRejection 함수를 찾을 수 없다");
+  const classify = new Function(`${src}; return classifyMarkerRejection;`)();
+  assert.equal(classify("▸−", "+"), "pol-mismatch"); // B7 사례
+  assert.equal(classify("▸−", "−"), "exec-fail");
+  assert.equal(classify("◎+·▸−", "+"), "exec-fail"); // 쌍 중 하나와 일치
+  assert.equal(classify("▸⟳", "⟳"), "exec-fail");
+  assert.equal(classify(undefined, "+"), null);
+  // 실제 입력 경로(onCellClick 거부 블록)가 이 함수를 쓴다.
+  const clickBlock = html.slice(
+    html.indexOf("function onCellClick"),
+    html.indexOf("function doAction"),
+  );
+  assert.match(clickBlock, /classifyMarkerRejection\(shownMark,polMark\)/);
 });
 
 test("실행 거부 분류는 실제 입력 경로(onCellClick)에 있다", () => {
