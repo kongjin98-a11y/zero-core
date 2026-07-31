@@ -42,7 +42,8 @@
     padding:4px 14px; font-size:12px; letter-spacing:.15em; color:var(--dim); background:rgba(10,18,38,.8);
   }
   .end-stats{
-    margin:6px 0 2px; font-size:11px; line-height:1.7; color:var(--dim);
+    /* r40 평가자 D 합의: 작고 빽빽하다는 지적 — 글자·행간만 키운다. */
+    margin:6px 0 2px; font-size:12px; line-height:1.85; color:var(--dim);
     white-space:pre-line;
     letter-spacing:.02em; font-variant-numeric:tabular-nums;
   }
@@ -109,6 +110,16 @@
     content:'⚠'; position:absolute; right:2px; top:0; z-index:7;
     font-size:9px; color:#ffb84d; pointer-events:none;
     text-shadow:0 0 5px rgba(255,184,77,.6);
+  }
+  /* '다음 상대 수 링아웃'이 없는 안전 행동 칸(현재 선택 극성 기준).
+     위험 쪽은 턴당 중앙값 48개라 표시하면 도배가 된다(측정) —
+     소수인 안전 쪽만 파란 계열 테두리로 알린다. 방어(초록)·공격(금색)과
+     다른 색 계열을 쓴다. */
+  .cell.ring-safe{
+    box-shadow:inset 0 0 0 2px rgba(93,160,255,.38), inset 0 0 9px rgba(93,160,255,.1);
+  }
+  .cell.attack-cell.ring-safe{
+    box-shadow:inset 0 0 0 2px rgba(245,185,60,.42), inset 0 0 0 4px rgba(93,160,255,.38);
   }
   .cell.defense-cell::after{
     content:attr(data-defense-mark);
@@ -730,7 +741,7 @@ import {
   coreApplyForceMoves, coreCooldownViolation, scoreRingOutMoves,
   coreLegal, coreApply, corePreviewAction, coreResolveControl,
   aiPickAction, exhaustionResult
-} from './polaris-core.mjs?release=40';
+} from './polaris-core.mjs?release=41';
 'use strict';
 const $=id=>document.getElementById(id);
 const AI_LEVEL_LABELS={easy:'쉬움',normal:'보통',hard:'어려움'};
@@ -741,7 +752,7 @@ const AI_THINK_DELAY={easy:400,normal:700,hard:900};
 // 빌드 식별자. 외부 리뷰가 매번 '어느 버전을 테스트했는지 리포트에 못 쓴다'고
 // 지적했다. 화면에 노출한다.
 // 아래 import의 ?release= 값과 반드시 같아야 하며 자동검사가 그걸 강제한다.
-const RELEASE='40';
+const RELEASE='41';
 const GAME_RULES={
   controlTurns:CONTROL_TURNS,
   ringOutTarget:RING_OUT_TARGET,
@@ -1063,6 +1074,9 @@ function newMatch(mode,aiLevel=selectedAiLevel){
   markerRingBackfire=0; ringFollowPending=null;
   markerCoreHold=0; markerCoreLost=0; coreHoldPending=null;
   markerHoldSafe={held:0,total:0}; markerHoldRisky={held:0,total:0};
+  ringRisk=null; ringRiskProbes.clear(); ringRiskPending=null;
+  ringExposedTurns=0; ringAvoidableTurns=0;
+  ringSafeChoices=0; ringRiskyChoices=0; ringRiskyFell=0;
   matchLog=[];
   attackProbes.clear();
   attackMisses=0;
@@ -1483,7 +1497,7 @@ function showGhost(pol,r,c,isFlip=false){
   ghostEl.innerHTML=`<div class="disc" style="background:${col}">${symbol}</div><span class="ghost-label">${isFlip?`FLIP → ${symbol}`:`여기에 ${symbol} 배치`}</span>`;
   $('boardWrap').appendChild(ghostEl);
 }
-function previewMessage(preview){
+function previewMessage(preview,action){
   if(preview.rejected){
     const detail='CORE LOCK · 이 수는 실행 불가 · 턴과 자석은 소비되지 않음';
     return S?.onboarding&&S.turn===1&&S.cur===0
@@ -1505,6 +1519,12 @@ function previewMessage(preview){
     }
   }
   if(preview.ownRingOuts) warnings.push(`⚠ 내 자석 ${preview.ownRingOuts}개 RING OUT · 상대 +${preview.ownRingOuts}점`);
+  // '이번 수 즉시'(위 경고)와 구분되는 '다음 상대 수' 위험. 행동 쌍
+  // 단위의 정밀 경고라 도배 없이 결정 시점에 정확히 닿는다.
+  {
+    const risk=action?cachedRingRisk()?.byKey.get(ringRiskKey(action)):null;
+    if(risk?.risky) warnings.push(`⚠ 다음 상대 수 링아웃 위험 · 응수 ${risk.riskyReplies}개`);
+  }
   if(preview.losesCore) warnings.push('⚠ 이 수를 두면 코어를 잃습니다');
   if(preview.opponentRingOuts) warnings.push(`상대 자석 ${preview.opponentRingOuts}개 RING OUT`);
   if(preview.capturesCore) warnings.push('제로 코어 점령');
@@ -1536,15 +1556,18 @@ function onCellHover(i){
     );
     preview.probeKey=i;
     drawArrows(preview.moves);
-    setMsg(previewMessage(preview));
+    setMsg(previewMessage(preview,{t:'place',pol,r,c}));
     // 공격 기회가 있는 턴에 그렇지 않은 칸을 훑으면 센다.
     if((attackChance.core||attackChance.ring)
       &&preview.next.board[TI]?.owner!==S.cur
       &&!preview.opponentRingOuts){
       attackProbes.add(i);
     }
+    // 서로 다른 합법 행동 미리보기 3회 후 안전 행동을 표시한다.
+    ringRiskProbes.add(`p:${pol}:${i}`);
     renderDefenseCells();
     renderAttackCells();
+    renderRingSafeCells();
   }else if(uiMode==='f'){
     const x=S.board[i];
     if(i===TI||!x||x.owner!==S.cur||S.flips[S.cur]<1) return;
@@ -1557,7 +1580,9 @@ function onCellHover(i){
       GAME_RULES
     );
     drawArrows(preview.moves);
-    setMsg(previewMessage(preview));
+    setMsg(previewMessage(preview,{t:'flip',r,c}));
+    ringRiskProbes.add(`f:${i}`);
+    renderRingSafeCells();
   }
 }
 
@@ -1649,7 +1674,21 @@ function renderCoreStatus(){
   // 마커가 실제로 떠 있으면 상태줄에도 알린다. 어느 칸인지는 말하지 않는다.
   // r34 3판에서 마커가 공개됐는데 사용자가 포착하지 못한 사례가 있었다.
   if(markerVisibleThisTurn&&hintText) hintText+=' · 보드에 칸 표시 있음';
-  alert.textContent=[threatText,cooldownText,hintText].filter(Boolean).join(' · ');
+  // 다음 상대 수 링아웃 위험(계약 상태 1). 위험 행동 개수는 중앙값
+  // 48개라 정보가 아니다 — 행동 가능한 숫자인 안전 행동 개수를 알린다.
+  // 이름은 기존 미리보기 경고('내 자석 N개 RING OUT' = 이번 수 즉시)와
+  // 반드시 구분한다(계약).
+  let riskText='';
+  if(defenseHint!=='off'&&humanTurn()&&S.cur===0&&!S.over&&!busy){
+    const risk=computeRingRisk();
+    if(risk&&risk.riskyCount>0){
+      riskText=risk.safeCount===0
+        ?'다음 상대 수 링아웃 위험 · 회피 불가'
+        :`다음 상대 수 링아웃 위험 · 안전 행동 ${risk.safeCount}개`;
+    }
+  }
+  renderRingSafeCells();
+  alert.textContent=[threatText,cooldownText,hintText,riskText].filter(Boolean).join(' · ');
   renderCoreThreats(core);
 }
 // 패배 화면에서 "그때 실제로 가능했던 방어 수"를 좌표로 보여주기 위해,
@@ -1763,6 +1802,60 @@ function analyzeRingFollow(applied,pending){
     scoringPieceLost:myLost.some(mv=>mv.id===pending.id),
     otherPieceLost:myLost.some(mv=>mv.id!==pending.id),
     net:pending.gained+oppLost-myLost.length};
+}
+// ── 다음 상대 수 링아웃 위험 (r41 · 평가자 계약) ──
+// 위험 정의: 합법 행동 a를 실행하고(즉시 종료 수는 제외), 이어지는
+// 상대의 모든 합법 응수를 실행해 실제 낙하 목록에 내 말이 하나 이상
+// 있으면 a는 위험 행동이다. 점수 델타가 아니라 낙하 말 기준이고,
+// CORE LOCK·재고·FLIP은 실제 실행 판정과 동일하게 적용된다.
+// 위험은 칸이 아니라 행동 쌍(칸, 극성/FLIP)에 붙는다(B7 교훈).
+//
+// 표시 반전(측정 근거): measure-ringout-risk.mjs 결과 노출 턴 100%,
+// 턴당 위험 행동 중앙값 48개 — 계약대로 '위험 쪽'을 그리면 매턴 도배가
+// 된다. 계약의 최상위 원칙(도배 금지)에 따라 소수인 **안전 행동**을
+// 표시한다. 원래 백로그 설계('3회 탐색 후 안전한 칸 테두리')와 같다.
+// 회피 가능 턴은 쉬움 69.4% · 보통 90.9% — 선택 도구로 성립한다.
+let ringRisk=null;            // {byKey,safeCount,riskyCount,turn,cur} 턴 캐시
+let ringRiskProbes=new Set(); // 서로 다른 합법 행동 미리보기 수 — 표시 전환용
+const RING_RISK_REVEAL_AFTER=3;
+let ringExposedTurns=0;       // 위험 행동이 하나 이상 있던 턴 (T)
+let ringAvoidableTurns=0;     // 위험·안전이 모두 있던 턴 (U)
+let ringSafeChoices=0;        // 회피 가능 턴에서 안전 행동 선택 (M)
+let ringRiskyChoices=0;       // 위험 행동 실행 (K)
+let ringRiskyFell=0;          // 위험 실행 직후 실제 낙하 (L)
+let ringRiskPending=null;     // 위험 실행 후 실제 낙하 대조
+const ringRiskKey=act=>`${act.t}:${act.r},${act.c}:${act.pol??'f'}`;
+function computeRingRisk(){
+  if(!S||S.over) return null;
+  if(ringRisk&&ringRisk.turn===S.turn&&ringRisk.cur===S.cur) return ringRisk;
+  const byKey=new Map();
+  let safeCount=0,riskyCount=0;
+  for(const action of coreLegal(S,0,GAME_RULES)){
+    const sim=cloneCore(S);
+    const applied=coreApply(sim,action,0,GAME_RULES);
+    if(applied.rejected) continue;
+    // 이 수로 게임이 즉시 끝나면 위험 계산에서 제외한다(계약).
+    if(sim.ringScore[0]>=RING_OUT_TARGET||sim.ringScore[1]>=RING_OUT_TARGET) continue;
+    let riskyReplies=0,totalReplies=0;
+    const exposed=new Set();
+    for(const reply of coreLegal(sim,1,GAME_RULES)){
+      totalReplies++;
+      const sim2=cloneCore(sim);
+      const result=coreApply(sim2,reply,1,GAME_RULES);
+      const falls=result.moves.filter(mv=>mv.removed&&mv.owner===0);
+      if(falls.length){ riskyReplies++; falls.forEach(mv=>exposed.add(mv.id)); }
+    }
+    const entry={risky:riskyReplies>0,riskyReplies,totalReplies,exposedIds:[...exposed]};
+    byKey.set(ringRiskKey(action),entry);
+    if(entry.risky) riskyCount++; else safeCount++;
+  }
+  ringRisk={byKey,safeCount,riskyCount,turn:S.turn,cur:S.cur};
+  return ringRisk;
+}
+// 캐시만 읽는다 — 호버 중에 무거운 계산을 새로 시작하지 않기 위해.
+function cachedRingRisk(){
+  return S&&S.cur===0&&ringRisk&&ringRisk.turn===S.turn&&ringRisk.cur===0
+    ?ringRisk:null;
 }
 // B7 유형(마커 칸 CORE LOCK 거부) 분류. 순수 함수로 분리해 자동검사가
 // 직접 실행한다 — 자연 발동을 기다리지 않는다(평가자 제안 5).
@@ -1878,6 +1971,27 @@ function renderAttackCells(){
     if(markerRevealPath==='miss') markerPathMiss++; else markerPathHover++;
   }
   if(marks.size) markerVisibleThisTurn=true;
+}
+// 안전 행동 칸 표시(계약 상태 2 · 표시 반전). 서로 다른 합법 행동을
+// 3회 미리 본 뒤, 현재 선택 극성의 안전 행동 칸에 테두리를 붙인다.
+// 회피 불가면 도배하지 않고 전역 문구만 남긴다(계약 예외).
+function renderRingSafeCells(){
+  document.querySelectorAll('.cell.ring-safe').forEach(cell=>{
+    cell.classList.remove('ring-safe');
+  });
+  if(defenseHint!=='cells') return;
+  if(!S||S.over||busy||!humanTurn()||S.cur!==0||!uiMode) return;
+  const risk=cachedRingRisk();
+  if(!risk||!risk.riskyCount||!risk.safeCount) return;
+  if(ringRiskProbes.size<RING_RISK_REVEAL_AFTER) return;
+  for(const [key,entry] of risk.byKey){
+    if(entry.risky) continue;
+    const [t,rc,pol]=key.split(':');
+    // 위험은 행동 쌍에 붙는다 — 현재 모드의 행동만 표시(B7 교훈).
+    if(uiMode==='f'?t!=='flip':!(t==='place'&&pol===uiMode)) continue;
+    const [r,c]=rc.split(',').map(Number);
+    document.querySelector(`.cell[data-i="${r*N+c}"]`)?.classList.add('ring-safe');
+  }
 }
 function renderDefenseCells(){
   document.querySelectorAll('.cell.defense-cell').forEach(cell=>{
@@ -2029,6 +2143,12 @@ function doAction(act){
   // (markerVisibleThisTurn은 sticky)와 구분해야 '무시'와 '미인지 가능'을
   // 나눌 수 있다 — 공개 11턴 vs 인지 7턴 격차의 두 번째 원인 후보.
   const markerOnScreenAtMove=!!document.querySelector('.cell.attack-cell');
+  // 링아웃 위험 스냅샷(계약 §4) — 이 수의 위험 판정과 턴 요약을 실행
+  // 시점에 고정한다. AI 턴에는 캐시가 없어 null이다.
+  const ringRiskCache=cachedRingRisk();
+  const ringRiskAtMove=ringRiskCache?.byKey.get(ringRiskKey(act))??null;
+  const ringRiskSummary=ringRiskCache
+    ?{safe:ringRiskCache.safeCount,risky:ringRiskCache.riskyCount}:null;
   let markerCheck=null;
   {
     const el=document.querySelector(`.cell[data-i="${act.r*N+act.c}"]`);
@@ -2200,6 +2320,31 @@ function doAction(act){
           followedType:markerCheck?.shown?.[0]??null,
           tactical,contributes};
       }
+      // 링아웃 위험 계측(계약 §4). 분모를 나눠야 '불가피한 위험'과
+      // '선택 실패'가 섞이지 않는다: 노출 T / 회피 가능 U / 안전 선택 M /
+      // 위험 선택 K / 실제 낙하 L.
+      let ringRiskTrace=null;
+      if(p===0&&ringRiskSummary&&ringRiskSummary.risky>0){
+        ringExposedTurns++;
+        const avoidable=ringRiskSummary.safe>0;
+        if(avoidable) ringAvoidableTurns++;
+        if(ringRiskAtMove?.risky){
+          ringRiskyChoices++;
+          ringRiskPending=true;
+        }else if(avoidable){
+          ringSafeChoices++;
+        }
+        ringRiskTrace={
+          atMove:!!ringRiskAtMove?.risky,
+          riskyReplies:ringRiskAtMove?.riskyReplies??0,
+          totalReplies:ringRiskAtMove?.totalReplies??0,
+          exposedIds:ringRiskAtMove?.exposedIds??[],
+          safeCount:ringRiskSummary.safe,
+          riskyCount:ringRiskSummary.risky,
+          // ▸ 역풍의 G1 유형('득점 말 자신 손실')을 실행 전에 예측할 수
+          // 있는가 — 방금 둔 말이 노출 목록에 있는지로 잇는다.
+          scoringPieceExposed:(ringRiskAtMove?.exposedIds??[]).includes(actPieceId)};
+      }
       // 추종 ▸의 후속 판세: 바로 다음 상대 행동에서 내 말이 떨어지면
       // 역풍이다. 종료 화면은 합계 하나만 유지하고, 어느 말이 떨어졌는지
       // (득점 말 자신/다른 말)와 순점수는 기보에만 남긴다(평가자 제안 2 —
@@ -2209,6 +2354,11 @@ function doAction(act){
         ringFollowOutcome=analyzeRingFollow(applied,ringFollowPending);
         if(ringFollowOutcome.backfire) markerRingBackfire++;
         ringFollowPending=null;
+      }
+      // 위험 행동 실행 직후의 실제 낙하(L) 대조.
+      if(p===1&&ringRiskPending){
+        if(applied.some(mv=>mv.removed&&mv.owner===0)) ringRiskyFell++;
+        ringRiskPending=null;
       }
       // 추종 ◎의 유지: 같은 말이 상대 행동 후에도 코어에 남았는가.
       // 위험/안전 표시별로 나눠 세는 것이 r40 실험의 판정 지표다.
@@ -2221,7 +2371,7 @@ function doAction(act){
         coreHoldOutcome={held,risky:coreHoldPending.risky};
         coreHoldPending=null;
       }
-      if(p===0){ attackProbes.clear(); markerVisibleThisTurn=false; markerRevealPath=null; }
+      if(p===0){ attackProbes.clear(); markerVisibleThisTurn=false; markerRevealPath=null; ringRiskProbes.clear(); }
       if(beforeState){
         matchLog.push({
           turn:beforeState.turn,
@@ -2235,6 +2385,7 @@ function doAction(act){
           // 추종 ◎/▸의 후속 판세 상세는 기보에만 — 종료 화면은 요약값.
           ringFollow:ringFollowOutcome,
           coreHold:coreHoldOutcome,
+          ringRisk:ringRiskTrace,
           before:beforeState,
           after:captureState()
         });
@@ -2382,32 +2533,34 @@ function matchSummaryText(){
   });
   const me=used(0), rival=used(1);
   const label=side=>side===0?ownerLabel(0):ownerLabel(1);
+  // 블록 분리(r40 평가자 D 합의): 결과/방어/공격/마커/위험을 줄로 나눈다.
+  // 수치·명칭·노출 조건은 그대로다. .end-stats가 pre-line이라 \n이 줄이 된다.
+  // 0도 생략하지 않는다. 막아낸 위기가 없는 판이야말로 왜 졌는지 봐야 하는 판이다.
+  // 탐색은 성공/전체로 나눈다. 성공만 세면 방어 실패가 많은 빌드일수록
+  // 탐색 자료가 사라진다. 전환은 기회 대비로 적어야 0의 의미가 해석된다.
   return `${S.turn}턴 종료 · RING OUT ${label(0)} ${S.ringScore[0]}/${RING_OUT_TARGET}`
     +` · ${label(1)} ${S.ringScore[1]}/${RING_OUT_TARGET}`
     +` · 사용 자원 ${label(0)} +${me.p}/−${me.m}/FLIP ${me.f}`
     +` · ${label(1)} +${rival.p}/−${rival.m}/FLIP ${rival.f}`
-    // 0도 생략하지 않는다. 막아낸 위기가 없는 판이야말로 왜 졌는지 봐야 하는 판이다.
-    // 탐색은 성공/전체로 나눈다. 성공만 세면 방어 실패가 많은 빌드일수록
-    // 탐색 자료가 사라진다. 전환은 기회 대비로 적어야 0의 의미가 해석된다.
     +(S.mode==='ai'
       ?`\n코어 위기 ${crisisCount}회 · 막아낸 위기 ${crisisBlocked}회`
       +` · 방어 탐색 성공 ${crisisBlocked?(probeTotal?(probeTotal/crisisBlocked).toFixed(1)+'칸':'즉시 선택'):'—'}`
       +` / 전체 ${crisisEnded?(probeTotalAll?(probeTotalAll/crisisEnded).toFixed(1)+'칸':'즉시 선택'):'—'}`
       +` · 최장 ${probeMax}칸 · 방어 후 공격 전환 ${conversions}/${crisisBlocked}회`
       +` (3턴 기준 ${conversions3}회)`
-      +` · 공격 턴 ${attackTurns}회 중 전술 실현 ${tacticalRealized} · 승리 기여 ${winContrib}`
-      +` · 공개 단계 개수 ${markerStageCount.count} · 축 ${markerStageCount.axis} · 칸 ${markerStageCount.cells}`
-      +` · 마커 공개 ${markerTurns}/${attackTurns}턴 (미스 ${markerPathMiss} · 호버 ${markerPathHover})`
-      +` · 추종 ${markerFollowed}턴 · 표시 중 비추종 ${markerIgnored} · 잠깐 표시 ${markerFlash} · 실행 실패 ${markerExecFail} · 극성 불일치 ${markerPolMismatch}`
-      // 마커 결산은 두 줄로 분리한다(r39 평가: 한 줄 연결로는 ◎/▸를
-      // 분리 판독하기 어렵다). .end-stats가 pre-line이라 \n이 줄이 된다.
-      +(markerFollowed?`\n◎ 기여 ${markerContribCore}/${markerFollowCore} · 유지 ${markerCoreHold}/${markerCoreHold+markerCoreLost} (안전표시 ${markerHoldSafe.held}/${markerHoldSafe.total} · 위험표시 ${markerHoldRisky.held}/${markerHoldRisky.total})`
-        +`\n▸ 기여 ${markerContribRing}/${markerFollowRing} · 역풍 ${markerRingBackfire}`:'')
       +(coreDefenseChance?.defenses?.length
         ? ` · 마지막 방어 기회 ${coreDefenseChance.turn}턴`
         : '')
+      +`\n공격 턴 ${attackTurns}회 중 전술 실현 ${tacticalRealized} · 승리 기여 ${winContrib}`
+      +`\n공개 단계 개수 ${markerStageCount.count} · 축 ${markerStageCount.axis} · 칸 ${markerStageCount.cells}`
+      +` · 마커 공개 ${markerTurns}/${attackTurns}턴 (미스 ${markerPathMiss} · 호버 ${markerPathHover})`
+      +`\n추종 ${markerFollowed}턴 · 표시 중 비추종 ${markerIgnored} · 잠깐 표시 ${markerFlash} · 실행 실패 ${markerExecFail} · 극성 불일치 ${markerPolMismatch}`
+      +(markerFollowed?`\n◎ 기여 ${markerContribCore}/${markerFollowCore} · 유지 ${markerCoreHold}/${markerCoreHold+markerCoreLost} (안전표시 ${markerHoldSafe.held}/${markerHoldSafe.total} · 위험표시 ${markerHoldRisky.held}/${markerHoldRisky.total})`
+        +`\n▸ 기여 ${markerContribRing}/${markerFollowRing} · 역풍 ${markerRingBackfire}`:'')
+      // 계약 §4 요약형: 노출 T · 회피 M/U · 위험 추종 후 낙하 L/K.
+      +`\n링아웃 위험 ${ringExposedTurns}턴 · 회피 ${ringSafeChoices}/${ringAvoidableTurns} · 위험 추종 후 낙하 ${ringRiskyFell}/${ringRiskyChoices}`
       :'')
-    +` · 방어 힌트 ${DEFENSE_HINT_LABELS[defenseHint]}`;
+    +`\n방어 힌트 ${DEFENSE_HINT_LABELS[defenseHint]}`;
 }
 function finishMatch(w,reason='제로 코어 점령 성공',overlayDelay=420){
   S.over=true; busy=true;

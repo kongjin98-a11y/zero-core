@@ -1796,8 +1796,8 @@ test("공격 힌트도 개수 → 축 → 칸 순으로 단계화한다", () => 
   assert.match(html, /const ATTACK_REVEAL_MISSES=2;/);
   assert.match(html, /const axisText=attackMisses>=1\?/);
   assert.match(html, /attackProbes\.size<ATTACK_CELL_REVEAL_AFTER\s*&&attackMisses<ATTACK_REVEAL_MISSES/);
-  // 수를 두면 보드가 바뀌므로 호버 계측은 턴마다 비운다(공개 경로 기록 포함).
-  assert.match(html, /if\(p===0\)\{ attackProbes\.clear\(\); markerVisibleThisTurn=false; markerRevealPath=null; \}/);
+  // 수를 두면 보드가 바뀌므로 호버 계측은 턴마다 비운다(공개 경로·위험 탐색 포함).
+  assert.match(html, /if\(p===0\)\{ attackProbes\.clear\(\); markerVisibleThisTurn=false; markerRevealPath=null; ringRiskProbes\.clear\(\); \}/);
   // 마커는 액션 단위 쌍(◎+ ▸−)이다. 병합('◎+▸−')은 어느 극성이 코어
   // 진입인지 알 수 없어 'D5 ◎−' 같은 성립하지 않는 조합으로 읽혔다.
   assert.match(html, /marks\.get\(key\)\.add\(\(entersCore\?'◎':'▸'\)\+mark\);/);
@@ -2191,6 +2191,88 @@ test("◎ 유지 위험은 배지로만 표시하고 안전/위험 유지를 분
   sealed.flips[1] = 0;
   assert.equal(atRisk(sealed), false,
     "상대에게 합법 수가 없는데 위험으로 판정했다");
+});
+
+test("다음 상대 수 링아웃 위험은 행동 쌍 기준으로 판정하고 안전 쪽을 표시한다", () => {
+  const html = readFileSync(
+    new URL("../public/polaris.html", import.meta.url),
+    "utf8",
+  );
+  // r41 계약 §3: 즉시 종료 수 제외, 점수 델타가 아니라 실제 낙하 말 기준,
+  // CORE LOCK·재고·FLIP은 실행 판정과 동일(coreLegal+coreApply 사용).
+  assert.match(html, /function computeRingRisk\(\)\{/);
+  assert.match(html, /if\(sim\.ringScore\[0\]>=RING_OUT_TARGET\|\|sim\.ringScore\[1\]>=RING_OUT_TARGET\) continue;/);
+  assert.match(html, /const falls=result\.moves\.filter\(mv=>mv\.removed&&mv\.owner===0\);/);
+  // 위험은 칸이 아니라 행동 쌍(칸, 극성/FLIP)에 붙는다(B7 교훈).
+  assert.match(html, /const ringRiskKey=act=>`\$\{act\.t\}:\$\{act\.r\},\$\{act\.c\}:\$\{act\.pol\?\?'f'\}`;/);
+  // 표시 반전: 측정에서 턴당 위험 행동 중앙값 48개 — 위험을 그리면 도배다.
+  // 소수인 안전 행동만 테두리로 표시한다.
+  assert.match(html, /if\(entry\.risky\) continue;/);
+  // 회피 불가면 칸을 덮지 않고 전역 문구만 남긴다(계약 예외).
+  assert.match(html, /if\(!risk\|\|!risk\.riskyCount\|\|!risk\.safeCount\) return;/);
+  assert.match(html, /'다음 상대 수 링아웃 위험 · 회피 불가'/);
+  // 현재 선택 극성의 행동만 표시한다.
+  assert.match(html, /uiMode==='f'\?t!=='flip':!\(t==='place'&&pol===uiMode\)/);
+  // 서로 다른 합법 행동 3회 미리보기 후에 공개(계약 상태 2).
+  assert.match(html, /const RING_RISK_REVEAL_AFTER=3;/);
+  assert.match(html, /ringRiskProbes\.size<RING_RISK_REVEAL_AFTER/);
+  // 미리보기 경고는 '이번 수 즉시' 낙하 경고와 이름으로 구분된다(계약).
+  assert.match(html, /⚠ 다음 상대 수 링아웃 위험 · 응수 \$\{risk\.riskyReplies\}개/);
+});
+
+test("링아웃 위험 계측은 노출/회피 가능/안전 선택/위험 선택/실제 낙하를 나눈다", () => {
+  const html = readFileSync(
+    new URL("../public/polaris.html", import.meta.url),
+    "utf8",
+  );
+  // r41 계약 §4: 분모를 나눠야 불가피한 위험과 선택 실패가 안 섞인다.
+  assert.match(html, /ringExposedTurns\+\+;/);
+  assert.match(html, /if\(avoidable\) ringAvoidableTurns\+\+;/);
+  assert.match(html, /ringSafeChoices\+\+;/);
+  assert.match(html, /if\(applied\.some\(mv=>mv\.removed&&mv\.owner===0\)\) ringRiskyFell\+\+;/);
+  assert.match(html, /링아웃 위험 \$\{ringExposedTurns\}턴 · 회피 \$\{ringSafeChoices\}\/\$\{ringAvoidableTurns\} · 위험 추종 후 낙하 \$\{ringRiskyFell\}\/\$\{ringRiskyChoices\}/);
+  // 기보에는 위험 응수/전체·노출 말·득점 말 노출 예측이 남는다.
+  assert.match(html, /ringRisk:ringRiskTrace,/);
+  assert.match(html, /scoringPieceExposed:\(ringRiskAtMove\?\.exposedIds\?\?\[\]\)\.includes\(actPieceId\)/);
+  // 새 판에서는 이월되지 않는다.
+  assert.match(html, /ringExposedTurns=0; ringAvoidableTurns=0;/);
+});
+
+test("링아웃 위험 판정 계약 — 방치는 위험, 상대 응수가 없으면 안전", () => {
+  const rules = {
+    controlTurns: CONTROL_TURNS,
+    ringOutTarget: RING_OUT_TARGET,
+    coreReentryCooldown: true,
+    chainReactivation: true,
+  };
+  // 화면 computeRingRisk와 같은 알고리즘.
+  const analyze = (core, action) => {
+    const sim = cloneCore(core);
+    const applied = coreApply(sim, action, 0, rules);
+    if (applied.rejected) return null;
+    if (sim.ringScore[0] >= RING_OUT_TARGET || sim.ringScore[1] >= RING_OUT_TARGET) return null;
+    let riskyReplies = 0;
+    for (const reply of coreLegal(sim, 1, rules)) {
+      const sim2 = cloneCore(sim);
+      const result = coreApply(sim2, reply, 1, rules);
+      if (result.moves.some((mv) => mv.removed && mv.owner === 0)) riskyReplies++;
+    }
+    return { risky: riskyReplies > 0, riskyReplies };
+  };
+  // 내 +가 아래 모서리(7행 바로 앞)에 있고, 상대가 (5,3)+ 등으로 밀어
+  // 떨어뜨릴 수 있다. 멀리 두는 수는 노출을 방치하므로 위험이어야 한다.
+  const base = newRoundCore();
+  base.cur = 0;
+  base.board[at(6, 3)] = piece("p", 0, 60);
+  const idle = analyze(base, { t: "place", pol: "m", r: 0, c: 0 });
+  assert.equal(idle.risky, true, "모서리 노출을 방치한 수가 위험으로 판정되지 않았다");
+  assert.ok(idle.riskyReplies > 0);
+  // 상대에게 합법 응수가 없으면 어떤 수도 위험이 아니다(경계 계약).
+  const sealed = cloneCore(base);
+  sealed.stock[1] = { p: 0, m: 0 };
+  sealed.flips[1] = 0;
+  assert.equal(analyze(sealed, { t: "place", pol: "m", r: 0, c: 0 }).risky, false,
+    "상대 응수가 없는데 위험으로 판정했다");
 });
 
 test("극성 불일치 분류는 순수 함수로 분리돼 시나리오를 직접 실행할 수 있다", () => {

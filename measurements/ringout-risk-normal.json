@@ -1,0 +1,18 @@
+{
+  "config": {
+    "games": 20,
+    "seed": 1,
+    "p0": "normal",
+    "p1": "easy"
+  },
+  "turns": 175,
+  "riskyActionShare": "68.3%",
+  "exposedTurnShare": "100.0%",
+  "avoidableAmongExposed": "90.9%",
+  "allRiskyAmongExposed": "9.1%",
+  "riskyPerTurnMedian": 48,
+  "riskyPerTurnMean": "49.71",
+  "arrowActionRiskShare": "67.5%",
+  "otherActionRiskShare": "68.3%",
+  "riskyReplyRatioMean": "8.8%"
+}
