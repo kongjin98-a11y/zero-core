@@ -723,7 +723,7 @@ import {
   coreApplyForceMoves, coreCooldownViolation, scoreRingOutMoves,
   coreLegal, coreApply, corePreviewAction, coreResolveControl,
   aiPickAction, exhaustionResult
-} from './polaris-core.mjs?release=36';
+} from './polaris-core.mjs?release=37';
 'use strict';
 const $=id=>document.getElementById(id);
 const AI_LEVEL_LABELS={easy:'쉬움',normal:'보통',hard:'어려움'};
@@ -734,7 +734,7 @@ const AI_THINK_DELAY={easy:400,normal:700,hard:900};
 // 빌드 식별자. 외부 리뷰가 매번 '어느 버전을 테스트했는지 리포트에 못 쓴다'고
 // 지적했다. 화면에 노출한다.
 // 아래 import의 ?release= 값과 반드시 같아야 하며 자동검사가 그걸 강제한다.
-const RELEASE='36';
+const RELEASE='37';
 const GAME_RULES={
   controlTurns:CONTROL_TURNS,
   ringOutTarget:RING_OUT_TARGET,
@@ -1050,6 +1050,10 @@ function newMatch(mode,aiLevel=selectedAiLevel){
   tacticalRealized=0; winContrib=0;
   attackTurns=0; markerTurns=0; markerFollowed=0; markerVisibleThisTurn=false;
   markerFollowCore=0; markerContribCore=0; markerFollowRing=0; markerContribRing=0;
+  markerStageCount={count:0,axis:0,cells:0};
+  markerPathMiss=0; markerPathHover=0; markerRevealPath=null;
+  markerIgnored=0; markerFlash=0; markerExecFail=0;
+  markerRingBackfire=0; ringFollowPending=false;
   matchLog=[];
   attackProbes.clear();
   attackMisses=0;
@@ -1700,6 +1704,19 @@ let markerFollowed=0;
 let markerFollowCore=0,markerContribCore=0;
 let markerFollowRing=0,markerContribRing=0;
 let markerVisibleThisTurn=false;
+// r36 평가: 종료 화면 공개 11턴 vs 평가자 실시간 인지 7턴. 원인은 칸 공개
+// 경로가 미스 단계형 외에 호버(같은 턴 헛짚음 2회)로도 열리는데 보고가
+// 합산이었던 것. 규칙은 그대로 두고 경로·단계·인지 상태를 분리해 센다.
+let markerStageCount={count:0,axis:0,cells:0};
+let markerPathMiss=0,markerPathHover=0;
+let markerRevealPath=null;   // 이번 턴 첫 공개가 미스였나 호버였나
+let markerIgnored=0;         // 실행 순간 화면에 떠 있었는데 다른 수 선택
+let markerFlash=0;           // 떴다가 실행 순간에는 사라짐 — 미인지 가능
+let markerExecFail=0;        // 마커 칸 실행 시도가 거부됨 — 0이어야 정상
+// 추종 ▸ 직후 상대 행동에서 내 말이 떨어진 횟수. ▸ 6/6 기여인데 5판을
+// 진 이유가 '정확하지만 위험한 마커'인지 가리기 위한 후속 판세 신호.
+let markerRingBackfire=0;
+let ringFollowPending=false;
 const DEFENSE_CELL_REVEAL_AFTER=3;
 // 기보. 한 수마다 '그 수를 두기 전 상태 + 무슨 수였나 + 그 결과 이동'을 남긴다.
 // 판이 끝난 뒤 처음부터 되짚어 볼 수 있어야 연쇄 계산을 배울 수 있다.
@@ -1793,6 +1810,12 @@ function renderAttackCells(){
     if(!cell) continue;
     cell.classList.add('attack-cell');
     cell.dataset.attackMark=[...set].join('·');
+  }
+  // 이 턴의 첫 공개가 어느 경로였는지 남긴다. 미스와 호버가 같은 순간이면
+  // 단계형(미스) 쪽으로 센다 — 평가자가 관찰하는 공식 경로가 그쪽이다.
+  if(marks.size&&!markerVisibleThisTurn){
+    markerRevealPath=attackMisses>=ATTACK_REVEAL_MISSES?'miss':'hover';
+    if(markerRevealPath==='miss') markerPathMiss++; else markerPathHover++;
   }
   if(marks.size) markerVisibleThisTurn=true;
 }
@@ -1894,6 +1917,18 @@ function doAction(act){
   if(!S||S.over||busy) return;
   const cooldownCheck=coreCooldownViolation(S,act,S.cur,GAME_RULES);
   if(cooldownCheck.rejected){
+    // 마커가 권한 수가 거부되면 표시 계약 위반이다. 자동검사와 별개로
+    // 실제 입력 경로에서도 센다(평가자 제안). 0이어야 정상이고,
+    // 1이라도 나오면 보존 상태로 재현 검사를 만든다.
+    {
+      const shownMark=document.querySelector(`.cell[data-i="${act.r*N+act.c}"]`)?.dataset.attackMark;
+      const polMark=act.t==='flip'?'⟳':act.pol==='p'?'+':'−';
+      if(shownMark&&shownMark.split('·').some(x=>x.endsWith(polMark))){
+        markerExecFail++;
+        console.warn('마커 실행 거부',
+          {cell:cellName(act.r,act.c),shown:shownMark,state:captureState()});
+      }
+    }
     setMsg('CORE LOCK · 코어 재진입 수는 실행할 수 없습니다. 턴과 자석은 그대로입니다.');
     showBanner('CORE LOCK · ACTION CANCELLED','var(--gold)');
     return;
@@ -1914,6 +1949,10 @@ function doAction(act){
       cell:cellName(Math.floor(+el.dataset.i/N),+el.dataset.i%N),
       marks:el.dataset.attackMark}))
     :null;
+  // 실행 순간에도 마커가 화면에 있었는가. 턴 중 잠깐 떴다 사라진 경우
+  // (markerVisibleThisTurn은 sticky)와 구분해야 '무시'와 '미인지 가능'을
+  // 나눌 수 있다 — 공개 11턴 vs 인지 7턴 격차의 두 번째 원인 후보.
+  const markerOnScreenAtMove=!!document.querySelector('.cell.attack-cell');
   let markerCheck=null;
   {
     const el=document.querySelector(`.cell[data-i="${act.r*N+act.c}"]`);
@@ -2040,6 +2079,11 @@ function doAction(act){
         tacticalRealized+=tactical?1:0;
         winContrib+=contributes?1:0;
         if(markerVisibleThisTurn) markerTurns++;
+        // 이 공격 턴이 어느 단계까지 열렸는가. 칸(마커)>축>개수 순으로 하나만.
+        // 축 문구는 미스 1부터 나오므로 턴 진입 시점 미스(missBefore) 기준.
+        if(markerVisibleThisTurn) markerStageCount.cells++;
+        else if(missBefore>=1) markerStageCount.axis++;
+        else markerStageCount.count++;
         // markerCheck는 마커 칸을 그 극성으로 실행했을 때만 생긴다.
         if(markerVisibleThisTurn&&markerCheck){
           markerFollowed++;
@@ -2047,18 +2091,34 @@ function doAction(act){
             markerFollowCore++; if(contributes) markerContribCore++;
           }else{
             markerFollowRing++; if(contributes) markerContribRing++;
+            // 다음 상대 행동에서 내 말이 떨어지면 ▸ 역풍으로 센다.
+            ringFollowPending=true;
           }
+        }else if(markerVisibleThisTurn){
+          // 공개됐는데 안 따랐다. 실행 순간 화면 상태로 '무시'와
+          // '잠깐 표시(미인지 가능)'를 자동 분류한다(평가자 제안 2).
+          if(markerOnScreenAtMove) markerIgnored++;
+          else markerFlash++;
         }
         // 공개가 왜 안 나오는지, 공개됐는데 왜 선택되지 않았는지(못 봄/다른 수/
         // 실행 불가)를 기보만으로 재구성할 수 있어야 한다.
         missTrace={before:missBefore,after:attackMisses,
           markerShown:markerVisibleThisTurn,
           markerCells:markerCellsAtMove,
+          markerPath:markerRevealPath,
+          markerAtMove:markerOnScreenAtMove,
           followed:!!(markerVisibleThisTurn&&markerCheck),
           followedType:markerCheck?.shown?.[0]??null,
           tactical,contributes};
       }
-      if(p===0){ attackProbes.clear(); markerVisibleThisTurn=false; }
+      // 추종 ▸의 후속 판세(라이트 계측): 바로 다음 상대 행동에서 상대
+      // 점수가 오르면 내 말이 떨어진 것이다(점수는 떨어진 말의 소유자 기준).
+      // '한 점을 만들었다'와 '그 수가 판세를 개선했다'를 가르는 신호.
+      if(p===1&&ringFollowPending){
+        if(S.ringScore[1]>(beforeState?.ringScore?.[1]??0)) markerRingBackfire++;
+        ringFollowPending=false;
+      }
+      if(p===0){ attackProbes.clear(); markerVisibleThisTurn=false; markerRevealPath=null; }
       if(beforeState){
         matchLog.push({
           turn:beforeState.turn,
@@ -2230,8 +2290,10 @@ function matchSummaryText(){
       +` · 최장 ${probeMax}칸 · 방어 후 공격 전환 ${conversions}/${crisisBlocked}회`
       +` (3턴 기준 ${conversions3}회)`
       +` · 공격 턴 ${attackTurns}회 중 전술 실현 ${tacticalRealized} · 승리 기여 ${winContrib}`
-      +` · 마커 공개 ${markerTurns}/${attackTurns}턴 · 추종 ${markerFollowed}턴`
-      +(markerFollowed?` (◎ 기여 ${markerContribCore}/${markerFollowCore} · ▸ 기여 ${markerContribRing}/${markerFollowRing})`:'')
+      +` · 공개 단계 개수 ${markerStageCount.count} · 축 ${markerStageCount.axis} · 칸 ${markerStageCount.cells}`
+      +` · 마커 공개 ${markerTurns}/${attackTurns}턴 (미스 ${markerPathMiss} · 호버 ${markerPathHover})`
+      +` · 추종 ${markerFollowed}턴 · 무시 ${markerIgnored} · 잠깐 표시 ${markerFlash} · 실행 실패 ${markerExecFail}`
+      +(markerFollowed?` (◎ 기여 ${markerContribCore}/${markerFollowCore} · ▸ 기여 ${markerContribRing}/${markerFollowRing} · ▸ 역풍 ${markerRingBackfire})`:'')
       +(coreDefenseChance?.defenses?.length
         ? ` · 마지막 방어 기회 ${coreDefenseChance.turn}턴`
         : '')

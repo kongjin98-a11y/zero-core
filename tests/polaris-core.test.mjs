@@ -1796,8 +1796,8 @@ test("공격 힌트도 개수 → 축 → 칸 순으로 단계화한다", () => 
   assert.match(html, /const ATTACK_REVEAL_MISSES=2;/);
   assert.match(html, /const axisText=attackMisses>=1\?/);
   assert.match(html, /attackProbes\.size<ATTACK_CELL_REVEAL_AFTER\s*&&attackMisses<ATTACK_REVEAL_MISSES/);
-  // 수를 두면 보드가 바뀌므로 호버 계측은 턴마다 비운다.
-  assert.match(html, /if\(p===0\)\{ attackProbes\.clear\(\); markerVisibleThisTurn=false; \}/);
+  // 수를 두면 보드가 바뀌므로 호버 계측은 턴마다 비운다(공개 경로 기록 포함).
+  assert.match(html, /if\(p===0\)\{ attackProbes\.clear\(\); markerVisibleThisTurn=false; markerRevealPath=null; \}/);
   // 마커는 액션 단위 쌍(◎+ ▸−)이다. 병합('◎+▸−')은 어느 극성이 코어
   // 진입인지 알 수 없어 'D5 ◎−' 같은 성립하지 않는 조합으로 읽혔다.
   assert.match(html, /marks\.get\(key\)\.add\(\(entersCore\?'◎':'▸'\)\+mark\);/);
@@ -2018,12 +2018,65 @@ test("마커 추종 턴을 따로 세어 '놓침'과 '무시'를 구분한다", 
   // 표시 시간을 늘리면 스테일이 재발하므로, 대신 추종 여부를 기록해
   // 공개-인지 격차를 데이터로 남긴다는 평가자 제안.
   assert.match(html, /if\(markerVisibleThisTurn&&markerCheck\)\{\n\s*markerFollowed\+\+;/);
-  assert.match(html, /마커 공개 \$\{markerTurns\}\/\$\{attackTurns\}턴 · 추종 \$\{markerFollowed\}턴/);
+  assert.match(html, /마커 공개 \$\{markerTurns\}\/\$\{attackTurns\}턴/);
+  assert.match(html, /추종 \$\{markerFollowed\}턴/);
   // ◎/▸ 기여 강도 분리 — 승리까지의 거리가 다를 수 있다는 지적.
   assert.match(html, /markerContribCore\+\+/);
   assert.match(html, /◎ 기여 \$\{markerContribCore\}\/\$\{markerFollowCore\}/);
   // 마커가 나온 순간(좌표·표시·선택 여부)이 기보에 남는다.
   assert.match(html, /markerCells:markerCellsAtMove/);
+});
+
+test("공개 경로(미스/호버)와 단계(개수/축/칸)를 분리해 센다", () => {
+  const html = readFileSync(
+    new URL("../public/polaris.html", import.meta.url),
+    "utf8",
+  );
+  // r36 평가: 종료 화면 공개 11턴 vs 실시간 인지 7턴. 칸 공개가 미스 단계형
+  // 외에 호버(같은 턴 헛짚음) 경로로도 열리는데 보고가 합산이라 어느 쪽이
+  // 인지 격차를 만드는지 재구성할 수 없었다. 규칙은 그대로, 보고만 분리.
+  assert.match(html, /markerRevealPath=attackMisses>=ATTACK_REVEAL_MISSES\?'miss':'hover';/);
+  // 경로는 이 턴 첫 공개 순간에만 센다 — sticky 플래그가 켜지기 전.
+  assert.match(html, /if\(marks\.size&&!markerVisibleThisTurn\)\{/);
+  // 단계는 칸>축>개수 중 하나만, 축 문구는 턴 진입 시점 미스 기준.
+  assert.match(html, /if\(markerVisibleThisTurn\) markerStageCount\.cells\+\+;\n\s*else if\(missBefore>=1\) markerStageCount\.axis\+\+;\n\s*else markerStageCount\.count\+\+;/);
+  assert.match(html, /공개 단계 개수 \$\{markerStageCount\.count\} · 축 \$\{markerStageCount\.axis\} · 칸 \$\{markerStageCount\.cells\}/);
+  assert.match(html, /마커 공개 \$\{markerTurns\}\/\$\{attackTurns\}턴 \(미스 \$\{markerPathMiss\} · 호버 \$\{markerPathHover\}\)/);
+});
+
+test("비추종을 '무시'와 '잠깐 표시'로 자동 분류하고 실행 거부를 입력 경로에서 센다", () => {
+  const html = readFileSync(
+    new URL("../public/polaris.html", import.meta.url),
+    "utf8",
+  );
+  // 사유 선택 UI는 게임 흐름을 방해한다 — 실행 순간 화면 상태로 자동 분류
+  // (평가자 제안 2). 실행 순간에 마커가 있었으면 '무시', 떴다가 사라졌으면
+  // '잠깐 표시(미인지 가능)'.
+  assert.match(html, /const markerOnScreenAtMove=!!document\.querySelector\('\.cell\.attack-cell'\);/);
+  assert.match(html, /if\(markerOnScreenAtMove\) markerIgnored\+\+;\n\s*else markerFlash\+\+;/);
+  // 실행 거부는 자동검사만이 아니라 실제 입력 경로(CORE LOCK 거부)에서도
+  // 세고, 재현용 보존 상태를 함께 남긴다. 0이어야 정상.
+  assert.match(html, /markerExecFail\+\+;/);
+  assert.match(html, /console\.warn\('마커 실행 거부'/);
+  assert.match(html, /추종 \$\{markerFollowed\}턴 · 무시 \$\{markerIgnored\} · 잠깐 표시 \$\{markerFlash\} · 실행 실패 \$\{markerExecFail\}/);
+  // 기보에도 경로·실행 순간 표시 여부가 남아 판 뒤 재구성이 가능하다.
+  assert.match(html, /markerPath:markerRevealPath/);
+  assert.match(html, /markerAtMove:markerOnScreenAtMove/);
+});
+
+test("추종 ▸ 직후 상대 턴의 역링아웃을 역풍으로 센다", () => {
+  const html = readFileSync(
+    new URL("../public/polaris.html", import.meta.url),
+    "utf8",
+  );
+  // r36에서 ▸ 기여 6/6인데 그 판 다섯을 전부 상대 RING OUT 4점으로 졌다.
+  // '한 점을 만들었다'와 '그 수가 판세를 개선했다'는 다른 지표라는 지적.
+  // 점수는 떨어진 말의 소유자 기준이므로 상대 턴의 상대 점수 증가 = 내 말 손실.
+  assert.match(html, /ringFollowPending=true;/);
+  assert.match(html, /if\(p===1&&ringFollowPending\)\{\n\s*if\(S\.ringScore\[1\]>\(beforeState\?\.ringScore\?\.\[1\]\?\?0\)\) markerRingBackfire\+\+;/);
+  assert.match(html, /▸ 역풍 \$\{markerRingBackfire\}/);
+  // 새 판에서는 이월되지 않는다.
+  assert.match(html, /markerRingBackfire=0; ringFollowPending=false;/);
 });
 
 test("CORE LOCK·재고 소진 상태에서 마커 후보는 전부 실행 가능하다", () => {
