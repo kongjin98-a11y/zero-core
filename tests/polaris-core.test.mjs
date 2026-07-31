@@ -2761,8 +2761,21 @@ test("r48 리플레이가 내 공격 직후의 AI 재대응을 강조한다", ()
   // 무엇이 터지는지"(3수 재대응)를 못 가르친다 — 학습 다리 1단계로
   // 공격 실현 직후의 AI 응수를 기보에서 강조하고 손실을 적는다.
   assert.match(html, /prevEntry\.missTrace\?\.tactical\|\|prevEntry\.missTrace\?\.contributes/);
-  assert.match(html, /⚡ 재대응 — \$\{prevEntry\.turn\}턴 내 공격에 대한 응수/);
+  assert.match(html, /⚡ 재대응 — \$\{prevEntry\.turn\}턴 내 공격에 대한 응수 · \$\{parts\.join\(' · '\)\}/);
+  // 손실 없는 조용한 응수는 문구를 구분한다(r48 평가 — 신호 희석 방지).
+  assert.match(html, /⚡ 응수\(포지셔닝\) — \$\{prevEntry\.turn\}턴 내 공격 뒤 조용한 수/);
   assert.match(html, /내 말 낙하 \$\{myLost\}/);
   // 종료 화면이 리플레이로 유도한다.
   assert.match(html, /재대응 \$\{countCounterHighlights\(\)\}곳/);
+});
+
+test("r49 미리보기가 안전한 수의 '왜'를 위험 턴에만 설명한다", () => {
+  const html = readFileSync(
+    new URL("../public/polaris.html", import.meta.url),
+    "utf8",
+  );
+  // 학습 다리 ②: 안전 테두리를 원리로 연결. 도배 금지 계약 —
+  // riskyCount>0인 턴, 호버한 그 수에만 붙는다.
+  assert.match(html, /else if\(risk&&!risk\.selfDrop&&\(cachedRingRisk\(\)\?\.riskyCount\?\?0\)>0\)\{/);
+  assert.match(html, /✓ 안전 — 상대 응수 \$\{risk\.totalReplies\}개 중 내 말을 떨어뜨리는 수 0개/);
 });

@@ -754,7 +754,7 @@ import {
   coreApplyForceMoves, coreCooldownViolation, scoreRingOutMoves,
   coreLegal, coreApply, corePreviewAction, coreResolveControl,
   aiPickAction, exhaustionResult, normalDeclineEvents
-} from './polaris-core.mjs?release=48';
+} from './polaris-core.mjs?release=49';
 'use strict';
 const $=id=>document.getElementById(id);
 const AI_LEVEL_LABELS={easy:'쉬움',normal:'보통',hard:'어려움'};
@@ -765,7 +765,7 @@ const AI_THINK_DELAY={easy:400,normal:700,hard:900};
 // 빌드 식별자. 외부 리뷰가 매번 '어느 버전을 테스트했는지 리포트에 못 쓴다'고
 // 지적했다. 화면에 노출한다.
 // 아래 import의 ?release= 값과 반드시 같아야 하며 자동검사가 그걸 강제한다.
-const RELEASE='48';
+const RELEASE='49';
 const GAME_RULES={
   controlTurns:CONTROL_TURNS,
   ringOutTarget:RING_OUT_TARGET,
@@ -1043,8 +1043,11 @@ function showReplayStep(){
         tookCore?'코어 진입':'',
         !myLost&&!tookCore&&pushedMine?'내 말 밀어냄':''
       ].filter(Boolean);
-      counterText=`<br><span class="replay-hint">⚡ 재대응 — ${prevEntry.turn}턴 내 공격에 대한 응수`
-        +(parts.length?` · ${parts.join(' · ')}`:'')+'</span>';
+      // 조용한 수(손실 없음)까지 '재대응'으로 부르면 전술 학습 신호가
+      // 희석된다(r48 평가). 문구만 구분한다 — 판정 조건은 그대로.
+      counterText=parts.length
+        ?`<br><span class="replay-hint">⚡ 재대응 — ${prevEntry.turn}턴 내 공격에 대한 응수 · ${parts.join(' · ')}</span>`
+        :`<br><span class="replay-hint">⚡ 응수(포지셔닝) — ${prevEntry.turn}턴 내 공격 뒤 조용한 수</span>`;
     }
   }
   $('replayMove').innerHTML=`${entry.turn}턴 · <b>${entry.text}</b>${decisive}<br>${detail}`
@@ -1563,6 +1566,12 @@ function previewMessage(preview,action){
   {
     const risk=action?cachedRingRisk()?.byKey.get(ringRiskKey(action)):null;
     if(risk?.risky) warnings.push(`⚠ 다음 상대 수 링아웃 위험 · 응수 ${risk.riskyReplies}개`);
+    // 학습 다리 ②: 안전을 '왜 안전한지'로 가르친다. 위험이 실재하는
+    // 턴에만, 호버한 그 수에만 붙는다(도배 금지 계약). 초심자가 안전
+    // 테두리를 원리(낙하 응수 0)로 연결하지 못한다는 r47 접근성 지적.
+    else if(risk&&!risk.selfDrop&&(cachedRingRisk()?.riskyCount??0)>0){
+      warnings.push(`✓ 안전 — 상대 응수 ${risk.totalReplies}개 중 내 말을 떨어뜨리는 수 0개`);
+    }
   }
   if(preview.losesCore) warnings.push('⚠ 이 수를 두면 코어를 잃습니다');
   if(preview.opponentRingOuts) warnings.push(`상대 자석 ${preview.opponentRingOuts}개 RING OUT`);

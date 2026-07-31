@@ -1,7 +1,7 @@
 export default function Home() {
   return (
     <iframe
-      src="/polaris.html?release=48"
+      src="/polaris.html?release=49"
       title="POLARIS"
       style={{ width: "100vw", height: "100vh", border: 0, display: "block" }}
     />
