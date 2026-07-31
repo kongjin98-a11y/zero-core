@@ -957,6 +957,24 @@ export function aiPickActionEasy(
   return pool[Math.floor(coreRandom() * pool.length)].action;
 }
 
+// 보통 난이도 사다리: 완결 거절 층 (r45, GPT_DESIGN_REQUEST_R45 합의안).
+// r42·r44 보통 사람 대전 누적 0승 16패 — 정보 계층 정상 판정에서의 전패라
+// 병목은 난이도다. 7/28 실험에서 수 품질 레버(시야·채택률)는 깊이 차이
+// 때문에 실패했으므로, 2수 전술·방어는 그대로 두고 승리 조건을 실제로
+// 완결하는 수(링아웃 득점·코어 점령)만 확률적으로 미룬다. 즉승(4번째
+// 링아웃·코어 2/2 확정)은 항상 잡는다 — 다 이긴 판을 고의로 놓치면
+// 난이도 완화가 아니라 불신으로 읽힌다는 평가자 합의.
+export const NORMAL_DECLINE_RING = 0.7;
+export const NORMAL_DECLINE_CORE = 0.7;
+// TURN >= 17부터 거절률 0. 상시 거절은 셀프플레이에서 무승부 폭발을
+// 만들었다(0.7 상시 52%) — 종반 컷오프로 8~12%대 복귀(사다리 실험 2).
+export const NORMAL_DECLINE_UNTIL_TURN = 17;
+
+// 거절이 실제로 수를 바꾼 순간의 기록. 화면·러너·검사가 같이 읽는다.
+// (엔진에만 배선하고 호출부를 빠뜨리는 함정 2 대비 — 화면이 이 배열을
+// 판마다 비우고 종료 화면에 집계한다.)
+export const normalDeclineEvents = [];
+
 export function aiPickActionNormal(core, me, rules = {}) {
   const opponent = 1 - me;
   const actions = coreLegal(core, me, rules);
@@ -964,8 +982,7 @@ export function aiPickActionNormal(core, me, rules = {}) {
 
   const beforeCoreOwner = core.board[TI]?.owner;
   const beforeRingScore = [...(core.ringScore ?? [0, 0])];
-  let best = null;
-  let bestValue = -Infinity;
+  const scored = [];
   for (const action of actions) {
     const next = cloneCore(core);
     coreApply(next, action, me, rules);
@@ -977,6 +994,7 @@ export function aiPickActionNormal(core, me, rules = {}) {
     );
     const outcome = coreResolveAfterAction(next, me, rules);
     let value = outcomeValue(outcome, me, 0);
+    const immediateWin = value !== null && value > 0;
 
     if (value === null) {
       const immediateValue = strategicEvalCore(next, me);
@@ -1003,12 +1021,51 @@ export function aiPickActionNormal(core, me, rules = {}) {
     }
 
     value += coreRandom() * 0.001;
-    if (value > bestValue) {
-      bestValue = value;
-      best = action;
-    }
+    scored.push({
+      action,
+      value,
+      immediateWin,
+      capturesCore: beforeCoreOwner !== me && next.board[TI]?.owner === me,
+      ringOutGain:
+        (next.ringScore?.[me] ?? 0) > (beforeRingScore[me] ?? 0),
+    });
   }
-  return best ?? { t: "pass" };
+  scored.sort((a, b) => b.value - a.value);
+  const best = scored[0];
+
+  // 즉승은 거절 판정보다 우선한다.
+  if (best.immediateWin) return best.action;
+
+  let pool = scored;
+  if (core.turn < NORMAL_DECLINE_UNTIL_TURN) {
+    // 한 행동이 링아웃·코어 조건을 함께 만족해도 판정은 한 번이다.
+    const deliberateMistake = coreRandom();
+
+    const nonRing = pool.filter((c) => !c.ringOutGain);
+    if (
+      nonRing.length
+      && pool.some((c) => c.ringOutGain)
+      && deliberateMistake < NORMAL_DECLINE_RING
+    ) pool = nonRing;
+
+    const nonCapture = pool.filter((c) => !c.capturesCore);
+    if (
+      nonCapture.length
+      && pool.some((c) => c.capturesCore)
+      && deliberateMistake < NORMAL_DECLINE_CORE
+    ) pool = nonCapture;
+  }
+
+  // 폴백은 기존 평가상 최선인 비완결 수. 대안이 없으면 원래 수 그대로.
+  const chosen = pool[0] ?? best;
+  if (chosen !== best) {
+    normalDeclineEvents.push({
+      turn: core.turn,
+      ring: best.ringOutGain,
+      core: best.capturesCore,
+    });
+  }
+  return chosen.action;
 }
 
 export function aiPickActionHard(core, me, rules = {}) {

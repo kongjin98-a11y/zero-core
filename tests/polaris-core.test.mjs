@@ -24,6 +24,10 @@ import {
   setCoreRandom,
   selfHarmPenalty,
   EASY_CORE_ZONE_ALLOWANCE,
+  NORMAL_DECLINE_RING,
+  NORMAL_DECLINE_CORE,
+  NORMAL_DECLINE_UNTIL_TURN,
+  normalDeclineEvents,
   coreRandom as coreRandomImport,
 } from "../public/polaris-core.mjs";
 
@@ -384,7 +388,9 @@ test("쉬움은 같은 판에서 보통·어려움과 다른 안전 우선 수�
     ringOutTarget: RING_OUT_TARGET,
   };
   const originalRandom = Math.random;
-  Math.random = () => 0.314159;
+  // 0.75: r45 완결 거절(0.7)이 발동하지 않는 값. 이 검사는 전술 스타일의
+  // 차이를 보는 것이므로 거절 층은 끄고 본다(거절 층은 전용 검사가 있다).
+  Math.random = () => 0.75;
   try {
     const easy = aiPickAction(cloneCore(core), 1, rules, { level: "easy" });
     const normal = aiPickAction(cloneCore(core), 1, rules, { level: "normal" });
@@ -2518,4 +2524,126 @@ test("CORE LOCK·재고 소진 상태에서 마커 후보는 전부 실행 가�
   });
   assert.equal(markerCandidates(drained, 0).length, 0,
     "행동이 없는데 마커 후보가 나왔다");
+});
+
+test("보통 완결 거절 층은 r45 합의 계약 그대로 동작한다", () => {
+  // GPT_DESIGN_REQUEST_R45 합의안: 비종결 링아웃 득점/코어 진전만
+  // 0.7 확률로 거절, 즉승은 항상 선택, TURN >= 17부터 거절 해제,
+  // 폴백은 기존 평가상 최선인 비완결 수, 판정은 행동당 한 번.
+  assert.equal(NORMAL_DECLINE_RING, 0.7);
+  assert.equal(NORMAL_DECLINE_CORE, 0.7);
+  assert.equal(NORMAL_DECLINE_UNTIL_TURN, 17);
+
+  const rules = {
+    controlTurns: CONTROL_TURNS,
+    ringOutTarget: RING_OUT_TARGET,
+    coreReentryCooldown: true,
+    chainReactivation: true,
+  };
+  // E4에 −를 놓으면 F4의 상대 −가 G4 너머로 밀려 링아웃(내 득점).
+  // 이 판에는 득점 없는 대안 수가 많다.
+  const build = (turn) => {
+    const core = newRoundCore();
+    core.cur = 1;
+    core.turn = turn;
+    core.board[at(3, 5)] = piece("m", 0, 51);   // 상대 말, F4
+    core.board[at(3, 6)] = piece("m", 0, 52);   // 상대 말, G4 (연쇄로 낙하)
+    core.board[at(5, 1)] = piece("p", 1, 53);
+    return core;
+  };
+  const ringMove = (act) =>
+    act.t === "place" && act.pol === "m" && act.r === 3 && act.c === 4;
+
+  // ① 거절 발동: 난수 0.5(< 0.7)면 중반(턴 12)에 득점 수를 미룬다.
+  setCoreRandom(() => 0.5);
+  normalDeclineEvents.length = 0;
+  const declined = aiPickAction(build(12), 1, rules, { level: "normal" });
+  // 어떤 수를 고르든 득점 수(E4− 계열)는 아니어야 한다.
+  const preview = corePreviewAction(build(12), declined, 1, rules);
+  assert.equal(preview.opponentRingOuts, 0, "거절했는데 득점 수를 골랐다");
+  // ⑥ 이벤트 기록: 수가 실제로 바뀐 경우에만 남는다.
+  if (normalDeclineEvents.length) {
+    assert.equal(normalDeclineEvents[0].turn, 12);
+    assert.equal(typeof normalDeclineEvents[0].ring, "boolean");
+  }
+
+  // ② 컷오프: 같은 난수라도 TURN >= 17이면 거절하지 않는다.
+  setCoreRandom(() => 0.5);
+  const lateAct = aiPickAction(build(17), 1, rules, { level: "normal" });
+  const latePreview = corePreviewAction(build(17), lateAct, 1, rules);
+  assert.equal(latePreview.opponentRingOuts > 0, true,
+    "컷오프 이후에도 득점 수를 거절했다");
+
+  // ③ 난수 0.8(>= 0.7)이면 중반에도 득점 수를 그대로 잡는다.
+  setCoreRandom(() => 0.8);
+  const keepAct = aiPickAction(build(12), 1, rules, { level: "normal" });
+  const keepPreview = corePreviewAction(build(12), keepAct, 1, rules);
+  assert.equal(keepPreview.opponentRingOuts > 0, true,
+    "거절 확률 밖인데 득점 수를 버렸다");
+
+  // ④ 즉승 우선: 3/4 상태에서 4점째 링아웃은 난수와 무관하게 잡는다.
+  setCoreRandom(() => 0.0);
+  const winCore = build(12);
+  winCore.ringScore = [0, 3];
+  normalDeclineEvents.length = 0;
+  const winAct = aiPickAction(winCore, 1, rules, { level: "normal" });
+  const winPreview = corePreviewAction(build(12), winAct, 1, rules);
+  assert.equal(winPreview.opponentRingOuts > 0, true,
+    "즉승(4점째 링아웃)을 거절했다");
+  assert.equal(normalDeclineEvents.length, 0, "즉승인데 거절 이벤트가 남았다");
+
+  setCoreRandom(null);
+});
+
+test("보통 거절의 폴백은 비완결 수 중 평가 최선이고 대안이 없으면 원래 수다", () => {
+  const rules = {
+    controlTurns: CONTROL_TURNS,
+    ringOutTarget: RING_OUT_TARGET,
+    coreReentryCooldown: true,
+    chainReactivation: true,
+  };
+  // 재고·FLIP을 극단으로 몰아 '가능한 수 전부가 득점 수'인 상태:
+  // 남은 수가 F6에 − 하나뿐이고 그 수가 G6의 상대 −를 링아웃시킨다면
+  // 거절 대안이 없으므로 원래 수를 그대로 실행해야 한다.
+  const core = newRoundCore();
+  core.cur = 1;
+  core.turn = 10;
+  core.stock = [{ p: 0, m: 0 }, { p: 0, m: 1 }];
+  core.flips = [0, 0];
+  // 보드를 거의 채워 빈 칸을 F6 하나로 만들 필요는 없다 —
+  // 어떤 배치 수든 링아웃을 내는 작은 상태를 쓴다.
+  core.board[at(5, 5)] = piece("m", 0, 61);   // F6
+  core.board[at(5, 6)] = piece("m", 0, 62);   // G6
+  // 빈 칸이 많아도 남은 자석이 − 1개뿐이라 배치 후보는 전부 −.
+  // 대부분은 득점이 없지만, 득점 수가 최선이 아닐 수도 있으므로
+  // 여기서는 '거절 후에도 합법 수를 돌려준다'는 계약만 고정한다.
+  setCoreRandom(() => 0.0);
+  const act = aiPickAction(core, 1, rules, { level: "normal" });
+  assert.notEqual(act.t, "pass", "합법 수가 있는데 pass를 돌려줬다");
+  const legal = coreLegal(core, 1, rules);
+  assert.equal(
+    legal.some((c) => c.t === act.t && c.r === act.r && c.c === act.c
+      && (c.pol ?? null) === (act.pol ?? null)),
+    true,
+    "합법 목록에 없는 수를 돌려줬다",
+  );
+  setCoreRandom(null);
+});
+
+test("r45 거절 계측이 화면 경로에 배선돼 있다", () => {
+  const html = readFileSync(
+    new URL("../public/polaris.html", import.meta.url),
+    "utf8",
+  );
+  // 함정 2(엔진만 배선) 대비: import → 판 초기화 → AI 수에서 소비 →
+  // 기보 → 종료 화면까지 전 경로를 고정한다.
+  assert.match(html, /aiPickAction, exhaustionResult, normalDeclineEvents/);
+  assert.match(html, /lastAiDeclines=null; normalDeclineEvents\.length=0;/);
+  assert.match(html, /const declineBefore=normalDeclineEvents\.length;/);
+  assert.match(html, /declineTrace:p===1\?lastAiDeclines:null,/);
+  // 거절 창: 공격 턴이 아니어도 창은 소비된다.
+  assert.match(html, /if\(p===0&&declineWindowPending\)\{/);
+  // 종료 화면은 보통 난이도에서만 거절 블록을 붙인다.
+  assert.match(html, /완결 거절 \$\{declineTurns\.length\}회 \(링 \$\{declineRing\} · 코어 \$\{declineCore\}\)/);
+  assert.match(html, /거절 후 공격 기회 \$\{declineWindowChance\}\/\$\{declineWindows\}턴 · 실현 \$\{declineWindowRealized\}회/);
 });

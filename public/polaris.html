@@ -753,8 +753,8 @@ import {
   applyForceMoves,
   coreApplyForceMoves, coreCooldownViolation, scoreRingOutMoves,
   coreLegal, coreApply, corePreviewAction, coreResolveControl,
-  aiPickAction, exhaustionResult
-} from './polaris-core.mjs?release=44';
+  aiPickAction, exhaustionResult, normalDeclineEvents
+} from './polaris-core.mjs?release=45';
 'use strict';
 const $=id=>document.getElementById(id);
 const AI_LEVEL_LABELS={easy:'쉬움',normal:'보통',hard:'어려움'};
@@ -765,7 +765,7 @@ const AI_THINK_DELAY={easy:400,normal:700,hard:900};
 // 빌드 식별자. 외부 리뷰가 매번 '어느 버전을 테스트했는지 리포트에 못 쓴다'고
 // 지적했다. 화면에 노출한다.
 // 아래 import의 ?release= 값과 반드시 같아야 하며 자동검사가 그걸 강제한다.
-const RELEASE='44';
+const RELEASE='45';
 const GAME_RULES={
   controlTurns:CONTROL_TURNS,
   ringOutTarget:RING_OUT_TARGET,
@@ -1080,6 +1080,10 @@ function newMatch(mode,aiLevel=selectedAiLevel){
   defenseWindow3Until=-1; conversions3=0;
   tacticalRealized=0; winContrib=0;
   attackTurns=0; markerTurns=0; markerFollowed=0; markerVisibleThisTurn=false;
+  declineRing=0; declineCore=0; declineTurns=[];
+  declineWindowPending=false;
+  declineWindows=0; declineWindowChance=0; declineWindowRealized=0;
+  lastAiDeclines=null; normalDeclineEvents.length=0;
   markerFollowCore=0; markerContribCore=0; markerFollowRing=0; markerContribRing=0;
   markerStageCount={count:0,axis:0,cells:0};
   markerPathMiss=0; markerPathHover=0; markerRevealPath=null;
@@ -1762,6 +1766,12 @@ const ATTACK_CELL_REVEAL_AFTER=2;   // 같은 턴 호버 헛짚음 기준
 const ATTACK_REVEAL_MISSES=2;
 // 공개율 지표용: 공격 기회가 있던 내 턴 수 / 마커가 보인 턴 수
 let attackTurns=0;
+// r45 완결 거절 계측 (합의 프로토콜의 추가 3항목):
+// 거절 발생 횟수(링/코어별)·발생 턴 · 거절 직후 사람 턴의 공격 기회/실현.
+let declineRing=0,declineCore=0,declineTurns=[];
+let declineWindowPending=false;
+let declineWindows=0,declineWindowChance=0,declineWindowRealized=0;
+let lastAiDeclines=null;
 let markerTurns=0;
 let markerFollowed=0;
 // ◎(코어 진입)와 ▸(링아웃)는 둘 다 기여지만 승리까지의 거리가 다를 수 있다.
@@ -2402,6 +2412,17 @@ function doAction(act){
         coreHoldOutcome={held,risky:coreHoldPending.risky};
         coreHoldPending=null;
       }
+      // 거절 직후의 사람 턴: 공격 기회가 생겼는가, 실현했는가.
+      // 공격 턴이 아니어도 창 자체는 소비된 것으로 센다.
+      if(p===0&&declineWindowPending){
+        declineWindows++;
+        if(attackAtMove.core||attackAtMove.ring) declineWindowChance++;
+        const gainedInWindow=S.ringScore[0]>(beforeState?.ringScore?.[0]??0);
+        const tookCoreInWindow=S.board[TI]?.owner===0
+          &&beforeState?.board?.[TI]?.owner!==0;
+        if(gainedInWindow||tookCoreInWindow) declineWindowRealized++;
+        declineWindowPending=false;
+      }
       if(p===0){ attackProbes.clear(); markerVisibleThisTurn=false; markerRevealPath=null; ringRiskProbes.clear(); }
       if(beforeState){
         matchLog.push({
@@ -2413,6 +2434,7 @@ function doAction(act){
           // 표시가 실행과 어긋나는지 기보만으로 재구성할 수 있어야 한다.
           markerCheck,
           missTrace,
+          declineTrace:p===1?lastAiDeclines:null,
           // 추종 ◎/▸의 후속 판세 상세는 기보에만 — 종료 화면은 요약값.
           ringFollow:ringFollowOutcome,
           coreHold:coreHoldOutcome,
@@ -2503,12 +2525,25 @@ function maybeAiTurn(){
   busy=true; renderAll(); setMsg('컴퓨터가 다음 수를 계산하고 있습니다.');
   setTimeout(()=>{
     if(aiToken!==actionGeneration||S.mode!=='ai'||S.cur!==1||S.over) return;
+    const declineBefore=normalDeclineEvents.length;
     const act=aiPickAction(cloneCore(S),1,{
       ...GAME_RULES
     },{
       level:S.aiLevel??'normal',
       onboarding:Boolean(S.onboarding)
     });
+    // 거절 이벤트는 이 자리에서 소비한다. 엔진에만 쌓이고 화면이 안 읽으면
+    // 검사는 초록인데 계측은 침묵하는 함정 2가 재현된다.
+    const newDeclines=normalDeclineEvents.slice(declineBefore);
+    if(newDeclines.length){
+      for(const d of newDeclines){
+        if(d.ring) declineRing++;
+        if(d.core) declineCore++;
+        declineTurns.push(d.turn);
+      }
+      declineWindowPending=true;
+      lastAiDeclines=newDeclines;
+    }else lastAiDeclines=null;
     busy=false;
     if(act.t==='pass'){
       autoPass(); return;
@@ -2590,6 +2625,11 @@ function matchSummaryText(){
         +`\n▸ 기여 ${markerContribRing}/${markerFollowRing} · 역풍 ${markerRingBackfire}`:'')
       // 계약 §4 요약형: 노출 T · 회피 M/U · 위험 추종 후 낙하 L/K.
       +`\n링아웃 위험 ${ringExposedTurns}턴 · 회피 ${ringSafeChoices}/${ringAvoidableTurns} · 위험 추종 후 낙하 ${ringRiskyFell}/${ringRiskyChoices}`
+      +(S.aiLevel==='normal'
+        ?`\n완결 거절 ${declineTurns.length}회 (링 ${declineRing} · 코어 ${declineCore})`
+        +(declineTurns.length?` · 턴 ${declineTurns.join(',')}`:'')
+        +` · 거절 후 공격 기회 ${declineWindowChance}/${declineWindows}턴 · 실현 ${declineWindowRealized}회`
+        :'')
       :'')
     +`\n방어 힌트 ${DEFENSE_HINT_LABELS[defenseHint]}`;
 }
