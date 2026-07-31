@@ -754,7 +754,7 @@ import {
   coreApplyForceMoves, coreCooldownViolation, scoreRingOutMoves,
   coreLegal, coreApply, corePreviewAction, coreResolveControl,
   aiPickAction, exhaustionResult
-} from './polaris-core.mjs?release=43';
+} from './polaris-core.mjs?release=44';
 'use strict';
 const $=id=>document.getElementById(id);
 const AI_LEVEL_LABELS={easy:'쉬움',normal:'보통',hard:'어려움'};
@@ -765,7 +765,7 @@ const AI_THINK_DELAY={easy:400,normal:700,hard:900};
 // 빌드 식별자. 외부 리뷰가 매번 '어느 버전을 테스트했는지 리포트에 못 쓴다'고
 // 지적했다. 화면에 노출한다.
 // 아래 import의 ?release= 값과 반드시 같아야 하며 자동검사가 그걸 강제한다.
-const RELEASE='43';
+const RELEASE='44';
 const GAME_RULES={
   controlTurns:CONTROL_TURNS,
   ringOutTarget:RING_OUT_TARGET,
@@ -1853,6 +1853,11 @@ function computeRingRisk(){
     if(applied.rejected) continue;
     // 이 수로 게임이 즉시 끝나면 위험 계산에서 제외한다(계약).
     if(sim.ringScore[0]>=RING_OUT_TARGET||sim.ringScore[1]>=RING_OUT_TARGET) continue;
+    // r42 보통 평가 정의 교정: 이번 수 자체로 내 말이 떨어지는 행동은
+    // '안전'에 넣지 않는다. 상태줄 안전 개수가 실제로 고를 만한 수를
+    // 과대평가했다("안전이 남아 있는데 고를 수가 없는 국면").
+    // 즉시 낙하 경고 자체는 미리보기(⚠ 내 자석 N개 RING OUT)가 담당한다.
+    const selfDrop=applied.moves.some(mv=>mv.removed&&mv.owner===0);
     let riskyReplies=0,totalReplies=0;
     const exposed=new Set();
     for(const reply of coreLegal(sim,1,GAME_RULES)){
@@ -1862,9 +1867,10 @@ function computeRingRisk(){
       const falls=result.moves.filter(mv=>mv.removed&&mv.owner===0);
       if(falls.length){ riskyReplies++; falls.forEach(mv=>exposed.add(mv.id)); }
     }
-    const entry={risky:riskyReplies>0,riskyReplies,totalReplies,exposedIds:[...exposed]};
+    const entry={risky:riskyReplies>0,riskyReplies,totalReplies,selfDrop,exposedIds:[...exposed]};
     byKey.set(ringRiskKey(action),entry);
-    if(entry.risky) riskyCount++; else safeCount++;
+    if(entry.risky) riskyCount++;
+    else if(!selfDrop) safeCount++;
   }
   ringRisk={byKey,safeCount,riskyCount,turn:S.turn,cur:S.cur};
   return ringRisk;
@@ -2002,7 +2008,8 @@ function renderRingSafeCells(){
   if(!risk||!risk.riskyCount||!risk.safeCount) return;
   if(ringRiskProbes.size<RING_RISK_REVEAL_AFTER) return;
   for(const [key,entry] of risk.byKey){
-    if(entry.risky) continue;
+    // 즉시 자기 낙하 수는 안전 테두리를 받지 못한다(정의 교정).
+    if(entry.risky||entry.selfDrop) continue;
     const [t,rc,pol]=key.split(':');
     // 위험은 행동 쌍에 붙는다 — 현재 모드의 행동만 표시(B7 교훈).
     if(uiMode==='f'?t!=='flip':!(t==='place'&&pol===uiMode)) continue;
@@ -2353,11 +2360,13 @@ function doAction(act){
         if(ringRiskAtMove?.risky){
           ringRiskyChoices++;
           ringRiskPending=true;
-        }else if(avoidable){
+        }else if(avoidable&&!ringRiskAtMove?.selfDrop){
+          // 즉시 자기 낙하 수는 '안전 선택'으로 세지 않는다(정의 교정).
           ringSafeChoices++;
         }
         ringRiskTrace={
           atMove:!!ringRiskAtMove?.risky,
+          selfDrop:!!ringRiskAtMove?.selfDrop,
           riskyReplies:ringRiskAtMove?.riskyReplies??0,
           totalReplies:ringRiskAtMove?.totalReplies??0,
           exposedIds:ringRiskAtMove?.exposedIds??[],

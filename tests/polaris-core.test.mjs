@@ -2206,8 +2206,8 @@ test("다음 상대 수 링아웃 위험은 행동 쌍 기준으로 판정하고
   // 위험은 칸이 아니라 행동 쌍(칸, 극성/FLIP)에 붙는다(B7 교훈).
   assert.match(html, /const ringRiskKey=act=>`\$\{act\.t\}:\$\{act\.r\},\$\{act\.c\}:\$\{act\.pol\?\?'f'\}`;/);
   // 표시 반전: 측정에서 턴당 위험 행동 중앙값 48개 — 위험을 그리면 도배다.
-  // 소수인 안전 행동만 테두리로 표시한다.
-  assert.match(html, /if\(entry\.risky\) continue;/);
+  // 소수인 안전 행동만 테두리로 표시한다(즉시 자기 낙하 수 제외 — r44).
+  assert.match(html, /if\(entry\.risky\|\|entry\.selfDrop\) continue;/);
   // 회피 불가면 칸을 덮지 않고 전역 문구만 남긴다(계약 예외).
   assert.match(html, /if\(!risk\|\|!risk\.riskyCount\|\|!risk\.safeCount\) return;/);
   assert.match(html, /'다음 상대 수 링아웃 위험 · 회피 불가'/);
@@ -2292,6 +2292,41 @@ test("탭 첫 미리보기는 경고를 덮어쓰지 않고 안내를 뒤에 잇
   assert.match(html, /\$\{previewText\} · 한 번 더 탭하면 실행됩니다\./);
   // 안내문 단독으로 setMsg를 덮어쓰는 옛 경로가 남아 있으면 안 된다.
   assert.doesNotMatch(html, /onCellHover\(i\);\n\s*setMsg\(S\.onboarding/);
+});
+
+test("즉시 자기 낙하 수는 '안전 행동'에서 제외된다", () => {
+  const html = readFileSync(
+    new URL("../public/polaris.html", import.meta.url),
+    "utf8",
+  );
+  // r42 보통 평가 정의 결함: '안전'이 다음 상대 응수만 봐서, 이번 수
+  // 자체로 내 말이 떨어지는 수가 안전으로 집계·표시됐다("안전이 남아
+  // 있는데 고를 수가 없는 국면"). 집계·테두리·안전 선택 카운터 전부에서
+  // 제외한다. 즉시 낙하 경고는 미리보기(⚠ 내 자석 N개 RING OUT) 담당.
+  assert.match(html, /const selfDrop=applied\.moves\.some\(mv=>mv\.removed&&mv\.owner===0\);/);
+  assert.match(html, /if\(entry\.risky\) riskyCount\+\+;\n\s*else if\(!selfDrop\) safeCount\+\+;/);
+  assert.match(html, /if\(entry\.risky\|\|entry\.selfDrop\) continue;/);
+  assert.match(html, /else if\(avoidable&&!ringRiskAtMove\?\.selfDrop\)\{/);
+  assert.match(html, /selfDrop:!!ringRiskAtMove\?\.selfDrop,/);
+
+  // 분류 전제 계약: 모서리 앞 내 말 옆에 같은 극을 놓으면 이번 수로
+  // 그 말이 즉시 떨어진다 — 이런 수는 안전일 수 없다.
+  const rules = {
+    controlTurns: CONTROL_TURNS,
+    ringOutTarget: RING_OUT_TARGET,
+    coreReentryCooldown: true,
+    chainReactivation: true,
+  };
+  const core = newRoundCore();
+  core.cur = 0;
+  core.board[at(6, 3)] = piece("p", 0, 70); // D7 — 아래 모서리의 내 +
+  const sim = cloneCore(core);
+  const applied = coreApply(sim, { t: "place", pol: "p", r: 5, c: 3 }, 0, rules);
+  assert.equal(
+    applied.moves.some((mv) => mv.removed && mv.owner === 0),
+    true,
+    "즉시 자기 낙하가 발생해야 하는 배치에서 낙하가 없다",
+  );
 });
 
 test("보드에 A1~G7 좌표 표기가 있고 cellName과 같은 매핑이다", () => {
