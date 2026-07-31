@@ -2275,6 +2275,25 @@ test("링아웃 위험 판정 계약 — 방치는 위험, 상대 응수가 없�
     "상대 응수가 없는데 위험으로 판정했다");
 });
 
+test("탭 첫 미리보기는 경고를 덮어쓰지 않고 안내를 뒤에 잇는다", () => {
+  const html = readFileSync(
+    new URL("../public/polaris.html", import.meta.url),
+    "utf8",
+  );
+  // r41 평가 1판 E7+·G5+: 첫 탭 안내문이 previewMessage의 경고(다음 상대
+  // 수 링아웃 위험·즉시 낙하·코어 상실)를 통째로 덮어써서 탭 조작에서는
+  // 실행 전에 경고가 한 번도 보이지 않았다. 종료 계측은 정확했으므로
+  // 계산이 아니라 문구 갱신 순서의 결함이다.
+  // onCellHover가 미리보기 문구를 돌려주고, 탭 분기는 그 문구 뒤에
+  // 안내를 잇는다.
+  assert.match(html, /const previewText=previewMessage\(preview,\{t:'place',pol,r,c\}\);\n\s*setMsg\(previewText\);/);
+  assert.match(html, /const previewText=previewMessage\(preview,\{t:'flip',r,c\}\);\n\s*setMsg\(previewText\);/);
+  assert.match(html, /const previewText=onCellHover\(i\);/);
+  assert.match(html, /\$\{previewText\} · 한 번 더 탭하면 실행됩니다\./);
+  // 안내문 단독으로 setMsg를 덮어쓰는 옛 경로가 남아 있으면 안 된다.
+  assert.doesNotMatch(html, /onCellHover\(i\);\n\s*setMsg\(S\.onboarding/);
+});
+
 test("극성 불일치 분류는 순수 함수로 분리돼 시나리오를 직접 실행할 수 있다", () => {
   const html = readFileSync(
     new URL("../public/polaris.html", import.meta.url),

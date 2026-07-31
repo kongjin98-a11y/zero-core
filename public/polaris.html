@@ -741,7 +741,7 @@ import {
   coreApplyForceMoves, coreCooldownViolation, scoreRingOutMoves,
   coreLegal, coreApply, corePreviewAction, coreResolveControl,
   aiPickAction, exhaustionResult
-} from './polaris-core.mjs?release=41';
+} from './polaris-core.mjs?release=42';
 'use strict';
 const $=id=>document.getElementById(id);
 const AI_LEVEL_LABELS={easy:'쉬움',normal:'보통',hard:'어려움'};
@@ -752,7 +752,7 @@ const AI_THINK_DELAY={easy:400,normal:700,hard:900};
 // 빌드 식별자. 외부 리뷰가 매번 '어느 버전을 테스트했는지 리포트에 못 쓴다'고
 // 지적했다. 화면에 노출한다.
 // 아래 import의 ?release= 값과 반드시 같아야 하며 자동검사가 그걸 강제한다.
-const RELEASE='41';
+const RELEASE='42';
 const GAME_RULES={
   controlTurns:CONTROL_TURNS,
   ringOutTarget:RING_OUT_TARGET,
@@ -1556,7 +1556,8 @@ function onCellHover(i){
     );
     preview.probeKey=i;
     drawArrows(preview.moves);
-    setMsg(previewMessage(preview,{t:'place',pol,r,c}));
+    const previewText=previewMessage(preview,{t:'place',pol,r,c});
+    setMsg(previewText);
     // 공격 기회가 있는 턴에 그렇지 않은 칸을 훑으면 센다.
     if((attackChance.core||attackChance.ring)
       &&preview.next.board[TI]?.owner!==S.cur
@@ -1568,6 +1569,7 @@ function onCellHover(i){
     renderDefenseCells();
     renderAttackCells();
     renderRingSafeCells();
+    return previewText;
   }else if(uiMode==='f'){
     const x=S.board[i];
     if(i===TI||!x||x.owner!==S.cur||S.flips[S.cur]<1) return;
@@ -1580,9 +1582,11 @@ function onCellHover(i){
       GAME_RULES
     );
     drawArrows(preview.moves);
-    setMsg(previewMessage(preview,{t:'flip',r,c}));
+    const previewText=previewMessage(preview,{t:'flip',r,c});
+    setMsg(previewText);
     ringRiskProbes.add(`f:${i}`);
     renderRingSafeCells();
+    return previewText;
   }
 }
 
@@ -2094,10 +2098,15 @@ function onCellClick(i){
     clearPending();
     pendingCell=i;
     document.querySelector(`.cell[data-i="${i}"]`)?.classList.add('tap-preview');
-    onCellHover(i);
-    setMsg(S.onboarding&&S.turn===1&&S.cur===0
-      ?'첫 실전 도움 적용 · 미리보기 · 같은 칸을 한 번 더 탭하면 실행됩니다.'
-      :'미리보기 · 같은 칸을 한 번 더 탭하면 실행됩니다.');
+    // r41 평가 1판 E7+·G5+: 첫 탭 안내문이 미리보기 경고를 통째로
+    // 덮어써서, 탭 조작에서는 위험·낙하·코어 경고가 실행 전에 한 번도
+    // 보이지 않았다. 경고를 앞에 두고 안내를 뒤에 잇는다.
+    const previewText=onCellHover(i);
+    setMsg(previewText
+      ?`${previewText} · 한 번 더 탭하면 실행됩니다.`
+      :(S.onboarding&&S.turn===1&&S.cur===0
+        ?'첫 실전 도움 적용 · 미리보기 · 같은 칸을 한 번 더 탭하면 실행됩니다.'
+        :'미리보기 · 같은 칸을 한 번 더 탭하면 실행됩니다.'));
     return;
   }
   clearPending();
