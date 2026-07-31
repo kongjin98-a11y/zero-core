@@ -2751,3 +2751,18 @@ test("r47 폴백은 창 후보 여러 개 중에서 고르되 전부 창을 남�
   // 강제하지 않는다 — 계약은 '창을 남긴다'까지다.
   setCoreRandom(null);
 });
+
+test("r48 리플레이가 내 공격 직후의 AI 재대응을 강조한다", () => {
+  const html = readFileSync(
+    new URL("../public/polaris.html", import.meta.url),
+    "utf8",
+  );
+  // r47 어려움 평가: 정보 계층은 '현재 수'까지만 정확하고 "막은 다음
+  // 무엇이 터지는지"(3수 재대응)를 못 가르친다 — 학습 다리 1단계로
+  // 공격 실현 직후의 AI 응수를 기보에서 강조하고 손실을 적는다.
+  assert.match(html, /prevEntry\.missTrace\?\.tactical\|\|prevEntry\.missTrace\?\.contributes/);
+  assert.match(html, /⚡ 재대응 — \$\{prevEntry\.turn\}턴 내 공격에 대한 응수/);
+  assert.match(html, /내 말 낙하 \$\{myLost\}/);
+  // 종료 화면이 리플레이로 유도한다.
+  assert.match(html, /재대응 \$\{countCounterHighlights\(\)\}곳/);
+});

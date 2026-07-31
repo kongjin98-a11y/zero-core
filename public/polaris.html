@@ -754,7 +754,7 @@ import {
   coreApplyForceMoves, coreCooldownViolation, scoreRingOutMoves,
   coreLegal, coreApply, corePreviewAction, coreResolveControl,
   aiPickAction, exhaustionResult, normalDeclineEvents
-} from './polaris-core.mjs?release=47';
+} from './polaris-core.mjs?release=48';
 'use strict';
 const $=id=>document.getElementById(id);
 const AI_LEVEL_LABELS={easy:'쉬움',normal:'보통',hard:'어려움'};
@@ -765,7 +765,7 @@ const AI_THINK_DELAY={easy:400,normal:700,hard:900};
 // 빌드 식별자. 외부 리뷰가 매번 '어느 버전을 테스트했는지 리포트에 못 쓴다'고
 // 지적했다. 화면에 노출한다.
 // 아래 import의 ?release= 값과 반드시 같아야 하며 자동검사가 그걸 강제한다.
-const RELEASE='47';
+const RELEASE='48';
 const GAME_RULES={
   controlTurns:CONTROL_TURNS,
   ringOutTarget:RING_OUT_TARGET,
@@ -1026,8 +1026,29 @@ function showReplayStep(){
     ?`<br><span class="replay-hint">마지막 방어 기회 · 가능했던 예시 `
       +coreDefenseChance.defenses.join(' / ')+'</span>'
     :'';
+  // 어려움 평가(r47): "막은 다음 무엇이 터지는지"를 안 가르친다는 지적.
+  // 내 공격이 실현된 직전 수에 대한 AI의 응수를 강조하고 무엇을 잃었는지
+  // 적는다 — 3수 재대응을 기보에서 배우게 하는 학습 다리 1단계.
+  let counterText='';
+  if(entry.player===1&&replayIndex>0){
+    const prevEntry=matchLog[replayIndex-1];
+    if(prevEntry?.player===0
+      &&(prevEntry.missTrace?.tactical||prevEntry.missTrace?.contributes)){
+      const myLost=entry.moves.filter(mv=>mv.removed&&mv.owner===0).length;
+      const tookCore=entry.after?.board?.[TI]?.owner===1
+        &&entry.before?.board?.[TI]?.owner!==1;
+      const pushedMine=entry.moves.some(mv=>mv.owner===0);
+      const parts=[
+        myLost?`내 말 낙하 ${myLost}`:'',
+        tookCore?'코어 진입':'',
+        !myLost&&!tookCore&&pushedMine?'내 말 밀어냄':''
+      ].filter(Boolean);
+      counterText=`<br><span class="replay-hint">⚡ 재대응 — ${prevEntry.turn}턴 내 공격에 대한 응수`
+        +(parts.length?` · ${parts.join(' · ')}`:'')+'</span>';
+    }
+  }
   $('replayMove').innerHTML=`${entry.turn}턴 · <b>${entry.text}</b>${decisive}<br>${detail}`
-    +(path?`<br>${path}`:'')+missed;
+    +(path?`<br>${path}`:'')+counterText+missed;
   $('replayPrev').disabled=replayIndex<=0;
   $('replayFirst').disabled=replayIndex<=0;
   $('replayNext').disabled=replayIndex>=matchLog.length-1;
@@ -2593,6 +2614,15 @@ function clearFinishSignals(){
   clearArrows();
   removeGhost();
 }
+function countCounterHighlights(){
+  let count=0;
+  for(let i=1;i<matchLog.length;i++){
+    const entry=matchLog[i],prevEntry=matchLog[i-1];
+    if(entry.player===1&&prevEntry.player===0
+      &&(prevEntry.missTrace?.tactical||prevEntry.missTrace?.contributes)) count++;
+  }
+  return count;
+}
 function matchSummaryText(){
   if(!S) return '';
   const used=side=>({
@@ -2628,6 +2658,9 @@ function matchSummaryText(){
         +`\n▸ 기여 ${markerContribRing}/${markerFollowRing} · 역풍 ${markerRingBackfire}`:'')
       // 계약 §4 요약형: 노출 T · 회피 M/U · 위험 추종 후 낙하 L/K.
       +`\n링아웃 위험 ${ringExposedTurns}턴 · 회피 ${ringSafeChoices}/${ringAvoidableTurns} · 위험 추종 후 낙하 ${ringRiskyFell}/${ringRiskyChoices}`
+      +(countCounterHighlights()
+        ?`\n재대응 ${countCounterHighlights()}곳 — 리플레이의 ⚡가 내 공격 직후 응수를 짚는다`
+        :'')
       +(S.aiLevel==='normal'
         ?`\n완결 거절 ${declineTurns.length}회 (링 ${declineRing} · 코어 ${declineCore})`
         +(declineTurns.length?` · 턴 ${declineTurns.join(',')}`:'')
