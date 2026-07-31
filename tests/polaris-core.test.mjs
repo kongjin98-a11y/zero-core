@@ -2074,10 +2074,10 @@ test("추종 ▸ 직후 상대 턴의 역링아웃을 역풍으로 센다", () =
   // r36에서 ▸ 기여 6/6인데 그 판 다섯을 전부 상대 RING OUT 4점으로 졌고,
   // r38 B3에서 실제 역풍 1건이 실증됐다(G1 ▸+ 득점 직후 같은 말 낙하).
   // 실행 말 id를 들고 있다가 상대 행동의 실제 낙하 목록으로 판정한다.
-  assert.match(html, /ringFollowPending=\{id:actPieceId\};/);
+  assert.match(html, /ringFollowPending=\{id:actPieceId,/);
   assert.match(html, /const myLost=applied\.filter\(mv=>mv\.removed&&mv\.owner===0\);/);
-  assert.match(html, /if\(myLost\.length\) markerRingBackfire\+\+;/);
-  assert.match(html, /▸ 역풍 \$\{markerRingBackfire\}/);
+  assert.match(html, /if\(ringFollowOutcome\.backfire\) markerRingBackfire\+\+;/);
+  assert.match(html, /· 역풍 \$\{markerRingBackfire\}/);
   // 새 판에서는 이월되지 않는다.
   assert.match(html, /markerRingBackfire=0; ringFollowPending=null;/);
 });
@@ -2090,11 +2090,40 @@ test("▸ 역풍 상세와 ◎ 유지 상세는 기보에 남고 종료 화면�
   // r38 평가자 제안 2: 득점 말 자신이 떨어졌는지/다른 말인지/순점수를
   // 분해하되, 종료 화면 복잡도를 늘리지 말고 기보에만 남긴다.
   // B3의 G1 ▸+는 '득점 후 같은 말 즉시 손실, 순점수 0'으로 잡혀야 한다.
-  assert.match(html, /scoringPieceLost:myLost\.some\(mv=>mv\.id===ringFollowPending\.id\)/);
-  assert.match(html, /otherPieceLost:myLost\.some\(mv=>mv\.id!==ringFollowPending\.id\)/);
-  assert.match(html, /net:applied\.filter\(mv=>mv\.removed&&mv\.owner===1\)\.length-myLost\.length/);
+  assert.match(html, /scoringPieceLost:myLost\.some\(mv=>mv\.id===pending\.id\)/);
+  assert.match(html, /otherPieceLost:myLost\.some\(mv=>mv\.id!==pending\.id\)/);
+  // 순점수는 교환 전체 기준(내 ▸ 수의 득점 포함) — r39 평가자 정의 교정.
+  assert.match(html, /net:pending\.gained\+oppLost-myLost\.length/);
   assert.match(html, /ringFollow:ringFollowOutcome,/);
   assert.match(html, /coreHold:coreHoldOutcome,/);
+
+  // G1 합성 사례(r39 평가자 권장): 실전 역풍을 기다리지 않고 분해 값을
+  // 직접 단언한다. B3 G1 ▸+ = 득점 1 · 같은 말 즉시 손실 · 순점수 0.
+  const src = html.match(
+    /function analyzeRingFollow\(applied,pending\)\{[\s\S]*?\n\}/,
+  )?.[0];
+  assert.ok(src, "analyzeRingFollow 함수를 찾을 수 없다");
+  const analyze = new Function(`${src}; return analyzeRingFollow;`)();
+  assert.deepEqual(
+    analyze(
+      [{ removed: true, owner: 0, id: 7, fr: 6, fc: 0, tr: 7, tc: 0 }],
+      { id: 7, gained: 1 },
+    ),
+    { backfire: true, scoringPieceLost: true, otherPieceLost: false, net: 0 },
+  );
+  // 다른 말 손실 + 상대 자멸 혼합: 득점 1 − 내 다른 말 1 + 상대 1 = +1.
+  assert.deepEqual(
+    analyze(
+      [{ removed: true, owner: 0, id: 9 }, { removed: true, owner: 1, id: 20 }],
+      { id: 7, gained: 1 },
+    ),
+    { backfire: true, scoringPieceLost: false, otherPieceLost: true, net: 1 },
+  );
+  // 역풍 없음: 낙하가 전혀 없으면 순점수는 득점 그대로.
+  assert.deepEqual(
+    analyze([], { id: 7, gained: 1 }),
+    { backfire: false, scoringPieceLost: false, otherPieceLost: false, net: 1 },
+  );
 });
 
 test("◎ 유지 — 추종 진입이 다음 상대 행동까지 남았는지 같은 말 기준으로 센다", () => {
@@ -2105,12 +2134,63 @@ test("◎ 유지 — 추종 진입이 다음 상대 행동까지 남았는지 �
   // r38 평가자 최우선 제안: '정확한 진입'과 '유지되는 진입'은 다르다.
   // B3에서 ◎ 4/4 정확인데 진입 직후 계속 밀려나 패배했다.
   // 분모는 실제 진입이 일어난 추종 ◎만, 판정은 말 id 동일성 기준.
-  assert.match(html, /if\(enteredCore&&S\.board\[TI\]\?\.owner===0\)\{\n\s*coreHoldPending=\{id:S\.board\[TI\]\.id\};/);
+  assert.match(html, /if\(enteredCore&&S\.board\[TI\]\?\.owner===0\)\{\n\s*coreHoldPending=\{id:S\.board\[TI\]\.id,risky:markerCheck\.risky===true\};/);
   assert.match(html, /const held=S\.board\[TI\]\?\.owner===0&&S\.board\[TI\]\?\.id===coreHoldPending\.id;/);
   assert.match(html, /if\(held\) markerCoreHold\+\+; else markerCoreLost\+\+;/);
   assert.match(html, /유지 \$\{markerCoreHold\}\/\$\{markerCoreHold\+markerCoreLost\}/);
   // 새 판에서는 이월되지 않는다.
   assert.match(html, /markerCoreHold=0; markerCoreLost=0; coreHoldPending=null;/);
+});
+
+test("◎ 유지 위험은 배지로만 표시하고 안전/위험 유지를 분해해 센다", () => {
+  const html = readFileSync(
+    new URL("../public/polaris.html", import.meta.url),
+    "utf8",
+  );
+  // r39 기준선 유지 0/5. 계산·공개는 그대로 두고 '진입 직후 상대 한 수에
+  // 빼앗기는가'만 ⚠ 배지로 알린다(평가자 합의 실험). 마크 텍스트에 섞으면
+  // 극성 분류(endsWith)와 자가 점검이 깨지므로 클래스로만 표시한다.
+  assert.match(html, /function coreEntryAtRisk\(nextCore\)\{/);
+  assert.match(html, /if\(entersCore&&me===0&&coreEntryAtRisk\(preview\.next\)\) riskCells\.add\(key\);/);
+  assert.match(html, /if\(riskCells\.has\(key\)\) cell\.classList\.add\('attack-risk'\);/);
+  assert.match(html, /\.cell\.attack-cell\.attack-risk::before\{/);
+  // 마크 텍스트는 불변이다.
+  assert.match(html, /marks\.get\(key\)\.add\(\(entersCore\?'◎':'▸'\)\+mark\);/);
+  // 실행 순간 위험을 재계산해 유지 분해로 잇는다 — 안전 표시가 실제로
+  // 더 잘 유지되는지가 이 실험의 판정 지표다.
+  assert.match(html, /markerCheck\.risky=coreEntryAtRisk\(fresh\.next\)/);
+  assert.match(html, /const bucket=coreHoldPending\.risky\?markerHoldRisky:markerHoldSafe;/);
+  assert.match(html, /안전표시 \$\{markerHoldSafe\.held\}\/\$\{markerHoldSafe\.total\}/);
+  assert.match(html, /위험표시 \$\{markerHoldRisky\.held\}\/\$\{markerHoldRisky\.total\}/);
+  assert.match(html, /markerHoldSafe=\{held:0,total:0\}; markerHoldRisky=\{held:0,total:0\};/);
+
+  // 위험 판정 계약(화면 함수와 같은 필터): 코어의 내 말을 상대가 한 수로
+  // 밀어낼 수 있으면 위험, 상대에게 합법 수가 없으면 위험 아님.
+  const rules = {
+    controlTurns: CONTROL_TURNS,
+    ringOutTarget: RING_OUT_TARGET,
+    coreReentryCooldown: true,
+    chainReactivation: true,
+  };
+  const atRisk = (core) => {
+    if (core.board[TI]?.owner !== 0) return false;
+    for (const reply of coreLegal(core, 1, rules)) {
+      const sim = cloneCore(core);
+      coreApply(sim, reply, 1, rules);
+      if (sim.board[TI]?.owner !== 0) return true;
+    }
+    return false;
+  };
+  const entered = newRoundCore();
+  entered.cur = 1;
+  entered.board[TI] = piece("p", 0, 50);
+  assert.equal(atRisk(entered), true,
+    "인접 배치로 밀어낼 수 있는데 위험이 아니라고 판정했다");
+  const sealed = cloneCore(entered);
+  sealed.stock[1] = { p: 0, m: 0 };
+  sealed.flips[1] = 0;
+  assert.equal(atRisk(sealed), false,
+    "상대에게 합법 수가 없는데 위험으로 판정했다");
 });
 
 test("극성 불일치 분류는 순수 함수로 분리돼 시나리오를 직접 실행할 수 있다", () => {

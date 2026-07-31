@@ -103,6 +103,13 @@
     font-size:10px; font-weight:900; color:rgba(250,205,120,.95);
     pointer-events:none;
   }
+  /* ◎ 유지 위험 배지. 마크 텍스트와 분리해 두어야 극성 분류가 안 깨진다.
+     r39 기준선 유지 0/5 — 진입 직후 상대 한 수에 빼앗기는 ◎를 알린다. */
+  .cell.attack-cell.attack-risk::before{
+    content:'⚠'; position:absolute; right:2px; top:0; z-index:7;
+    font-size:9px; color:#ffb84d; pointer-events:none;
+    text-shadow:0 0 5px rgba(255,184,77,.6);
+  }
   .cell.defense-cell::after{
     content:attr(data-defense-mark);
     position:absolute; right:3px; bottom:1px; z-index:7;
@@ -723,7 +730,7 @@ import {
   coreApplyForceMoves, coreCooldownViolation, scoreRingOutMoves,
   coreLegal, coreApply, corePreviewAction, coreResolveControl,
   aiPickAction, exhaustionResult
-} from './polaris-core.mjs?release=39';
+} from './polaris-core.mjs?release=40';
 'use strict';
 const $=id=>document.getElementById(id);
 const AI_LEVEL_LABELS={easy:'쉬움',normal:'보통',hard:'어려움'};
@@ -734,7 +741,7 @@ const AI_THINK_DELAY={easy:400,normal:700,hard:900};
 // 빌드 식별자. 외부 리뷰가 매번 '어느 버전을 테스트했는지 리포트에 못 쓴다'고
 // 지적했다. 화면에 노출한다.
 // 아래 import의 ?release= 값과 반드시 같아야 하며 자동검사가 그걸 강제한다.
-const RELEASE='39';
+const RELEASE='40';
 const GAME_RULES={
   controlTurns:CONTROL_TURNS,
   ringOutTarget:RING_OUT_TARGET,
@@ -1055,6 +1062,7 @@ function newMatch(mode,aiLevel=selectedAiLevel){
   markerIgnored=0; markerFlash=0; markerExecFail=0; markerPolMismatch=0;
   markerRingBackfire=0; ringFollowPending=null;
   markerCoreHold=0; markerCoreLost=0; coreHoldPending=null;
+  markerHoldSafe={held:0,total:0}; markerHoldRisky={held:0,total:0};
   matchLog=[];
   attackProbes.clear();
   attackMisses=0;
@@ -1725,7 +1733,37 @@ let ringFollowPending=null;   // {id} — 추종 ▸를 실행한 말
 // 행동까지 코어에 남았는가. B3에서 ◎ 4/4로 정확했는데 진입 직후 계속
 // 밀려나 패배 — '정확한 진입'과 '유지되는 진입'은 다른 지표다.
 let markerCoreHold=0,markerCoreLost=0;
-let coreHoldPending=null;     // {id} — 추종 ◎로 코어에 들어간 말
+let coreHoldPending=null;     // {id,risky} — 추종 ◎로 코어에 들어간 말
+// r39 기준선: 유지 0/5 — 정확한 진입 전부가 다음 배치 한 수에 밀려났다.
+// 실험(평가자 합의): 계산·공개는 그대로 두고 위험만 표시하고, 안전
+// 표시가 실제로 더 잘 유지되는지를 분해 계측한다.
+let markerHoldSafe={held:0,total:0};
+let markerHoldRisky={held:0,total:0};
+// ◎ 후보의 유지 위험: 이 수로 코어에 들어간 직후, 상대의 다음 한 수가
+// 코어 소유를 빼앗을 수 있는가. 판정은 소유자 기준 근사 — 내 다른 말이
+// 밀려 들어와 소유가 유지되는 희귀 사례는 위험 아님으로 본다.
+function coreEntryAtRisk(nextCore){
+  if(nextCore.board[TI]?.owner!==0) return false;
+  for(const reply of coreLegal(nextCore,1,GAME_RULES)){
+    const sim=cloneCore(nextCore);
+    coreApply(sim,reply,1,GAME_RULES);
+    if(sim.board[TI]?.owner!==0) return true;
+  }
+  return false;
+}
+// 추종 ▸ 직후 상대 행동의 결산. 순수 함수로 분리해 자동검사가 G1 사례
+// (득점 1 · 같은 말 즉시 손실 · 순점수 0)를 직접 실행한다.
+// 순점수는 '내 ▸ 수의 득점'과 '직후 상대 행동의 양쪽 낙하'를 합친
+// 교환 전체 기준이다(r39 평가자 정의 교정).
+function analyzeRingFollow(applied,pending){
+  const myLost=applied.filter(mv=>mv.removed&&mv.owner===0);
+  const oppLost=applied.filter(mv=>mv.removed&&mv.owner===1).length;
+  return {
+    backfire:myLost.length>0,
+    scoringPieceLost:myLost.some(mv=>mv.id===pending.id),
+    otherPieceLost:myLost.some(mv=>mv.id!==pending.id),
+    net:pending.gained+oppLost-myLost.length};
+}
 // B7 유형(마커 칸 CORE LOCK 거부) 분류. 순수 함수로 분리해 자동검사가
 // 직접 실행한다 — 자연 발동을 기다리지 않는다(평가자 제안 5).
 function classifyMarkerRejection(shownMark,polMark){
@@ -1798,7 +1836,7 @@ function captureCoreDefenseChance(coreOwner){
 // 공격 기회가 있는데 그렇지 않은 칸을 세 번 훑으면 공격 가능한 칸을 표시한다.
 function renderAttackCells(){
   document.querySelectorAll('.cell.attack-cell').forEach(cell=>{
-    cell.classList.remove('attack-cell');
+    cell.classList.remove('attack-cell','attack-risk');
     delete cell.dataset.attackMark;
   });
   if(defenseHint!=='cells') return;
@@ -1809,6 +1847,7 @@ function renderAttackCells(){
   if(!attackChance.core&&!attackChance.ring) return;
   const me=S.cur;
   const marks=new Map();
+  const riskCells=new Set();
   for(const action of coreLegal(S,me,GAME_RULES)){
     const preview=corePreviewAction(S,action,me,GAME_RULES);
     if(preview.rejected||preview.ownRingOuts>0) continue;
@@ -1820,11 +1859,16 @@ function renderAttackCells(){
     // 범주와 극성을 한 쌍으로 묶는다. '◎+ ▸−'는 명확하지만
     // 병합된 '◎+▸−'나 '◎−'는 어느 극성이 코어 진입인지 알 수 없다.
     marks.get(key).add((entersCore?'◎':'▸')+mark);
+    // 유지 위험은 별도 배지로만 표시한다. 마크 텍스트에 섞으면 극성
+    // 분류(endsWith)와 자가 점검이 깨진다. 칸에 ◎ 후보가 여럿이고
+    // 하나라도 위험하면 위험으로 표시한다.
+    if(entersCore&&me===0&&coreEntryAtRisk(preview.next)) riskCells.add(key);
   }
   for(const [key,set] of marks){
     const cell=document.querySelector(`.cell[data-i="${key}"]`);
     if(!cell) continue;
     cell.classList.add('attack-cell');
+    if(riskCells.has(key)) cell.classList.add('attack-risk');
     cell.dataset.attackMark=[...set].join('·');
   }
   // 이 턴의 첫 공개가 어느 경로였는지 남긴다. 미스와 호버가 같은 순간이면
@@ -1998,6 +2042,9 @@ function doAction(act){
         const freshRing=fresh.opponentRingOuts>0;
         const match=pair[0]==='◎'?freshCore:freshRing;
         markerCheck={cell:cellName(act.r,act.c),shown:pair,freshCore,freshRing,match};
+        // 실행 순간의 유지 위험을 다시 계산해 기록한다. 표시 시점과 같은
+        // 상태이므로 배지와 일치해야 하며, 유지 분해 계측의 기준이 된다.
+        if(pair[0]==='◎'&&freshCore) markerCheck.risky=coreEntryAtRisk(fresh.next);
         if(!match){
           // 재현에 필요한 전부를 남긴다: 보드·재고·FLIP·쿨다운·턴.
           markerCheck.state=captureState();
@@ -2127,12 +2174,14 @@ function doAction(act){
             markerFollowCore++; if(contributes) markerContribCore++;
             // 유지 계측의 분모는 실제로 진입이 일어난 추종 ◎만.
             if(enteredCore&&S.board[TI]?.owner===0){
-              coreHoldPending={id:S.board[TI].id};
+              coreHoldPending={id:S.board[TI].id,risky:markerCheck.risky===true};
             }
           }else{
             markerFollowRing++; if(contributes) markerContribRing++;
             // 다음 상대 행동에서 내 말이 떨어지면 ▸ 역풍으로 센다.
-            ringFollowPending={id:actPieceId};
+            // 이 수의 득점을 함께 들고 있어야 교환 순점수를 낼 수 있다.
+            ringFollowPending={id:actPieceId,
+              gained:S.ringScore[0]-(beforeState?.ringScore?.[0]??0)};
           }
         }else if(markerVisibleThisTurn){
           // 공개됐는데 안 따랐다. 실행 순간 화면 상태로 '무시'와
@@ -2157,20 +2206,19 @@ function doAction(act){
       // B3의 G1 ▸+는 '득점 후 같은 말 즉시 손실, 순점수 0'으로 잡힌다).
       let ringFollowOutcome=null;
       if(p===1&&ringFollowPending){
-        const myLost=applied.filter(mv=>mv.removed&&mv.owner===0);
-        if(myLost.length) markerRingBackfire++;
-        ringFollowOutcome={
-          scoringPieceLost:myLost.some(mv=>mv.id===ringFollowPending.id),
-          otherPieceLost:myLost.some(mv=>mv.id!==ringFollowPending.id),
-          net:applied.filter(mv=>mv.removed&&mv.owner===1).length-myLost.length};
+        ringFollowOutcome=analyzeRingFollow(applied,ringFollowPending);
+        if(ringFollowOutcome.backfire) markerRingBackfire++;
         ringFollowPending=null;
       }
       // 추종 ◎의 유지: 같은 말이 상대 행동 후에도 코어에 남았는가.
+      // 위험/안전 표시별로 나눠 세는 것이 r40 실험의 판정 지표다.
       let coreHoldOutcome=null;
       if(p===1&&coreHoldPending){
         const held=S.board[TI]?.owner===0&&S.board[TI]?.id===coreHoldPending.id;
         if(held) markerCoreHold++; else markerCoreLost++;
-        coreHoldOutcome={held};
+        const bucket=coreHoldPending.risky?markerHoldRisky:markerHoldSafe;
+        bucket.total++; if(held) bucket.held++;
+        coreHoldOutcome={held,risky:coreHoldPending.risky};
         coreHoldPending=null;
       }
       if(p===0){ attackProbes.clear(); markerVisibleThisTurn=false; markerRevealPath=null; }
@@ -2351,7 +2399,10 @@ function matchSummaryText(){
       +` · 공개 단계 개수 ${markerStageCount.count} · 축 ${markerStageCount.axis} · 칸 ${markerStageCount.cells}`
       +` · 마커 공개 ${markerTurns}/${attackTurns}턴 (미스 ${markerPathMiss} · 호버 ${markerPathHover})`
       +` · 추종 ${markerFollowed}턴 · 표시 중 비추종 ${markerIgnored} · 잠깐 표시 ${markerFlash} · 실행 실패 ${markerExecFail} · 극성 불일치 ${markerPolMismatch}`
-      +(markerFollowed?` (◎ 기여 ${markerContribCore}/${markerFollowCore} · 유지 ${markerCoreHold}/${markerCoreHold+markerCoreLost} · ▸ 기여 ${markerContribRing}/${markerFollowRing} · ▸ 역풍 ${markerRingBackfire})`:'')
+      // 마커 결산은 두 줄로 분리한다(r39 평가: 한 줄 연결로는 ◎/▸를
+      // 분리 판독하기 어렵다). .end-stats가 pre-line이라 \n이 줄이 된다.
+      +(markerFollowed?`\n◎ 기여 ${markerContribCore}/${markerFollowCore} · 유지 ${markerCoreHold}/${markerCoreHold+markerCoreLost} (안전표시 ${markerHoldSafe.held}/${markerHoldSafe.total} · 위험표시 ${markerHoldRisky.held}/${markerHoldRisky.total})`
+        +`\n▸ 기여 ${markerContribRing}/${markerFollowRing} · 역풍 ${markerRingBackfire}`:'')
       +(coreDefenseChance?.defenses?.length
         ? ` · 마지막 방어 기회 ${coreDefenseChance.turn}턴`
         : '')
