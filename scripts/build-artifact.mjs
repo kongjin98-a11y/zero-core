@@ -32,6 +32,27 @@ function topLevelNames(source, keywords) {
   return [...source.matchAll(pattern)].map((match) => match[1]);
 }
 
+// Artifact 서버가 Content-Type에 charset을 싣지 않고, 골격의 <meta charset>은
+// 프레임 런타임 스크립트 뒤(프리스캔 1024바이트 밖)에 있어 브라우저가
+// windows-1252로 잘못 해석할 수 있다 — r45 게시에서 실제로 한글 전체가
+// 깨졌다. 헤더는 우리가 못 바꾸므로 번들을 순수 ASCII로 이스케이프해
+// 어떤 인코딩 해석에도 면역으로 만든다. 문맥별 규칙이 다르다:
+// CSS는 \XXXX(공백 종결), HTML은 &#x...;, JS는 \uXXXX(코드유닛 단위 —
+// 서로게이트 쌍도 그대로 성립).
+const NON_ASCII_CP = /[-퟿-￿]|[\uD800-\uDBFF][\uDC00-\uDFFF]/g;
+function escapeCss(text) {
+  return text.replace(NON_ASCII_CP, (ch) =>
+    "\\" + ch.codePointAt(0).toString(16).toUpperCase() + " ");
+}
+function escapeHtml(text) {
+  return text.replace(NON_ASCII_CP, (ch) =>
+    "&#x" + ch.codePointAt(0).toString(16).toUpperCase() + ";");
+}
+function escapeJs(text) {
+  return text.replace(/[-￿]/g, (ch) =>
+    "\\u" + ch.charCodeAt(0).toString(16).toUpperCase().padStart(4, "0"));
+}
+
 function main() {
   const html = readFileSync(resolve(publicDir, "polaris.html"), "utf8");
   const core = readFileSync(resolve(publicDir, "polaris-core.mjs"), "utf8");
@@ -77,13 +98,22 @@ function main() {
 
   const page = [
     `<title>POLARIS</title>`,
-    styles,
-    bodyMarkup,
+    escapeCss(styles),
+    escapeHtml(bodyMarkup),
     scriptOpen,
-    mergedScript,
+    escapeJs(mergedScript),
     "</script>",
     "",
   ].join("\n");
+
+  // 인코딩 면역 가드: 비ASCII 바이트가 하나라도 남으면 게시본이 다시
+  // 깨질 수 있다. 조용히 넘어가는 대신 빌드를 멈춘다.
+  const nonAscii = page.match(/[^\x00-\x7F]/g);
+  if (nonAscii) {
+    throw new Error(
+      `비ASCII 문자 ${nonAscii.length}개가 남았다: ${[...new Set(nonAscii)].slice(0, 10).join(" ")}`,
+    );
+  }
 
   mkdirSync(outDir, { recursive: true });
   const outFile = resolve(outDir, "polaris.html");
