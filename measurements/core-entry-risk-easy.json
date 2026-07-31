@@ -1,0 +1,49 @@
+{
+  "config": {
+    "games": 50,
+    "seed": 1,
+    "p0": "easy",
+    "p1": "easy"
+  },
+  "candidates": 602,
+  "turnsWithCandidate": 173,
+  "safeCandidates": 2,
+  "safeCandidateShare": "0.3%",
+  "turnsWithSafeShare": "1.2%",
+  "histogram": {
+    "6-10": 172,
+    "11+": 370,
+    "3-5": 49,
+    "1-2": 9,
+    "0(안전)": 2
+  },
+  "countMean": "11.42",
+  "countMedian": 12,
+  "ratioMean": "14.1%",
+  "perTurnSpreadMean": "2.15",
+  "perTurnSpreadMedian": 3,
+  "spreadZeroTurnShare": "18.5%",
+  "perTurnMinMedian": 9,
+  "byTurnPhase": {
+    "1-8턴": {
+      "n": 280,
+      "median": 13,
+      "safeShare": "0.0%"
+    },
+    "9-16턴": {
+      "n": 275,
+      "median": 11,
+      "safeShare": "0.0%"
+    },
+    "17-24턴": {
+      "n": 46,
+      "median": 5,
+      "safeShare": "2.2%"
+    },
+    "25-턴": {
+      "n": 1,
+      "median": 0,
+      "safeShare": "100.0%"
+    }
+  }
+}

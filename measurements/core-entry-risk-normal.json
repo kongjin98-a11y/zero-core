@@ -1,0 +1,27 @@
+{
+  "config": {
+    "games": 50,
+    "seed": 1,
+    "p0": "normal",
+    "p1": "easy"
+  },
+  "candidates": 489,
+  "turnsWithCandidate": 140,
+  "safeCandidates": 1,
+  "safeCandidateShare": "0.2%",
+  "turnsWithSafeShare": "0.7%",
+  "histogram": {
+    "6-10": 149,
+    "11+": 244,
+    "1-2": 19,
+    "3-5": 76,
+    "0(안전)": 1
+  },
+  "countMean": "10.03",
+  "countMedian": 10,
+  "ratioMean": "13.6%",
+  "perTurnSpreadMean": "2.13",
+  "perTurnSpreadMedian": 2,
+  "spreadZeroTurnShare": "22.1%",
+  "perTurnMinMedian": 9
+}
