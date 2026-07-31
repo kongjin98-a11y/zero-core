@@ -754,7 +754,7 @@ import {
   coreApplyForceMoves, coreCooldownViolation, scoreRingOutMoves,
   coreLegal, coreApply, corePreviewAction, coreResolveControl,
   aiPickAction, exhaustionResult, normalDeclineEvents
-} from './polaris-core.mjs?release=46';
+} from './polaris-core.mjs?release=47';
 'use strict';
 const $=id=>document.getElementById(id);
 const AI_LEVEL_LABELS={easy:'쉬움',normal:'보통',hard:'어려움'};
@@ -765,7 +765,7 @@ const AI_THINK_DELAY={easy:400,normal:700,hard:900};
 // 빌드 식별자. 외부 리뷰가 매번 '어느 버전을 테스트했는지 리포트에 못 쓴다'고
 // 지적했다. 화면에 노출한다.
 // 아래 import의 ?release= 값과 반드시 같아야 하며 자동검사가 그걸 강제한다.
-const RELEASE='46';
+const RELEASE='47';
 const GAME_RULES={
   controlTurns:CONTROL_TURNS,
   ringOutTarget:RING_OUT_TARGET,

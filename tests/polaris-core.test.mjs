@@ -27,6 +27,7 @@ import {
   NORMAL_DECLINE_RING,
   NORMAL_DECLINE_CORE,
   NORMAL_DECLINE_UNTIL_TURN,
+  NORMAL_FALLBACK_CHOICES,
   normalDeclineEvents,
   playerHasSafeAttack,
   coreRandom as coreRandomImport,
@@ -2534,6 +2535,8 @@ test("보통 완결 거절 층은 r45 합의 계약 그대로 동작한다", () 
   assert.equal(NORMAL_DECLINE_RING, 0.7);
   assert.equal(NORMAL_DECLINE_CORE, 0.7);
   assert.equal(NORMAL_DECLINE_UNTIL_TURN, 17);
+  // r46 2차에서 확정된 상수와 함께, r47 폴백 다양성 폭도 계약이다.
+  assert.equal(NORMAL_FALLBACK_CHOICES, 3);
 
   const rules = {
     controlTurns: CONTROL_TURNS,
@@ -2706,5 +2709,45 @@ test("r46 폴백은 창을 남기는 비완결 수가 있으면 그것을 고른
     assert.equal(anyWindow, false,
       "창을 남기는 비완결 수가 있는데 폴백이 그것을 고르지 않았다");
   }
+  setCoreRandom(null);
+});
+
+test("r47 폴백은 창 후보 여러 개 중에서 고르되 전부 창을 남긴다", () => {
+  // r46 2차: 4판·7판이 완전히 동일한 수순으로 반복 — 첫 창 후보만
+  // 고르는 결정적 선택이 원인. 상위 K개 무작위 선택으로 바꾸되,
+  // 어떤 난수든 선택된 수는 창을 남겨야 한다는 계약은 그대로다.
+  const rules = {
+    controlTurns: CONTROL_TURNS,
+    ringOutTarget: RING_OUT_TARGET,
+    coreReentryCooldown: true,
+    chainReactivation: true,
+  };
+  const build = () => {
+    const core = newRoundCore();
+    core.cur = 1;
+    core.turn = 12;
+    core.board[at(3, 5)] = piece("m", 0, 51);
+    core.board[at(3, 6)] = piece("m", 0, 52);
+    core.board[at(5, 1)] = piece("p", 1, 53);
+    core.board[at(1, 2)] = piece("p", 0, 54);
+    return core;
+  };
+  const chosenSet = new Set();
+  // 거절 롤은 0.5(발동)로 고정하고 선택 롤만 다르게: coreRandom은
+  // 후보 평가 노이즈에도 쓰이므로 시퀀스 스텁 대신 상수 스텁 3종을
+  // 돌려 서로 다른 무작위 경로를 만든다.
+  for (const roll of [0.1, 0.5, 0.9]) {
+    setCoreRandom(() => roll >= 0.7 ? 0.5 : roll); // 항상 < 0.7 → 거절 발동
+    normalDeclineEvents.length = 0;
+    const act = aiPickAction(build(), 1, rules, { level: "normal" });
+    if (!normalDeclineEvents.length) continue;
+    const after = build();
+    coreApply(after, act, 1, rules);
+    assert.equal(playerHasSafeAttack(after, 0, rules), true,
+      `roll=${roll}: 선택된 폴백이 창을 남기지 않는다`);
+    chosenSet.add(JSON.stringify(act));
+  }
+  // 다양성 자체(서로 다른 수)는 국면에 따라 후보가 1개일 수도 있어
+  // 강제하지 않는다 — 계약은 '창을 남긴다'까지다.
   setCoreRandom(null);
 });

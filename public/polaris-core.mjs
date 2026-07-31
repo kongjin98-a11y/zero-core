@@ -969,6 +969,12 @@ export const NORMAL_DECLINE_CORE = 0.7;
 // TURN >= 17부터 거절률 0. 상시 거절은 셀프플레이에서 무승부 폭발을
 // 만들었다(0.7 상시 52%) — 종반 컷오프로 8~12%대 복귀(사다리 실험 2).
 export const NORMAL_DECLINE_UNTIL_TURN = 17;
+// 폴백 다양성 (r47): 창을 남기는 후보 중 '첫 번째'만 고르면 같은
+// 국면에서 늘 같은 수가 나온다 — r46 2차에서 4판·7판이 완전히 동일한
+// 수순으로 반복되며 보정이 플레이어 눈에 보였다. 상위 후보 K개 중
+// 무작위로 골라 수순을 흩뜨린다. 전부 창을 남기는 수이므로 목적
+// (플레이어에게 공격 기회)은 유지된다.
+export const NORMAL_FALLBACK_CHOICES = 3;
 
 // 거절이 실제로 수를 바꾼 순간의 기록. 화면·러너·검사가 같이 읽는다.
 // (엔진에만 배선하고 호출부를 빠뜨리는 함정 2 대비 — 화면이 이 배열을
@@ -1077,17 +1083,24 @@ export function aiPickActionNormal(core, me, rules = {}) {
   // 폴백 교정 (r46): 평가 최선 비완결 수만 고르면 거절해도 폴백이 계속
   // 최강 압박을 만든다 — r45 사람 대전에서 거절 25회에 공격 창 1턴,
   // 실현 0으로 확인된 병목. 비완결 수를 평가 순서로 훑어 '플레이어에게
-  // 안전한 공격 행동을 남기는' 첫 수를 고르고, 그런 수가 없으면 기존
+  // 안전한 공격 행동을 남기는' 수를 고르고, 그런 수가 없으면 기존
   // 최선 비완결 수 그대로. 대안 자체가 없으면 원래 수를 실행한다.
+  // r47: 창을 남기는 상위 후보 K개 중 무작위 선택 (위 상수 주석 참조).
   let chosen = pool[0] ?? best;
   if (chosen !== best) {
-    let windowLeft = false;
+    const windowChoices = [];
     for (const candidate of pool) {
       if (playerHasSafeAttack(candidate.next, opponent, rules)) {
-        chosen = candidate;
-        windowLeft = true;
-        break;
+        windowChoices.push(candidate);
+        if (windowChoices.length >= NORMAL_FALLBACK_CHOICES) break;
       }
+    }
+    let windowLeft = false;
+    if (windowChoices.length) {
+      chosen = windowChoices[
+        Math.floor(coreRandom() * windowChoices.length)
+      ];
+      windowLeft = true;
     }
     normalDeclineEvents.push({
       turn: core.turn,
