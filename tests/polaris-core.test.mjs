@@ -2058,7 +2058,9 @@ test("비추종을 '무시'와 '잠깐 표시'로 자동 분류하고 실행 거
   // 세고, 재현용 보존 상태를 함께 남긴다. 0이어야 정상.
   assert.match(html, /markerExecFail\+\+;/);
   assert.match(html, /console\.warn\('마커 실행 거부'/);
-  assert.match(html, /추종 \$\{markerFollowed\}턴 · 무시 \$\{markerIgnored\} · 잠깐 표시 \$\{markerFlash\} · 실행 실패 \$\{markerExecFail\}/);
+  // r37 평가에서 '무시'의 체감이 "봤지만 다른 수"가 아니라 미인지였던
+  // 사례가 나와 명칭을 사실 그대로('표시 중 비추종')로 바꿨다.
+  assert.match(html, /추종 \$\{markerFollowed\}턴 · 표시 중 비추종 \$\{markerIgnored\} · 잠깐 표시 \$\{markerFlash\} · 실행 실패 \$\{markerExecFail\} · 극성 불일치 \$\{markerPolMismatch\}/);
   // 기보에도 경로·실행 순간 표시 여부가 남아 판 뒤 재구성이 가능하다.
   assert.match(html, /markerPath:markerRevealPath/);
   assert.match(html, /markerAtMove:markerOnScreenAtMove/);
@@ -2077,6 +2079,70 @@ test("추종 ▸ 직후 상대 턴의 역링아웃을 역풍으로 센다", () =
   assert.match(html, /▸ 역풍 \$\{markerRingBackfire\}/);
   // 새 판에서는 이월되지 않는다.
   assert.match(html, /markerRingBackfire=0; ringFollowPending=false;/);
+});
+
+test("실행 거부 분류는 실제 입력 경로(onCellClick)에 있다", () => {
+  const html = readFileSync(
+    new URL("../public/polaris.html", import.meta.url),
+    "utf8",
+  );
+  // r37 평가 B7: CORE LOCK 거부가 onCellClick에서 doAction보다 먼저
+  // 리턴하는데 실행 실패 카운터는 doAction에만 있었다. 실제 마우스 입력은
+  // 절대 카운터에 닿지 않아 '거부 발생 + 경고 0건'으로 보고됐다.
+  // onCellClick의 거부 블록이 직접 분류해야 한다.
+  const clickBlock = html.slice(
+    html.indexOf("function onCellClick"),
+    html.indexOf("function doAction"),
+  );
+  assert.match(clickBlock, /markerExecFail\+\+;/);
+  assert.match(clickBlock, /console\.warn\('마커 실행 거부'/);
+  // 극성 불일치(표시 오독)는 계약 위반과 분리해 세고, 메시지로 알린다.
+  assert.match(clickBlock, /markerPolMismatch\+\+;/);
+  assert.match(clickBlock, /이 칸의 표시 \$\{shownMark\}는 다른 행동용입니다/);
+});
+
+test("B7 재현 — CORE LOCK 중 극성 불일치 거부는 정당하고 마커 판정은 실행 판정과 일치한다", () => {
+  const rules = {
+    controlTurns: CONTROL_TURNS,
+    ringOutTarget: RING_OUT_TARGET,
+    coreReentryCooldown: true,
+    chainReactivation: true,
+  };
+  // r37 평가 B7 재구성: 직전 상대 행동으로 내 +가 코어(D4)에서 D5로
+  // 밀려나고(CORE LOCK), 다른 내 +가 RELAY로 D6→D7. 화면에는 공격 칸
+  // 표시가 있었고 평가자는 + 모드로 D6을 시도해 거부당했다.
+  const build = () => {
+    const core = newRoundCore();
+    core.cur = 0;
+    core.board[at(4, 3)] = piece("p", 0, 101); // D5 — 코어에서 밀려난 내 +
+    core.board[at(6, 3)] = piece("p", 0, 102); // D7 — RELAY로 밀린 내 +
+    core.coreCooldown = { player: 0 };
+    return core;
+  };
+  // ① D6(5,3)에 + 배치: 인접한 D5 +를 코어로 되밀어 넣는다 → 거부가 맞다.
+  const plusAttempt = { t: "place", pol: "p", r: 5, c: 3 };
+  assert.equal(
+    coreCooldownViolation(build(), plusAttempt, 0, rules).rejected,
+    true,
+    "코어 재진입을 만드는 + 시도가 거부되지 않았다",
+  );
+  // ② 같은 칸 − 배치(마커가 가리켰을 극성)는 재진입을 만들지 않는다.
+  const minusAttempt = { t: "place", pol: "m", r: 5, c: 3 };
+  assert.equal(
+    coreCooldownViolation(build(), minusAttempt, 0, rules).rejected,
+    false,
+    "재진입 없는 − 배치가 거부됐다",
+  );
+  // ③ 계약의 근거: 마커 후보 필터(corePreviewAction.rejected)와 실행 판정
+  //    (coreCooldownViolation.rejected)은 같은 상태·같은 액션에서 항상
+  //    일치한다. 어긋나면 '표시됐는데 실행 불가'가 구조적으로 가능해진다.
+  for (const action of coreLegal(build(), 0, rules)) {
+    assert.equal(
+      corePreviewAction(build(), action, 0, rules).rejected,
+      coreCooldownViolation(build(), action, 0, rules).rejected,
+      `미리보기와 실행 판정 불일치: ${JSON.stringify(action)}`,
+    );
+  }
 });
 
 test("CORE LOCK·재고 소진 상태에서 마커 후보는 전부 실행 가능하다", () => {

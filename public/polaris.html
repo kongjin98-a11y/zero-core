@@ -723,7 +723,7 @@ import {
   coreApplyForceMoves, coreCooldownViolation, scoreRingOutMoves,
   coreLegal, coreApply, corePreviewAction, coreResolveControl,
   aiPickAction, exhaustionResult
-} from './polaris-core.mjs?release=37';
+} from './polaris-core.mjs?release=38';
 'use strict';
 const $=id=>document.getElementById(id);
 const AI_LEVEL_LABELS={easy:'쉬움',normal:'보통',hard:'어려움'};
@@ -734,7 +734,7 @@ const AI_THINK_DELAY={easy:400,normal:700,hard:900};
 // 빌드 식별자. 외부 리뷰가 매번 '어느 버전을 테스트했는지 리포트에 못 쓴다'고
 // 지적했다. 화면에 노출한다.
 // 아래 import의 ?release= 값과 반드시 같아야 하며 자동검사가 그걸 강제한다.
-const RELEASE='37';
+const RELEASE='38';
 const GAME_RULES={
   controlTurns:CONTROL_TURNS,
   ringOutTarget:RING_OUT_TARGET,
@@ -1052,7 +1052,7 @@ function newMatch(mode,aiLevel=selectedAiLevel){
   markerFollowCore=0; markerContribCore=0; markerFollowRing=0; markerContribRing=0;
   markerStageCount={count:0,axis:0,cells:0};
   markerPathMiss=0; markerPathHover=0; markerRevealPath=null;
-  markerIgnored=0; markerFlash=0; markerExecFail=0;
+  markerIgnored=0; markerFlash=0; markerExecFail=0; markerPolMismatch=0;
   markerRingBackfire=0; ringFollowPending=false;
   matchLog=[];
   attackProbes.clear();
@@ -1713,6 +1713,9 @@ let markerRevealPath=null;   // 이번 턴 첫 공개가 미스였나 호버였�
 let markerIgnored=0;         // 실행 순간 화면에 떠 있었는데 다른 수 선택
 let markerFlash=0;           // 떴다가 실행 순간에는 사라짐 — 미인지 가능
 let markerExecFail=0;        // 마커 칸 실행 시도가 거부됨 — 0이어야 정상
+// 마커 칸에서 표시와 다른 극성을 시도해 거부된 횟수. 계약 위반은 아니고
+// 표시 오독 신호다(r37 B7이 이 사례였다 — ▸− 칸에 + 시도).
+let markerPolMismatch=0;
 // 추종 ▸ 직후 상대 행동에서 내 말이 떨어진 횟수. ▸ 6/6 기여인데 5판을
 // 진 이유가 '정확하지만 위험한 마커'인지 가리기 위한 후속 판세 신호.
 let markerRingBackfire=0;
@@ -1891,8 +1894,24 @@ function onCellClick(i){
   if(!action) return;
   const cooldownCheck=coreCooldownViolation(S,action,p,GAME_RULES);
   if(cooldownCheck.rejected){
+    // r37 평가 B7: 거부가 doAction에 못 미치고 여기서 리턴하므로 실행
+    // 실패 카운터는 반드시 이 실제 입력 경로에 있어야 한다. 분류:
+    // 시도 극성까지 마커 쌍과 일치하면 계약 위반(구조상 불가능해야 하며
+    // 0이어야 정상), 극성이 다르면 표시를 오독한 것 — 따로 세고
+    // 어느 행동용 표시였는지 메시지로 알린다.
+    const shownMark=document.querySelector(`.cell[data-i="${i}"]`)?.dataset.attackMark;
+    const polMark=action.t==='flip'?'⟳':action.pol==='p'?'+':'−';
+    const matchedPair=shownMark?.split('·').find(x=>x.endsWith(polMark));
+    if(matchedPair){
+      markerExecFail++;
+      console.warn('마커 실행 거부',
+        {cell:cellName(r,c),shown:shownMark,state:captureState()});
+    }else if(shownMark){
+      markerPolMismatch++;
+    }
     clearPending(); clearArrows(); removeGhost();
-    setMsg('CORE LOCK · 코어 재진입 수는 실행할 수 없습니다. 턴과 자석은 그대로입니다.');
+    setMsg('CORE LOCK · 코어 재진입 수는 실행할 수 없습니다. 턴과 자석은 그대로입니다.'
+      +(shownMark&&!matchedPair?` · 이 칸의 표시 ${shownMark}는 다른 행동용입니다`:''));
     showBanner('CORE LOCK · ACTION CANCELLED','var(--gold)');
     return;
   }
@@ -2292,7 +2311,7 @@ function matchSummaryText(){
       +` · 공격 턴 ${attackTurns}회 중 전술 실현 ${tacticalRealized} · 승리 기여 ${winContrib}`
       +` · 공개 단계 개수 ${markerStageCount.count} · 축 ${markerStageCount.axis} · 칸 ${markerStageCount.cells}`
       +` · 마커 공개 ${markerTurns}/${attackTurns}턴 (미스 ${markerPathMiss} · 호버 ${markerPathHover})`
-      +` · 추종 ${markerFollowed}턴 · 무시 ${markerIgnored} · 잠깐 표시 ${markerFlash} · 실행 실패 ${markerExecFail}`
+      +` · 추종 ${markerFollowed}턴 · 표시 중 비추종 ${markerIgnored} · 잠깐 표시 ${markerFlash} · 실행 실패 ${markerExecFail} · 극성 불일치 ${markerPolMismatch}`
       +(markerFollowed?` (◎ 기여 ${markerContribCore}/${markerFollowCore} · ▸ 기여 ${markerContribRing}/${markerFollowRing} · ▸ 역풍 ${markerRingBackfire})`:'')
       +(coreDefenseChance?.defenses?.length
         ? ` · 마지막 방어 기회 ${coreDefenseChance.turn}턴`
