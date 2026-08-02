@@ -2781,3 +2781,20 @@ test("r49 미리보기가 안전한 수의 '왜'를 위험 턴에만 설명한�
   assert.match(html, /✓ 링아웃 안전 — 상대 응수 \$\{risk\.totalReplies\}개 중 내 말을 떨어뜨리는 수 0개/);
   assert.match(html, /if\(!blocks\) warnings\.fatal=true;/);
 });
+
+test("r51 안전 예고 자가 점검이 전 경로에 배선돼 있다", () => {
+  const html = readFileSync(
+    new URL("../public/polaris.html", import.meta.url),
+    "utf8",
+  );
+  // r50 평가: '✓ 링아웃 안전(응수 77개 중 낙하 0)' 직후 실제 낙하 —
+  // 보존 상태가 없어 재현 불가였다. 마커 자가 점검(r34)과 같은 체계:
+  // 예고 근거+수 직전 상태를 들고 다음 상대 수에서 대조, 위반이면
+  // 기보·콘솔에 자동 보존.
+  assert.match(html, /safePredictPending=\{\n\s*entry:\{\.\.\.ringRiskAtMove\}/);
+  assert.match(html, /console\.warn\('링아웃 안전 예고 불일치',safePredictCheck\);/);
+  assert.match(html, /safePredictCheck,/);
+  assert.match(html, /안전 예고 불일치 \$\{safePredictMismatch\}/);
+  // 의심 원인 1 수리: 상태 복원(되돌리기·이어하기)은 위험 캐시를 버린다.
+  assert.match(html, /function applyState\(data\)\{[\s\S]{0,400}ringRisk=null; ringRiskProbes\.clear\(\); ringRiskPending=null;/);
+});

@@ -754,7 +754,7 @@ import {
   coreApplyForceMoves, coreCooldownViolation, scoreRingOutMoves,
   coreLegal, coreApply, corePreviewAction, coreResolveControl,
   aiPickAction, exhaustionResult, normalDeclineEvents
-} from './polaris-core.mjs?release=50';
+} from './polaris-core.mjs?release=51';
 'use strict';
 const $=id=>document.getElementById(id);
 const AI_LEVEL_LABELS={easy:'쉬움',normal:'보통',hard:'어려움'};
@@ -765,7 +765,7 @@ const AI_THINK_DELAY={easy:400,normal:700,hard:900};
 // 빌드 식별자. 외부 리뷰가 매번 '어느 버전을 테스트했는지 리포트에 못 쓴다'고
 // 지적했다. 화면에 노출한다.
 // 아래 import의 ?release= 값과 반드시 같아야 하며 자동검사가 그걸 강제한다.
-const RELEASE='50';
+const RELEASE='51';
 const GAME_RULES={
   controlTurns:CONTROL_TURNS,
   ringOutTarget:RING_OUT_TARGET,
@@ -877,6 +877,10 @@ function captureState(){
 function applyState(data){
   invalidateAsyncActions();
   clearBanners();
+  // r50 평가의 '안전 예고 뒤 즉시 낙하' 의심 원인 1: 되돌리기·이어하기로
+  // 보드가 바뀌어도 ringRisk 캐시는 {턴,차례}만 검사해 살아남는다.
+  // 상태 복원은 무조건 캐시를 버린다.
+  ringRisk=null; ringRiskProbes.clear(); ringRiskPending=null;
   clearTimeout(tutorialTimer);
   tutorialTimer=null;
   tutorialStep=-1;
@@ -1117,6 +1121,7 @@ function newMatch(mode,aiLevel=selectedAiLevel){
   markerCoreHold=0; markerCoreLost=0; coreHoldPending=null;
   markerHoldSafe={held:0,total:0}; markerHoldRisky={held:0,total:0};
   ringRisk=null; ringRiskProbes.clear(); ringRiskPending=null;
+  safePredictPending=null; safePredictMismatch=0;
   ringExposedTurns=0; ringAvoidableTurns=0;
   ringSafeChoices=0; ringRiskyChoices=0; ringRiskyFell=0;
   matchLog=[];
@@ -1889,6 +1894,13 @@ let ringSafeChoices=0;        // 회피 가능 턴에서 안전 행동 선택 (M
 let ringRiskyChoices=0;       // 위험 행동 실행 (K)
 let ringRiskyFell=0;          // 위험 실행 직후 실제 낙하 (L)
 let ringRiskPending=null;     // 위험 실행 후 실제 낙하 대조
+// 안전 예고 자가 점검(r51): '✓ 링아웃 안전(낙하 응수 0)'으로 실행한 수
+// 직후의 상대 응수에서 실제로 내 말이 떨어지면 예고 위반이다. r50 평가
+// 1판 C5(응수 77개 중 0 → 즉시 낙하)가 보존 상태 없이 보고돼 재현
+// 검사를 못 만들었다 — 마커 자가 점검(r34)과 같은 체계로 다음 발생을
+// 그대로 회귀 검사 재료로 만든다.
+let safePredictPending=null;  // {entry, before, action}
+let safePredictMismatch=0;
 const ringRiskKey=act=>`${act.t}:${act.r},${act.c}:${act.pol??'f'}`;
 function computeRingRisk(){
   if(!S||S.over) return null;
@@ -2412,6 +2424,15 @@ function doAction(act){
           // 즉시 자기 낙하 수는 '안전 선택'으로 세지 않는다(정의 교정).
           ringSafeChoices++;
         }
+        // 안전 예고 자가 점검 등록 — 예고 근거(entry)와 재현에 필요한
+        // 수 직전 상태·행동을 함께 들고 다음 상대 수에서 대조한다.
+        if(ringRiskAtMove&&!ringRiskAtMove.risky&&!ringRiskAtMove.selfDrop){
+          safePredictPending={
+            entry:{...ringRiskAtMove},
+            before:beforeState,
+            action:{...act}
+          };
+        }else safePredictPending=null;
         ringRiskTrace={
           atMove:!!ringRiskAtMove?.risky,
           selfDrop:!!ringRiskAtMove?.selfDrop,
@@ -2438,6 +2459,23 @@ function doAction(act){
       if(p===1&&ringRiskPending){
         if(applied.some(mv=>mv.removed&&mv.owner===0)) ringRiskyFell++;
         ringRiskPending=null;
+      }
+      // 안전 예고 대조: '낙하 응수 0' 예고 뒤 실제 낙하는 예고 위반.
+      let safePredictCheck=null;
+      if(p===1&&safePredictPending){
+        const fell=applied.filter(mv=>mv.removed&&mv.owner===0).length;
+        if(fell>0){
+          safePredictMismatch++;
+          safePredictCheck={
+            fell,
+            predicted:safePredictPending.entry,
+            playerAction:safePredictPending.action,
+            // 사람 수 직전 상태 — 사람 수 + 이 응수까지 그대로 재현 가능.
+            state:safePredictPending.before
+          };
+          console.warn('링아웃 안전 예고 불일치',safePredictCheck);
+        }
+        safePredictPending=null;
       }
       // 추종 ◎의 유지: 같은 말이 상대 행동 후에도 코어에 남았는가.
       // 위험/안전 표시별로 나눠 세는 것이 r40 실험의 판정 지표다.
@@ -2473,6 +2511,7 @@ function doAction(act){
           markerCheck,
           missTrace,
           declineTrace:p===1?lastAiDeclines:null,
+          safePredictCheck,
           // 추종 ◎/▸의 후속 판세 상세는 기보에만 — 종료 화면은 요약값.
           ringFollow:ringFollowOutcome,
           coreHold:coreHoldOutcome,
@@ -2668,7 +2707,7 @@ function matchSummaryText(){
       +`\n공격 턴 ${attackTurns}회 중 전술 실현 ${tacticalRealized} · 승리 기여 ${winContrib}`
       +`\n공개 단계 개수 ${markerStageCount.count} · 축 ${markerStageCount.axis} · 칸 ${markerStageCount.cells}`
       +` · 마커 공개 ${markerTurns}/${attackTurns}턴 (미스 ${markerPathMiss} · 호버 ${markerPathHover})`
-      +`\n추종 ${markerFollowed}턴 · 표시 중 비추종 ${markerIgnored} · 잠깐 표시 ${markerFlash} · 실행 실패 ${markerExecFail} · 극성 불일치 ${markerPolMismatch}`
+      +`\n추종 ${markerFollowed}턴 · 표시 중 비추종 ${markerIgnored} · 잠깐 표시 ${markerFlash} · 실행 실패 ${markerExecFail} · 극성 불일치 ${markerPolMismatch} · 안전 예고 불일치 ${safePredictMismatch}`
       +(markerFollowed?`\n◎ 기여 ${markerContribCore}/${markerFollowCore} · 유지 ${markerCoreHold}/${markerCoreHold+markerCoreLost} (안전표시 ${markerHoldSafe.held}/${markerHoldSafe.total} · 위험표시 ${markerHoldRisky.held}/${markerHoldRisky.total})`
         +`\n▸ 기여 ${markerContribRing}/${markerFollowRing} · 역풍 ${markerRingBackfire}`:'')
       // 계약 §4 요약형: 노출 T · 회피 M/U · 위험 추종 후 낙하 L/K.
