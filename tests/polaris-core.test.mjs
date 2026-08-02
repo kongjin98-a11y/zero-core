@@ -1357,7 +1357,8 @@ test("진행 중인 판을 저장하고 복구한다", () => {
   assert.match(html, /function resumeMatch\(\)\{/);
   // 매 턴 저장하고, 판이 끝나거나 새 판을 시작하면 지운다.
   assert.match(html, /renderAll\(\);\n  saveMatch\(\);/);
-  assert.match(html, /S\.over=true; busy=true;\n  clearSavedMatch\(\);/);
+  // r54: 종료 직후 renderAll 호출이 사이에 들어갔다(주석 포함 허용).
+  assert.match(html, /S\.over=true; busy=true;\n(?:\s*\/\/[^\n]*\n)*\s*renderAll\(\);\n\s*clearSavedMatch\(\);/);
   // 튜토리얼과 끝난 판은 저장 대상이 아니다.
   assert.match(
     html,
@@ -2831,4 +2832,18 @@ test("r53 종료 상태 표시·모달 스크롤·복합 위협 2단이 배선�
   assert.match(html, /↳ 방어해도 링아웃 위험이 남음 · 안전 행동 \$\{risk\.safeCount\}개/);
   // 복합 문구가 뜨면 기존 개별 나열을 대체한다(도배 방지).
   assert.match(html, /alert\.textContent=compoundText\n\s*\?\[compoundText,cooldownText\]/);
+});
+
+test("r54 종료 렌더 호출과 복합 위협 안전 칸 즉시 공개가 배선돼 있다", () => {
+  const html = readFileSync(
+    new URL("../public/polaris.html", import.meta.url),
+    "utf8",
+  );
+  // r53 평가: '게임 종료' 분기가 0/8 적용 — 종료 시점 렌더 호출이
+  // 없었다(함정 2 변형). 승패·무승부 양쪽에서 상태 변경 직후 그린다.
+  const finishRenders = (html.match(/S\.over=true; busy=true;\n(?:\s*\/\/[^\n]*\n)*\s*renderAll\(\);/g) ?? []).length;
+  assert.equal(finishRenders, 2, `종료 직후 renderAll이 ${finishRenders}곳 — 2곳이어야 한다`);
+  // 복합 위협 턴에는 안전 칸 공개 게이트(호버 3회)를 우회한다.
+  assert.match(html, /compoundThreatActive=true;/);
+  assert.match(html, /if\(!compoundThreatActive\n\s*&&ringRiskProbes\.size<RING_RISK_REVEAL_AFTER\) return;/);
 });

@@ -759,7 +759,7 @@ import {
   coreApplyForceMoves, coreCooldownViolation, scoreRingOutMoves,
   coreLegal, coreApply, corePreviewAction, coreResolveControl,
   aiPickAction, exhaustionResult, normalDeclineEvents
-} from './polaris-core.mjs?release=53';
+} from './polaris-core.mjs?release=54';
 'use strict';
 const $=id=>document.getElementById(id);
 const AI_LEVEL_LABELS={easy:'쉬움',normal:'보통',hard:'어려움'};
@@ -770,7 +770,7 @@ const AI_THINK_DELAY={easy:400,normal:700,hard:900};
 // 빌드 식별자. 외부 리뷰가 매번 '어느 버전을 테스트했는지 리포트에 못 쓴다'고
 // 지적했다. 화면에 노출한다.
 // 아래 import의 ?release= 값과 반드시 같아야 하며 자동검사가 그걸 강제한다.
-const RELEASE='53';
+const RELEASE='54';
 const GAME_RULES={
   controlTurns:CONTROL_TURNS,
   ringOutTarget:RING_OUT_TARGET,
@@ -1757,6 +1757,7 @@ function renderCoreStatus(){
   // 반드시 구분한다(계약).
   let riskText='';
   let compoundText='';
+  compoundThreatActive=false;
   if(defenseHint!=='off'&&humanTurn()&&S.cur===0&&!S.over&&!busy){
     const risk=computeRingRisk();
     if(risk&&risk.riskyCount>0){
@@ -1779,6 +1780,10 @@ function renderCoreStatus(){
         compoundText=safeDefenses>0
           ?`⚠ 복합 위협 — 지금 코어를 막지 않으면 패배\n↳ 링아웃 위험도 함께 해소하는 방어 ${safeDefenses}개`
           :`⚠ 복합 위협 — 지금 코어를 막지 않으면 패배\n↳ 방어해도 링아웃 위험이 남음 · 안전 행동 ${risk.safeCount}개`;
+        // r53 평가: "안전 행동 1개"를 알려줘도 찾지 못했다(실행 0/1).
+        // 복합 위협 턴에는 탐색 요구(호버 3회) 없이 안전 칸을 바로
+        // 연결한다 — 평가자 지시 "보드 마커로 그 칸을 직접 연결".
+        compoundThreatActive=true;
       }
     }
   }
@@ -1928,6 +1933,7 @@ let ringSafeChoices=0;        // 회피 가능 턴에서 안전 행동 선택 (M
 let ringRiskyChoices=0;       // 위험 행동 실행 (K)
 let ringRiskyFell=0;          // 위험 실행 직후 실제 낙하 (L)
 let ringRiskPending=null;     // 위험 실행 후 실제 낙하 대조
+let compoundThreatActive=false; // 복합 위협 턴 — 안전 칸 즉시 공개
 // 안전 예고 자가 점검(r51): '✓ 링아웃 안전(낙하 응수 0)'으로 실행한 수
 // 직후의 상대 응수에서 실제로 내 말이 떨어지면 예고 위반이다. r50 평가
 // 1판 C5(응수 77개 중 0 → 즉시 낙하)가 보존 상태 없이 보고돼 재현
@@ -2100,7 +2106,10 @@ function renderRingSafeCells(){
   if(!S||S.over||busy||!humanTurn()||S.cur!==0||!uiMode) return;
   const risk=cachedRingRisk();
   if(!risk||!risk.riskyCount||!risk.safeCount) return;
-  if(ringRiskProbes.size<RING_RISK_REVEAL_AFTER) return;
+  // 복합 위협 턴에는 공개 게이트(호버 3회)를 우회한다 — 위기에서
+  // '개수'만 주고 탐색을 요구하면 찾지 못한다는 r53 실측(실행 0/1).
+  if(!compoundThreatActive
+    &&ringRiskProbes.size<RING_RISK_REVEAL_AFTER) return;
   for(const [key,entry] of risk.byKey){
     // 즉시 자기 낙하 수는 안전 테두리를 받지 못한다(정의 교정).
     if(entry.risky||entry.selfDrop) continue;
@@ -2768,6 +2777,10 @@ function matchSummaryText(){
 }
 function finishMatch(w,reason='제로 코어 점령 성공',overlayDelay=420){
   S.over=true; busy=true;
+  // r53 평가: '게임 종료' 분기를 넣고도 종료 시점에 렌더를 다시 부르지
+  // 않아 배너·모드 칩이 0/8 적용이었다. 상태를 바꿨으면 그 자리에서
+  // 그린다(함정 2 변형 — 로직만 넣고 호출부 없음).
+  renderAll();
   clearSavedMatch();
   completeFirstAiMatch();
   const finishToken=actionGeneration;
@@ -2812,6 +2825,7 @@ function finishMatch(w,reason='제로 코어 점령 성공',overlayDelay=420){
 }
 function finishDraw(reason='NO LEGAL MOVES'){
   S.over=true; busy=true;
+  renderAll();
   clearSavedMatch();
   completeFirstAiMatch();
   const finishToken=actionGeneration;
