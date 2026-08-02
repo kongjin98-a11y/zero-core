@@ -1326,8 +1326,10 @@ test("코어 경고는 두 줄까지 허용해 CORE LOCK 문구를 끝까지 보
   const start = html.indexOf(".core-alert{");
   assert.notEqual(start, -1, ".core-alert 규칙을 찾을 수 없다");
   const block = html.slice(start, html.indexOf("}", start));
-  assert.match(block, /-webkit-line-clamp:2;/);
-  assert.match(block, /white-space:normal/);
+  // r53: 복합 위협 2단(↳ 줄바꿈) 때문에 pre-line + 3줄로 확장.
+  // CORE LOCK 문구를 말줄임으로 자르지 않는다는 원 계약은 유지된다.
+  assert.match(block, /-webkit-line-clamp:3;/);
+  assert.match(block, /white-space:pre-line/);
   assert.doesNotMatch(block, /white-space:nowrap/);
 });
 
@@ -2811,4 +2813,22 @@ test("r52 종료 후 AI 계산 잠금이 반드시 풀린다", () => {
   // ② 종료 모달 표시 직후에도 잠금을 해제한다 (승패·무승부 양쪽).
   const unlockCount = (html.match(/\$\('endScreen'\)\.style\.display='flex';\n\s*(?:\/\/[^\n]*\n\s*)?busy=false;/g) ?? []).length;
   assert.equal(unlockCount, 2, `종료 모달 잠금 해제가 ${unlockCount}곳 — 승패·무승부 2곳이어야 한다`);
+});
+
+test("r53 종료 상태 표시·모달 스크롤·복합 위협 2단이 배선돼 있다", () => {
+  const html = readFileSync(
+    new URL("../public/polaris.html", import.meta.url),
+    "utf8",
+  );
+  // r52 평가의 세 가지: ① AI 수로 끝난 판의 '컴퓨터 계산 중…' 배너 잔류
+  assert.match(html, /if\(S\.over\) tb\.textContent='게임 종료';/);
+  assert.match(html, /if\(S\?\.over\)\{\n\s*chip\.className='mode-chip';\n\s*chip\.textContent='게임 종료';/);
+  // ② 낮은 뷰포트에서 모달 하단(MENU) 도달 불가 — 오버레이 스크롤
+  assert.match(html, /\.overlay-screen\{[\s\S]{0,600}overflow-y:auto;/);
+  assert.match(html, /\.overlay-screen \.modal\{margin:auto;\}/);
+  // ③ 합의안 B: 코어 위기+링아웃 위험 동시일 때만 2단 위계로 승격
+  assert.match(html, /⚠ 복합 위협 — 지금 코어를 막지 않으면 패배\\n↳ 링아웃 위험도 함께 해소하는 방어 \$\{safeDefenses\}개/);
+  assert.match(html, /↳ 방어해도 링아웃 위험이 남음 · 안전 행동 \$\{risk\.safeCount\}개/);
+  // 복합 문구가 뜨면 기존 개별 나열을 대체한다(도배 방지).
+  assert.match(html, /alert\.textContent=compoundText\n\s*\?\[compoundText,cooldownText\]/);
 });
