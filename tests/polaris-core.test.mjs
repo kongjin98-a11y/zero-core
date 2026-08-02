@@ -2776,6 +2776,8 @@ test("r49 미리보기가 안전한 수의 '왜'를 위험 턴에만 설명한�
   );
   // 학습 다리 ②: 안전 테두리를 원리로 연결. 도배 금지 계약 —
   // riskyCount>0인 턴, 호버한 그 수에만 붙는다.
-  assert.match(html, /else if\(risk&&!risk\.selfDrop&&\(cachedRingRisk\(\)\?\.riskyCount\?\?0\)>0\)\{/);
-  assert.match(html, /✓ 안전 — 상대 응수 \$\{risk\.totalReplies\}개 중 내 말을 떨어뜨리는 수 0개/);
+  // r49 확정 결함 수리: 범위 명시 + 패배급 경고 시 ✓ 억제.
+  assert.match(html, /&&!warnings\.fatal&&!preview\.losesCore\)\{/);
+  assert.match(html, /✓ 링아웃 안전 — 상대 응수 \$\{risk\.totalReplies\}개 중 내 말을 떨어뜨리는 수 0개/);
+  assert.match(html, /if\(!blocks\) warnings\.fatal=true;/);
 });
