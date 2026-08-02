@@ -2859,10 +2859,27 @@ test("r55 복합 위협 안전 칸이 극성 기호와 교집합 방어 라벨�
   // 복합 위협 턴에는 극성 무관 표시 + 기호, 교집합은 '방어' 라벨.
   assert.match(html, /compoundDefenseCells\.add\(`\$\{action\.r\*N\+action\.c\}:\$\{mark\}`\);/);
   assert.match(html, /const isDefense=compoundDefenseCells\.has\(`\$\{r\*N\+c\}:\$\{mark\}`\);/);
-  assert.match(html, /if\(isDefense\) cell\.classList\.add\('compound-defense'\);/);
+  // r56: 테두리는 현재 모드의 행동이 방어일 때만 (극성 뭉갬 방지).
+  assert.match(html, /if\(isDefense&&matchesMode\) cell\.classList\.add\('compound-defense'\);/);
   assert.match(html, /const token=\(isDefense\?'방어':''\)\+mark;/);
   assert.match(html, /\.cell\.ring-safe\[data-safe-mark\]::before\{/);
   assert.match(html, /\.cell\.compound-defense\{/);
   // 평소(비복합) 모드 필터는 유지된다(B7 교훈).
   assert.match(html, /if\(!compoundThreatActive\)\{\n\s*if\(uiMode==='f'\?t!=='flip':!\(t==='place'&&pol===uiMode\)\) continue;/);
+});
+
+test("r56 복합 방어 라벨의 자가 점검과 사후 확인이 배선돼 있다", () => {
+  const html = readFileSync(
+    new URL("../public/polaris.html", import.meta.url),
+    "utf8",
+  );
+  // r55 2차: '방어' 라벨 D3− 실행이 코어를 못 빼고 즉시 패배 —
+  // 원인은 칸 단위 테두리의 극성 뭉갬. 셋을 고정한다:
+  // ① 실행 행동이 라벨과 일치하는지 실행 시점에 기록
+  assert.match(html, /const wasCompoundDefense=S\.cur===0\n\s*&&compoundDefenseCells\.has/);
+  // ② 라벨 실행이 코어를 못 빼면 상태 보존 + 경고
+  assert.match(html, /console\.warn\('복합 방어 라벨 불일치',compoundDefenseCheck\);/);
+  assert.match(html, /방어 라벨 불일치 \$\{compoundDefenseMismatch\}/);
+  // ③ ✓는 미리보기 전용이었다 — 방어 성공을 사후에도 확인해 준다
+  assert.match(html, /defendedNow\?' · ✓ 코어 방어 성공':''/);
 });
