@@ -118,6 +118,17 @@
   .cell.ring-safe{
     box-shadow:inset 0 0 0 2px rgba(93,160,255,.38), inset 0 0 9px rgba(93,160,255,.1);
   }
+  /* 복합 위협 턴 전용: 어느 행동(+/−/⟳)이 안전한지 칸에 적는다. */
+  .cell.ring-safe[data-safe-mark]::before{
+    content:attr(data-safe-mark);
+    position:absolute; left:2px; top:0; z-index:7;
+    font-size:9px; font-weight:900; color:rgba(150,200,255,.95);
+    pointer-events:none; letter-spacing:-.02em;
+  }
+  /* 교집합: 코어도 막고 링아웃도 안전한 방어 — 금색+파랑 이중 테두리 */
+  .cell.compound-defense{
+    box-shadow:inset 0 0 0 2px rgba(245,185,60,.6), inset 0 0 0 4px rgba(93,160,255,.55)!important;
+  }
   .cell.attack-cell.ring-safe{
     box-shadow:inset 0 0 0 2px rgba(245,185,60,.42), inset 0 0 0 4px rgba(93,160,255,.38);
   }
@@ -759,7 +770,7 @@ import {
   coreApplyForceMoves, coreCooldownViolation, scoreRingOutMoves,
   coreLegal, coreApply, corePreviewAction, coreResolveControl,
   aiPickAction, exhaustionResult, normalDeclineEvents
-} from './polaris-core.mjs?release=54';
+} from './polaris-core.mjs?release=55';
 'use strict';
 const $=id=>document.getElementById(id);
 const AI_LEVEL_LABELS={easy:'쉬움',normal:'보통',hard:'어려움'};
@@ -770,7 +781,7 @@ const AI_THINK_DELAY={easy:400,normal:700,hard:900};
 // 빌드 식별자. 외부 리뷰가 매번 '어느 버전을 테스트했는지 리포트에 못 쓴다'고
 // 지적했다. 화면에 노출한다.
 // 아래 import의 ?release= 값과 반드시 같아야 하며 자동검사가 그걸 강제한다.
-const RELEASE='54';
+const RELEASE='55';
 const GAME_RULES={
   controlTurns:CONTROL_TURNS,
   ringOutTarget:RING_OUT_TARGET,
@@ -1702,8 +1713,10 @@ function renderCoreStatus(){
     probeMax=Math.max(probeMax,probedCells.size);
   }
   if(!opponentThreat){
-    // 위기가 걷혔다면 막아낸 것이다.
-    if(crisisActive){
+    // 위기가 걷혔다면 막아낸 것이다 — 단, 게임 종료로 걷힌 위기는
+    // 막은 게 아니라 진 것이다. r54에서 종료 시점 renderAll을 추가하자
+    // 이 경로가 패배 위기를 '막아낸 위기'로 오집계했다(1판 2/2, 5판 4/4).
+    if(crisisActive&&!S.over){
       crisisBlocked++;
       // 이 위기에서 헛짚은 칸 수를 남긴다. '개수만으로 충분한가'의 답이 된다.
       probeTotal+=probedCells.size;
@@ -1770,12 +1783,17 @@ function renderCoreStatus(){
       // 링아웃까지 해소하는 방어가 있으면 긍정형으로 바꾼다.
       if(opponentThreat){
         let safeDefenses=0;
+        compoundDefenseCells.clear();
         for(const action of coreLegal(S,S.cur,GAME_RULES)){
           const entry=risk.byKey.get(ringRiskKey(action));
           if(!entry||entry.risky||entry.selfDrop) continue;
           const preview=corePreviewAction(S,action,S.cur,GAME_RULES);
           if(preview.rejected||preview.ownRingOuts>0) continue;
-          if(preview.next.board[TI]?.owner!==owner) safeDefenses++;
+          if(preview.next.board[TI]?.owner!==owner){
+            safeDefenses++;
+            const mark=action.t==='flip'?'⟳':action.pol==='p'?'+':'−';
+            compoundDefenseCells.add(`${action.r*N+action.c}:${mark}`);
+          }
         }
         compoundText=safeDefenses>0
           ?`⚠ 복합 위협 — 지금 코어를 막지 않으면 패배\n↳ 링아웃 위험도 함께 해소하는 방어 ${safeDefenses}개`
@@ -1934,6 +1952,8 @@ let ringRiskyChoices=0;       // 위험 행동 실행 (K)
 let ringRiskyFell=0;          // 위험 실행 직후 실제 낙하 (L)
 let ringRiskPending=null;     // 위험 실행 후 실제 낙하 대조
 let compoundThreatActive=false; // 복합 위협 턴 — 안전 칸 즉시 공개
+// 복합 위협 턴의 교집합(코어 방어 ∧ 링아웃 안전) 칸. '셀키:기호' 집합.
+const compoundDefenseCells=new Set();
 // 안전 예고 자가 점검(r51): '✓ 링아웃 안전(낙하 응수 0)'으로 실행한 수
 // 직후의 상대 응수에서 실제로 내 말이 떨어지면 예고 위반이다. r50 평가
 // 1판 C5(응수 77개 중 0 → 즉시 낙하)가 보존 상태 없이 보고돼 재현
@@ -2099,11 +2119,13 @@ function renderAttackCells(){
 // 3회 미리 본 뒤, 현재 선택 극성의 안전 행동 칸에 테두리를 붙인다.
 // 회피 불가면 도배하지 않고 전역 문구만 남긴다(계약 예외).
 function renderRingSafeCells(){
-  document.querySelectorAll('.cell.ring-safe').forEach(cell=>{
-    cell.classList.remove('ring-safe');
+  document.querySelectorAll('.cell.ring-safe,.cell.compound-defense').forEach(cell=>{
+    cell.classList.remove('ring-safe','compound-defense');
+    delete cell.dataset.safeMark;
   });
   if(defenseHint!=='cells') return;
-  if(!S||S.over||busy||!humanTurn()||S.cur!==0||!uiMode) return;
+  if(!S||S.over||busy||!humanTurn()||S.cur!==0) return;
+  if(!compoundThreatActive&&!uiMode) return;
   const risk=cachedRingRisk();
   if(!risk||!risk.riskyCount||!risk.safeCount) return;
   // 복합 위협 턴에는 공개 게이트(호버 3회)를 우회한다 — 위기에서
@@ -2114,10 +2136,29 @@ function renderRingSafeCells(){
     // 즉시 자기 낙하 수는 안전 테두리를 받지 못한다(정의 교정).
     if(entry.risky||entry.selfDrop) continue;
     const [t,rc,pol]=key.split(':');
-    // 위험은 행동 쌍에 붙는다 — 현재 모드의 행동만 표시(B7 교훈).
-    if(uiMode==='f'?t!=='flip':!(t==='place'&&pol===uiMode)) continue;
+    // 평소에는 현재 모드의 행동만 표시(B7 교훈). 복합 위협 턴에는
+    // 극성 기호를 칸에 함께 적어 모든 행동의 안전 칸을 보여준다 —
+    // r54 평가: '안전 행동 1개'가 다른 행동 종류라 현재 화면에 안
+    // 보였다. 기호가 있으면 칸만 빛나는 B7 문제는 재발하지 않는다.
+    if(!compoundThreatActive){
+      if(uiMode==='f'?t!=='flip':!(t==='place'&&pol===uiMode)) continue;
+    }
     const [r,c]=rc.split(',').map(Number);
-    document.querySelector(`.cell[data-i="${r*N+c}"]`)?.classList.add('ring-safe');
+    const cell=document.querySelector(`.cell[data-i="${r*N+c}"]`);
+    if(!cell) continue;
+    cell.classList.add('ring-safe');
+    if(compoundThreatActive){
+      const mark=t==='flip'?'⟳':pol==='p'?'+':'−';
+      // 교집합(코어 방어 ∧ 링아웃 안전)은 '방어' 라벨 + 이중 테두리 —
+      // r54 평가: 파란 12칸 중 어느 6개가 방어인지 구분 불가.
+      const isDefense=compoundDefenseCells.has(`${r*N+c}:${mark}`);
+      if(isDefense) cell.classList.add('compound-defense');
+      const token=(isDefense?'방어':'')+mark;
+      const prev=cell.dataset.safeMark??'';
+      if(!prev.split('·').includes(token)){
+        cell.dataset.safeMark=prev?`${prev}·${token}`:token;
+      }
+    }
   }
 }
 function renderDefenseCells(){

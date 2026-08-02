@@ -1685,8 +1685,9 @@ test("종료 화면이 코어 위기와 방어 성공 횟수를 알려준다", (
   assert.match(html, /마지막 방어 기회 \$\{coreDefenseChance\.turn\}턴/);
   // 힌트를 켠 채 잰 표본인지 알 수 있어야 한다.
   assert.match(html, /방어 힌트 \$\{DEFENSE_HINT_LABELS\[defenseHint\]\}/);
-  // 위기가 걷히면 막아낸 것으로 센다.
-  assert.match(html, /if\(crisisActive\)\{\s*crisisBlocked\+\+;/);
+  // 위기가 걷히면 막아낸 것으로 센다 — 단 게임 종료로 걷힌 위기는
+  // 제외한다(r54 평가: 코어 패배인데 '위기 2/2 방어'로 기록된 의미 충돌).
+  assert.match(html, /if\(crisisActive&&!S\.over\)\{\s*crisisBlocked\+\+;/);
 });
 
 test("리플레이는 놓친 시점을 '마지막 방어 기회'로 부른다", () => {
@@ -2846,4 +2847,22 @@ test("r54 종료 렌더 호출과 복합 위협 안전 칸 즉시 공개가 배�
   // 복합 위협 턴에는 안전 칸 공개 게이트(호버 3회)를 우회한다.
   assert.match(html, /compoundThreatActive=true;/);
   assert.match(html, /if\(!compoundThreatActive\n\s*&&ringRiskProbes\.size<RING_RISK_REVEAL_AFTER\) return;/);
+});
+
+test("r55 복합 위협 안전 칸이 극성 기호와 교집합 방어 라벨을 단다", () => {
+  const html = readFileSync(
+    new URL("../public/polaris.html", import.meta.url),
+    "utf8",
+  );
+  // r54 평가: 파란 12칸 중 어느 6개가 '코어+링아웃 동시 해소'인지
+  // 구분 불가 + '안전 행동 1개'가 다른 행동 종류라 화면에 안 보임.
+  // 복합 위협 턴에는 극성 무관 표시 + 기호, 교집합은 '방어' 라벨.
+  assert.match(html, /compoundDefenseCells\.add\(`\$\{action\.r\*N\+action\.c\}:\$\{mark\}`\);/);
+  assert.match(html, /const isDefense=compoundDefenseCells\.has\(`\$\{r\*N\+c\}:\$\{mark\}`\);/);
+  assert.match(html, /if\(isDefense\) cell\.classList\.add\('compound-defense'\);/);
+  assert.match(html, /const token=\(isDefense\?'방어':''\)\+mark;/);
+  assert.match(html, /\.cell\.ring-safe\[data-safe-mark\]::before\{/);
+  assert.match(html, /\.cell\.compound-defense\{/);
+  // 평소(비복합) 모드 필터는 유지된다(B7 교훈).
+  assert.match(html, /if\(!compoundThreatActive\)\{\n\s*if\(uiMode==='f'\?t!=='flip':!\(t==='place'&&pol===uiMode\)\) continue;/);
 });
