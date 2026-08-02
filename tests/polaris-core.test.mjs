@@ -2798,3 +2798,17 @@ test("r51 안전 예고 자가 점검이 전 경로에 배선돼 있다", () => 
   // 의심 원인 1 수리: 상태 복원(되돌리기·이어하기)은 위험 캐시를 버린다.
   assert.match(html, /function applyState\(data\)\{[\s\S]{0,400}ringRisk=null; ringRiskProbes\.clear\(\); ringRiskPending=null;/);
 });
+
+test("r52 종료 후 AI 계산 잠금이 반드시 풀린다", () => {
+  const html = readFileSync(
+    new URL("../public/polaris.html", import.meta.url),
+    "utf8",
+  );
+  // r51 평가 흐름 결함: 2판 종료 직후 '컴퓨터 계산 중' 잠금이 남아
+  // REMATCH·MENU 무반응. 두 경로를 고정한다 —
+  // ① AI 타이머의 조기 반환(S.over 등)이 잠금·문구를 되돌린다.
+  assert.match(html, /if\(S\.mode!=='ai'\|\|S\.cur!==1\|\|S\.over\)\{\n\s*\/\/ 대기 중 판이 끝났거나[\s\S]{0,200}busy=false;/);
+  // ② 종료 모달 표시 직후에도 잠금을 해제한다 (승패·무승부 양쪽).
+  const unlockCount = (html.match(/\$\('endScreen'\)\.style\.display='flex';\n\s*(?:\/\/[^\n]*\n\s*)?busy=false;/g) ?? []).length;
+  assert.equal(unlockCount, 2, `종료 모달 잠금 해제가 ${unlockCount}곳 — 승패·무승부 2곳이어야 한다`);
+});
