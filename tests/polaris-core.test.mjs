@@ -2883,3 +2883,17 @@ test("r56 복합 방어 라벨의 자가 점검과 사후 확인이 배선돼 �
   // ③ ✓는 미리보기 전용이었다 — 방어 성공을 사후에도 확인해 준다
   assert.match(html, /defendedNow\?' · ✓ 코어 방어 성공':''/);
 });
+
+test("r57 방어 사슬 관찰성 — 모드 전환 재렌더와 성공 배너", () => {
+  const html = readFileSync(
+    new URL("../public/polaris.html", import.meta.url),
+    "utf8",
+  );
+  // r56 평가 Q2: 모드 한정 테두리는 렌더러에 있었지만 setUiMode가
+  // 재렌더를 호출하지 않아 +/− 전환에도 DOM 클래스가 남았다(함정 2 —
+  // 배선은 됐는데 화면 호출부 누락). 전환 즉시 다시 그린다.
+  assert.match(html, /updateButtons\(\); updateActionHud\(\);[\s\S]{0,400}?renderRingSafeCells\(\);\n\s*setMsg\(defaultModeMessage\(\)\);/);
+  // r56 평가 Q1: 실행 직후 성공 문구가 ~1초 뒤 턴 종료 문구로 덮여
+  // 8판 내내 포착 불가였다. 배너 채널로 승격한다(문구는 유지).
+  assert.match(html, /if\(defendedNow\) showBanner\('✓ 코어 방어 성공','var\(--gold\)'\);/);
+});

@@ -770,7 +770,7 @@ import {
   coreApplyForceMoves, coreCooldownViolation, scoreRingOutMoves,
   coreLegal, coreApply, corePreviewAction, coreResolveControl,
   aiPickAction, exhaustionResult, normalDeclineEvents
-} from './polaris-core.mjs?release=56';
+} from './polaris-core.mjs?release=57';
 'use strict';
 const $=id=>document.getElementById(id);
 const AI_LEVEL_LABELS={easy:'쉬움',normal:'보통',hard:'어려움'};
@@ -781,7 +781,7 @@ const AI_THINK_DELAY={easy:400,normal:700,hard:900};
 // 빌드 식별자. 외부 리뷰가 매번 '어느 버전을 테스트했는지 리포트에 못 쓴다'고
 // 지적했다. 화면에 노출한다.
 // 아래 import의 ?release= 값과 반드시 같아야 하며 자동검사가 그걸 강제한다.
-const RELEASE='56';
+const RELEASE='57';
 const GAME_RULES={
   controlTurns:CONTROL_TURNS,
   ringOutTarget:RING_OUT_TARGET,
@@ -1404,6 +1404,11 @@ function clearPending(){
 }
 function setUiMode(m){
   clearPending(); uiMode=m; clearArrows(); removeGhost(); updateButtons(); updateActionHud();
+  // r56 평가 Q2: 모드 한정 테두리가 렌더러에는 있었지만 모드 전환이
+  // 재렌더를 호출하지 않아, 이전 모드의 테두리가 다음 호버까지 화면에
+  // 남았다(+/− 전환에도 DOM 클래스 불변으로 관찰됨). 함정 2 패턴 —
+  // 배선은 됐는데 호출부가 빠짐. 전환 즉시 다시 그린다.
+  renderRingSafeCells();
   setMsg(defaultModeMessage());
 }
 function setMsg(t){$('msg').textContent=t;}
@@ -2645,6 +2650,10 @@ function doAction(act){
         &&S.board[TI]?.owner!==1;
       setMsg(`${actionText} · ${forceMessage(applied,true)}${scoreText}`
         +(defendedNow?' · ✓ 코어 방어 성공':''));
+      // r56 평가 Q1: 이 문구는 ~1초 뒤 턴 종료·AI 대기 문구로 덮여
+      // 평가자가 8판 내내 포착하지 못했다. 방어 성공은 CORE LOCK·
+      // RING OUT과 같은 배너 채널로 승격한다(메시지 문구도 유지).
+      if(defendedNow) showBanner('✓ 코어 방어 성공','var(--gold)');
       applied.forEach((mv,index)=>animateAppliedMove(mv,index*120));
       if(ringOutWinner!==null){
         finishMatch(ringOutWinner,`상대 자석 ${RING_OUT_TARGET}개 RING OUT`,520);
