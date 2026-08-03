@@ -629,8 +629,8 @@
   </div>
 
   <div class="board-wrap" id="boardWrap">
-    <div class="grid" id="grid" role="grid" aria-label="게임 보드 · 7×7 · A1~G7" aria-rowcount="7" aria-colcount="7"></div>
-    <div class="core-control" id="coreControl" aria-label="제로 코어 점령 상태">
+    <div class="grid" id="grid" role="grid" data-i18n-aria="ui.boardLabel" aria-rowcount="7" aria-colcount="7"></div>
+    <div class="core-control" id="coreControl" data-i18n-aria="ui.coreStatus">
       <span class="core-arc a1"></span>
       <span class="core-arc a2"></span>
       <span class="core-caption" id="coreCaption">CORE 0/2</span>
@@ -653,11 +653,11 @@
 
   <div class="panel p-rival" id="panel1">
     <h2 style="color:var(--silver)" id="rivalName">컴퓨터</h2>
-    <div class="sub">남은 FLIP</div>
-    <div class="flip-row"><span class="bolt">⟳</span><span class="val" id="fl1">3</span><small>회</small></div>
+    <div class="sub" data-i18n="ui.flipLeft">남은 FLIP</div>
+    <div class="flip-row"><span class="bolt">⟳</span><span class="val" id="fl1">3</span><small data-i18n="ui.times">회</small></div>
     <div class="stock"><span class="chip p">+</span><span id="sp1">5</span></div>
     <div class="stock"><span class="chip m">−</span><span id="sm1">5</span></div>
-    <div class="control-label">코어 점령 <span id="control1">0/2</span></div>
+    <div class="control-label"><span data-i18n="ui.coreHold">코어 점령</span> <span id="control1">0/2</span></div>
     <div class="control-stage" id="controlStage1">미진입</div>
     <div class="score-pips" id="pips1"></div>
     <div class="ringout-row"><span>RING OUT</span><strong id="ring1">0/4</strong></div>
@@ -670,60 +670,61 @@
     <strong id="tutorialTitle">같은 극은 밀어낸다</strong>
     <p id="tutorialText">빛나는 칸에 + 자석을 놓아보세요.</p>
   </div>
-  <button class="tutorial-exit" id="tutorialExit">나가기</button>
+  <button class="tutorial-exit" id="tutorialExit" data-i18n="ui.exit">나가기</button>
 </div>
 
 <div class="turn-banner" id="turnBanner">YOUR TURN</div>
 <div class="msg" id="msg"></div>
-<div class="reaction-log" id="reactionLog" role="log" aria-live="polite" aria-label="최근 자력 이동 순서"></div>
+<div class="reaction-log" id="reactionLog" role="log" aria-live="polite" data-i18n-aria="ui.reactionLog"></div>
 <div class="action-hud" id="actionHud">
-  <span>현재 선택</span><strong class="mode-chip p" id="modeChip">+ 배치</strong><span id="modeHint">마우스를 올려 미리보기 · 클릭해 실행</span>
+  <span data-i18n="ui.currentMode">현재 선택</span><strong class="mode-chip p" id="modeChip">+ 배치</strong><span id="modeHint" data-i18n="ui.modeHint">마우스를 올려 미리보기 · 클릭해 실행</span>
 </div>
 
 <div class="controls">
   <button class="btn btn-p" id="btnP" aria-pressed="false"><span class="chip p" style="width:22px;height:22px;font-size:14px;">+</span> PLACE +</button>
   <button class="btn btn-m" id="btnM" aria-pressed="false"><span class="chip m" style="width:22px;height:22px;font-size:14px;">−</span> PLACE −</button>
-  <button class="btn btn-f" id="btnF" aria-pressed="false">⟳ FLIP <span class="cost">남은 <b id="btnFlipCount">3</b></span></button>
-  <button class="btn btn-undo" id="btnUndo" title="직전 수를 되돌립니다">↩ 되돌리기 <span class="cost" id="undoLeft">1회 남음</span></button>
+  <button class="btn btn-f" id="btnF" aria-pressed="false">⟳ FLIP <span class="cost"><span data-i18n="ui.left">남은</span> <b id="btnFlipCount">3</b></span></button>
+  <button class="btn btn-undo" id="btnUndo" data-i18n-title="ui.undoTitle"><span data-i18n="ui.undo">↩ 되돌리기</span> <span class="cost" id="undoLeft">1회 남음</span></button>
 </div>
 <div class="disabled-hint" id="disabledHint"></div>
 
 <div class="legend">
-  <div><span class="sw att"></span>ATTRACT (다른 극)</div>
-  <div><span class="sw rep"></span>REPEL (같은 극)</div>
-  <div class="owner-key"><span class="owner-ring you"></span>내 말 · 채운 원 + 이중 실선</div>
-  <div><span class="owner-ring rival"></span>컴퓨터 말 · 빈 원 + 점선</div>
+  <div><span class="sw att"></span><span data-i18n="ui.legendAttract">ATTRACT (다른 극)</span></div>
+  <div><span class="sw rep"></span><span data-i18n="ui.legendRepel">REPEL (같은 극)</span></div>
+  <div class="owner-key"><span class="owner-ring you"></span><span data-i18n="ui.legendMine">내 말 · 채운 원 + 이중 실선</span></div>
+  <div><span class="owner-ring rival"></span><span data-i18n="ui.legendRival">컴퓨터 말 · 빈 원 + 점선</span></div>
 </div>
 
 <div class="overlay-screen" id="startScreen">
   <div class="modal">
     <h1 style="letter-spacing:.28em; text-indent:.28em;">ZERO CORE</h1>
-    <div class="brand-sub">자력 전술 게임<span>formerly POLARIS Classic</span></div>
-    <p>자석을 놓아 같은 극은 밀고, 다른 극은 당겨라.<br>
+    <div class="brand-sub"><span data-i18n="ui.tagline">자력 전술 게임</span><span>formerly POLARIS Classic</span></div>
+    <p data-i18n-html="start.intro">자석을 놓아 같은 극은 밀고, 다른 극은 당겨라.<br>
     중앙 <b style="color:var(--gold)">제로 코어</b>에는 직접 놓을 수 없다. 자력으로 말을 올린 뒤<br>
     코어에 들어가면 <b>1/2</b>, 상대 행동을 한 번 견디면 <b>2/2</b>로 승리.<br>
     또는 상대 말 <b>4개를 RING OUT</b>시켜도 승리.<br>
     코어에서 밀려난 쪽은 <b class="g">다음 자기 턴에만 코어 재진입 금지</b>(CORE LOCK).<br>
     에너지는 없다. FLIP은 플레이어마다 단 3회.</p>
-    <div class="difficulty-picker" role="group" aria-label="컴퓨터 난이도">
-      <span>컴퓨터 난이도</span>
+    <div class="difficulty-picker" role="group" data-i18n-aria="ui.difficulty">
+      <span data-i18n="ui.difficulty">컴퓨터 난이도</span>
       <div class="difficulty-options">
-        <button type="button" class="difficulty-option" data-level="easy" aria-pressed="true"><b>쉬움</b><small>같은 자원 · 안전한 실수</small></button>
-        <button type="button" class="difficulty-option" data-level="normal" aria-pressed="false"><b>보통</b><small>상대 응수 예측</small></button>
-        <button type="button" class="difficulty-option" data-level="hard" aria-pressed="false"><b>어려움</b><small>재대응 계산</small></button>
+        <button type="button" class="difficulty-option" data-level="easy" aria-pressed="true"><b data-i18n="ui.easy">쉬움</b><small data-i18n="ui.easyDesc">같은 자원 · 안전한 실수</small></button>
+        <button type="button" class="difficulty-option" data-level="normal" aria-pressed="false"><b data-i18n="ui.normal">보통</b><small data-i18n="ui.normalDesc">상대 응수 예측</small></button>
+        <button type="button" class="difficulty-option" data-level="hard" aria-pressed="false"><b data-i18n="ui.hard">어려움</b><small data-i18n="ui.hardDesc">재대응 계산</small></button>
       </div>
     </div>
     <button class="btn btn-f" id="resumeBtn" style="display:none;">이어하기</button>
     <button class="btn btn-p" id="startAi">VS 컴퓨터 · 쉬움</button>
-    <button class="btn btn-f" id="startTutorial">튜토리얼</button>
+    <button class="btn btn-f" id="startTutorial" data-i18n="ui.tutorial">튜토리얼</button>
     <button class="btn btn-m" id="start2p">2 PLAYERS</button>
+    <button class="btn btn-undo" id="langToggle" data-i18n="ui.langToggle">English</button>
   </div>
 </div>
 
 <div class="overlay-screen" id="helpScreen" style="display:none;">
   <div class="modal" style="max-width:560px;">
     <h1 style="font-size:22px; letter-spacing:.3em; text-indent:.3em;">RULES</h1>
-    <div class="rules">
+    <div class="rules" data-i18n-html="rules.body">
       · 내 턴에 <b class="r">+ 배치</b>, <b class="b">− 배치</b>, 내 자석 <b style="color:var(--purple)">FLIP</b> 중 하나를 한다.<br>
       · 방금 놓거나 뒤집은 자석은 상하좌우 각 방향의 <b>가장 가까운 자석</b>에 힘을 가한다.<br>
       · <b class="b">다른 극</b> → 나를 향해 한 칸 끌려온다 (붙어 있으면 그대로).<br>
@@ -748,7 +749,7 @@
     </div>
     <p class="privacy-note" id="privacyNote"></p>
     <button class="btn btn-f" id="helpToggleHint" style="margin-top:14px;">코어 방어 힌트 · 꺼짐</button>
-    <button class="btn btn-f" id="helpClose" style="margin-top:10px;">닫기</button>
+    <button class="btn btn-f" id="helpClose" style="margin-top:10px;" data-i18n="ui.close">닫기</button>
   </div>
 </div>
 
@@ -757,13 +758,13 @@
     <h1 id="replayTitle">REPLAY</h1>
     <div class="replay-move" id="replayMove"></div>
     <div class="replay-nav">
-      <button class="btn btn-f" id="replayFirst">⏮ 처음</button>
-      <button class="btn btn-f" id="replayPrev">◀ 이전</button>
+      <button class="btn btn-f" id="replayFirst" data-i18n="ui.first">⏮ 처음</button>
+      <button class="btn btn-f" id="replayPrev" data-i18n="ui.prev">◀ 이전</button>
       <span class="replay-count" id="replayCount">0 / 0</span>
-      <button class="btn btn-f" id="replayNext">다음 ▶</button>
-      <button class="btn btn-f" id="replayLast">마지막 ⏭</button>
+      <button class="btn btn-f" id="replayNext" data-i18n="ui.next">다음 ▶</button>
+      <button class="btn btn-f" id="replayLast" data-i18n="ui.last">마지막 ⏭</button>
     </div>
-    <button class="btn btn-m" id="replayClose">닫기</button>
+    <button class="btn btn-m" id="replayClose" data-i18n="ui.close">닫기</button>
   </div>
 </div>
 
@@ -773,8 +774,8 @@
     <p id="endDesc"></p>
     <div class="end-stats" id="endStats"></div>
     <div class="end-advice" id="endAdvice" role="status" aria-live="polite"></div>
-    <button class="btn btn-f" id="retryEasyBtn" style="display:none;">쉬움으로 다시 도전</button>
-    <button class="btn btn-f" id="replayBtn">기보 리플레이</button>
+    <button class="btn btn-f" id="retryEasyBtn" style="display:none;" data-i18n="ui.retryEasy">쉬움으로 다시 도전</button>
+    <button class="btn btn-f" id="replayBtn" data-i18n="ui.replay">기보 리플레이</button>
     <button class="btn btn-p" id="againBtn">REMATCH</button>
     <button class="btn btn-m" id="menuBtn">MENU</button>
   </div>
@@ -782,11 +783,11 @@
 
 <div class="overlay-screen" id="tutorialCompleteScreen" style="display:none;">
   <div class="modal">
-    <h1 style="color:var(--gold);font-size:27px;">훈련 완료</h1>
-    <p>밀기, 당기기, 링아웃, 코어 점령, FLIP, 연쇄 재활성화를 모두 직접 실행했습니다.<br>
+    <h1 style="color:var(--gold);font-size:27px;" data-i18n="tut.doneTitle">훈련 완료</h1>
+    <p data-i18n-html="tut.doneBody">밀기, 당기기, 링아웃, 코어 점령, FLIP, 연쇄 재활성화를 모두 직접 실행했습니다.<br>
     이제 컴퓨터와 실제 대전을 시작할 수 있습니다.</p>
-    <button class="btn btn-p" id="tutorialStartAi">VS 컴퓨터 시작</button>
-    <button class="btn btn-f" id="tutorialMenu">메뉴로</button>
+    <button class="btn btn-p" id="tutorialStartAi" data-i18n="ui.startVsAi">VS 컴퓨터 시작</button>
+    <button class="btn btn-f" id="tutorialMenu" data-i18n="ui.toMenu">메뉴로</button>
   </div>
 </div>
 
@@ -837,6 +838,52 @@ function t(key,vars){
   }
   return out;
 }
+// 규칙 본문은 길어서 테이블 밖에 둔다. 인라인 마크업(<b class="r"> 등)이
+// 의미를 나르므로 통째로 번역한다 — 조각으로 나누면 강조가 어긋난다.
+const RULES_KO=
+  '· 내 턴에 <b class="r">+ 배치</b>, <b class="b">− 배치</b>, 내 자석 <b style="color:var(--purple)">FLIP</b> 중 하나를 한다.<br>'
+ +'· 방금 놓거나 뒤집은 자석은 상하좌우 각 방향의 <b>가장 가까운 자석</b>에 힘을 가한다.<br>'
+ +'· <b class="b">다른 극</b> → 나를 향해 한 칸 끌려온다 (붙어 있으면 그대로).<br>'
+ +'· <b class="r">같은 극</b> → 반대쪽으로 한 칸 밀려난다 (막혀 있으면 그대로).<br>'
+ +'· <b class="r">연쇄 재활성화</b>: 밀려난 자석 너머로 빈 칸을 건너 <b>같은 극</b> 자석이 또 있으면, 그 자석도 같은 방향으로 한 칸 밀린다. 예전에 놓아둔 자석이 다시 일한다.<br>'
+ +'· <b class="g">밀기의 상한</b>: 한 방향에서 ① 붙어 있는 줄은 통째로 한 칸씩 밀리고, ② 그 너머 빈 칸을 건넌 <b>같은 극 하나</b>가 추가로 한 칸 밀린다. 재활성화는 방향마다 <b>한 번</b>뿐이며, 여기서 멈춘다.<br>'
+ +'· <b class="b">당기기에는 연쇄도 재활성화도 없다.</b> 가장 가까운 다른 극 하나가 한 칸 올 뿐이다.<br>'
+ +'· <b>인접한 다른 극</b>은 끌려오지 않는다. 힘은 <b class="g">빈 코어 칸을 그대로 통과</b>한다.<br>'
+ +'· 중앙 <b class="g">제로 코어</b>에는 직접 배치할 수 없다. 자력으로 내 말을 올려야 한다.<br>'
+ +'· 코어를 점령하면 <b class="g">코어 점령 1/2</b>. 상대의 다음 행동 후에도 그 말이 코어에 남으면 <b class="g">2/2로 승리</b>한다.<br>'
+ +'· 코어 말에 보호막은 생기지 않는다. 상대는 평소처럼 자력으로 밀어낼 수 있다.<br>'
+ +'· 코어에서 밀려난 플레이어는 다음 자기 턴 동안 <b class="g">어떤 축으로도 코어에 재진입할 수 없다</b>. 상대 코어 말을 밀어내는 행동은 가능하다.<br>'
+ +'· 상대 자석이 보드 밖으로 나갈 때마다 내 RING OUT 점수가 오른다. 상대가 자기 수로 자멸한 경우도 포함하며, <b class="g">4점이면 즉시 승리</b>한다.<br>'
+ +'· 점수는 <b>누가 밀었는지와 무관하게 떨어진 말의 소유자 기준</b>이다. 내 수로 내 말을 떨어뜨리면 <b>상대</b> 점수가 오른다.<br>'
+ +'· 연쇄 재활성화로 움직인 말은 이동 기록에 <b>RELAY</b>로 표시되고, 화살표도 잘게 끊긴 가는 선으로 구분된다.<br>'
+ +'· 양쪽 모두 +5 / −5개로 시작한다. 쉬움은 명백한 자멸을 피하고 상대 코어 1/2를 우선 방어하지만 공격에서는 빈틈을 보인다. FLIP은 플레이어마다 3회. 코어 위 말은 FLIP할 수 없다.<br>'
+ +'· 양쪽 행동을 모두 소진하면 코어 소유자가 승리한다. 코어가 비어 있으면 무승부.<br>'
+ +'· <b>색은 극성</b>: 빨강 + / 파랑 −. <b>형태는 소유자</b>: 채운 원·이중 실선 = 내 말 / 빈 원·점선 = 컴퓨터 말.<br>'
+ +'· <b class="b">파랑 화살표 ATTRACT</b>: 다른 극을 끌어당김.<br>'
+ +'· <b class="r">빨강 화살표 REPEL</b>: 같은 극을 밀어냄.<br>'
+ +'· <b class="g">키보드</b>: 방향키 = 칸 이동 · Enter/Space = 실행 · Esc = 미리보기 취소 · P 또는 1 = + 배치 · M 또는 2 = − 배치 · F 또는 3 = FLIP · U = 되돌리기 · Home/End = 행 끝, Ctrl과 함께 = A1/G7.';
+const RULES_EN=
+  '· On your turn, do one of: <b class="r">place +</b>, <b class="b">place −</b>, or <b style="color:var(--purple)">FLIP</b> one of your own magnets.<br>'
+ +'· The magnet you just placed or flipped exerts force on the <b>nearest magnet</b> in each of the four directions.<br>'
+ +'· <b class="b">Opposite pole</b> → pulled one square toward you (no move if already adjacent).<br>'
+ +'· <b class="r">Like pole</b> → pushed one square away (no move if blocked).<br>'
+ +'· <b class="r">Chain reactivation</b>: if another <b>like pole</b> sits beyond the pushed magnet across an empty square, it is pushed one square in the same direction too. A magnet you placed long ago goes back to work.<br>'
+ +'· <b class="g">Push limit</b>: in one direction, ① a contiguous line shifts one square as a whole, and ② one <b>like pole</b> beyond it, across a gap, is pushed one more square. Reactivation happens <b>once</b> per direction and stops there.<br>'
+ +'· <b class="b">Pulling has no chaining or reactivation.</b> Only the single nearest opposite pole moves one square.<br>'
+ +'· An <b>adjacent opposite pole</b> is not pulled. Force passes <b class="g">straight through an empty Core square</b>.<br>'
+ +'· You cannot place directly on the centre <b class="g">Zero Core</b>. Magnetism must carry one of your pieces there.<br>'
+ +'· Taking the Core gives you <b class="g">Core hold 1/2</b>. If your piece is still on the Core after the opponent\'s next action, you <b class="g">win at 2/2</b>.<br>'
+ +'· A piece on the Core gets no shield. The opponent can push it off with magnetism as usual.<br>'
+ +'· A player pushed off the Core <b class="g">cannot re-enter it on any axis</b> during their next turn. Pushing the opponent off the Core is still allowed.<br>'
+ +'· Every time an enemy magnet leaves the board your RING OUT score rises — including when they knock themselves off. <b class="g">4 points wins immediately</b>.<br>'
+ +'· Scoring goes by <b>the owner of the fallen piece, no matter who pushed it</b>. Knock off your own piece and your <b>opponent</b> scores.<br>'
+ +'· Pieces moved by chain reactivation are marked <b>RELAY</b> in the move log, and their arrows are drawn as fine dashed lines.<br>'
+ +'· Both sides start with +5 / −5. Easy avoids obvious self-destruction and defends your Core 1/2 first, but leaves openings on attack. Each player has 3 FLIPs. A piece on the Core cannot be flipped.<br>'
+ +'· If both sides run out of actions, the Core owner wins. If the Core is empty, it is a draw.<br>'
+ +'· <b>Colour is polarity</b>: red + / blue −. <b>Shape is ownership</b>: filled disc with a double ring = yours / hollow disc with a dashed ring = computer.<br>'
+ +'· <b class="b">Blue arrow ATTRACT</b>: pulls an opposite pole.<br>'
+ +'· <b class="r">Red arrow REPEL</b>: pushes a like pole.<br>'
+ +'· <b class="g">Keyboard</b>: arrows = move square · Enter/Space = play · Esc = cancel preview · P or 1 = place + · M or 2 = place − · F or 3 = FLIP · U = undo · Home/End = row ends, with Ctrl = A1/G7.';
 // 문자열 테이블. 키를 추가할 때 en을 빼먹으면 검사가 잡는다.
 // (자리표시자는 {name} 형태 — ko/en의 자리표시자 집합도 검사가 대조한다)
 const STRINGS={
@@ -844,13 +891,74 @@ const STRINGS={
   'ui.flipLeft':{ko:'남은 FLIP',en:'FLIP left'},
   'ui.times':{ko:'회',en:'x'},
   'ui.coreHold':{ko:'코어 점령',en:'Core hold'},
-  'ui.langToggle':{ko:'English',en:'한국어'}
+  'ui.langToggle':{ko:'English',en:'한국어'},
+  'ui.boardLabel':{ko:'게임 보드 · 7×7 · A1~G7',en:'Game board · 7×7 · A1–G7'},
+  'ui.coreStatus':{ko:'제로 코어 점령 상태',en:'Zero Core hold status'},
+  'ui.reactionLog':{ko:'최근 자력 이동 순서',en:'Recent magnetic move order'},
+  'ui.currentMode':{ko:'현재 선택',en:'Selected'},
+  'ui.modeHint':{ko:'마우스를 올려 미리보기 · 클릭해 실행',
+    en:'Hover to preview · click to play'},
+  'ui.left':{ko:'남은',en:'left'},
+  'ui.undo':{ko:'↩ 되돌리기',en:'↩ Undo'},
+  'ui.undoTitle':{ko:'직전 수를 되돌립니다',en:'Take back your last move'},
+  'ui.exit':{ko:'나가기',en:'Exit'},
+  'ui.close':{ko:'닫기',en:'Close'},
+  'ui.first':{ko:'⏮ 처음',en:'⏮ First'},
+  'ui.prev':{ko:'◀ 이전',en:'◀ Prev'},
+  'ui.next':{ko:'다음 ▶',en:'Next ▶'},
+  'ui.last':{ko:'마지막 ⏭',en:'Last ⏭'},
+  'ui.replay':{ko:'기보 리플레이',en:'Replay moves'},
+  'ui.retryEasy':{ko:'쉬움으로 다시 도전',en:'Try again on Easy'},
+  'ui.tutorial':{ko:'튜토리얼',en:'TUTORIAL'},
+  'ui.startVsAi':{ko:'VS 컴퓨터 시작',en:'Play vs Computer'},
+  'ui.toMenu':{ko:'메뉴로',en:'Main menu'},
+  'ui.tagline':{ko:'자력 전술 게임',en:'A Magnetic Strategy Game'},
+  'ui.difficulty':{ko:'컴퓨터 난이도',en:'Computer difficulty'},
+  'ui.easy':{ko:'쉬움',en:'Easy'},
+  'ui.normal':{ko:'보통',en:'Normal'},
+  'ui.hard':{ko:'어려움',en:'Hard'},
+  'ui.easyDesc':{ko:'같은 자원 · 안전한 실수',en:'Same resources · safe mistakes'},
+  'ui.normalDesc':{ko:'상대 응수 예측',en:'Reads your replies'},
+  'ui.hardDesc':{ko:'재대응 계산',en:'Plans counter-replies'},
+  'ui.legendAttract':{ko:'ATTRACT (다른 극)',en:'ATTRACT (opposite poles)'},
+  'ui.legendRepel':{ko:'REPEL (같은 극)',en:'REPEL (like poles)'},
+  'ui.legendMine':{ko:'내 말 · 채운 원 + 이중 실선',
+    en:'Your piece · filled disc + double ring'},
+  'ui.legendRival':{ko:'컴퓨터 말 · 빈 원 + 점선',
+    en:'Computer piece · hollow disc + dashed ring'},
+  'start.intro':{
+    ko:'자석을 놓아 같은 극은 밀고, 다른 극은 당겨라.<br>'
+      +'중앙 <b style="color:var(--gold)">제로 코어</b>에는 직접 놓을 수 없다. 자력으로 말을 올린 뒤<br>'
+      +'코어에 들어가면 <b>1/2</b>, 상대 행동을 한 번 견디면 <b>2/2</b>로 승리.<br>'
+      +'또는 상대 말 <b>4개를 RING OUT</b>시켜도 승리.<br>'
+      +'코어에서 밀려난 쪽은 <b class="g">다음 자기 턴에만 코어 재진입 금지</b>(CORE LOCK).<br>'
+      +'에너지는 없다. FLIP은 플레이어마다 단 3회.',
+    en:'Place magnets: like poles push, opposite poles pull.<br>'
+      +'You cannot place directly on the centre <b style="color:var(--gold)">Zero Core</b> — magnetism must carry a piece there.<br>'
+      +'Reach the Core for <b>1/2</b>; survive one opponent action to win at <b>2/2</b>.<br>'
+      +'Or win by pushing <b>4 enemy magnets RING OUT</b>.<br>'
+      +'Pushed off the Core? You cannot re-enter it on your <b class="g">next turn only</b> (CORE LOCK).<br>'
+      +'No energy costs. Each player gets just 3 FLIPs.'},
+  'tut.doneTitle':{ko:'훈련 완료',en:'Training complete'},
+  'tut.doneBody':{
+    ko:'밀기, 당기기, 링아웃, 코어 점령, FLIP, 연쇄 재활성화를 모두 직접 실행했습니다.<br>'
+      +'이제 컴퓨터와 실제 대전을 시작할 수 있습니다.',
+    en:'You have performed every core mechanic yourself: push, pull, ring out, Core capture, FLIP and chain reactivation.<br>'
+      +'You are ready to play the computer for real.'},
+  'rules.body':{
+    ko:RULES_KO,
+    en:RULES_EN}
 };
 // data-i18n(본문) · data-i18n-title(툴팁) · data-i18n-aria(레이블)를
 // 훑어 현재 언어로 채운다. 언어를 바꾸면 다시 부른다.
 function applyStaticI18n(){
   document.querySelectorAll('[data-i18n]').forEach(el=>{
     el.textContent=t(el.dataset.i18n);
+  });
+  // data-i18n-html: 인라인 강조(<b class="r"> 등)가 의미를 나르는 블록.
+  // 값은 전부 이 파일 안의 상수라 외부 입력이 섞이지 않는다.
+  document.querySelectorAll('[data-i18n-html]').forEach(el=>{
+    el.innerHTML=t(el.dataset.i18nHtml);
   });
   document.querySelectorAll('[data-i18n-title]').forEach(el=>{
     el.title=t(el.dataset.i18nTitle);
@@ -961,6 +1069,16 @@ function renderPrivacyNote(){
   note.style.whiteSpace='pre-line';
 }
 applyStaticI18n();
+// 언어 전환: 정적 문구를 다시 채우고, 동적으로 그려지는 것들(난이도
+// 버튼 라벨·상태줄·수집 고지)도 현재 언어로 다시 만든다.
+$('langToggle').onclick=()=>{
+  setLang(LANG==='ko'?'en':'ko');
+  applyStaticI18n();
+  renderPrivacyNote();
+  setAiLevel(selectedAiLevel);
+  refreshResumeButton();
+  if(S) renderAll();
+};
 renderPrivacyNote();
 addEventListener('pagehide',()=>{
   if(S&&!S.over&&!telemetrySent){

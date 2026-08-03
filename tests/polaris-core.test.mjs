@@ -2391,7 +2391,8 @@ test("r60 키보드 계약 완성 — 의미 구조·roving tabindex·Esc·모�
   );
   // 평가자 승인 조건 ①: semantic grid. row 래퍼 + gridcell + 좌표
   // 인덱스 + 좌표를 포함한 접근 가능한 이름(점유 상태는 renderAll 갱신).
-  assert.match(html, /id="grid" role="grid" aria-label="게임 보드 · 7×7 · A1~G7" aria-rowcount="7" aria-colcount="7"/);
+  // r64: 보드 레이블은 i18n 키로 옮겼다(값은 STRINGS.ui.boardLabel).
+  assert.match(html, /id="grid" role="grid" data-i18n-aria="ui\.boardLabel" aria-rowcount="7" aria-colcount="7"/);
   assert.match(html, /row\.setAttribute\('role','row'\);/);
   assert.match(html, /row\.setAttribute\('aria-rowindex',String\(r\+1\)\);/);
   assert.match(html, /cell\.setAttribute\('role','gridcell'\);/);
@@ -2435,7 +2436,8 @@ test("r61 개명 — ZERO CORE 브랜드가 화면·메타·번들에 일관 적
   // 기존 이름 전환 표기.
   assert.match(html, /<title>ZERO CORE — 자력 전술 게임<\/title>/);
   assert.match(html, /<h1>ZERO CORE<\/h1>/);
-  assert.match(html, /<div class="brand-sub">자력 전술 게임<span>formerly POLARIS Classic<\/span><\/div>/);
+  // r64: 부제는 i18n 키로, 전환 표기는 양쪽 공통이라 그대로 둔다.
+  assert.match(html, /<div class="brand-sub"><span data-i18n="ui\.tagline">자력 전술 게임<\/span><span>formerly POLARIS Classic<\/span><\/div>/);
   assert.match(html, /og:title" content="ZERO CORE/);
   assert.match(layout, /title: "ZERO CORE"/);
   assert.match(page, /title="ZERO CORE"/);
@@ -2548,11 +2550,14 @@ test("r64 i18n 기제 — 언어 판별·문자열 테이블 계약", () => {
 
   // 문자열 테이블 계약: 모든 키가 ko·en을 갖고, en에 한글이 없고,
   // 자리표시자 집합이 양쪽에서 같다.
-  const table = html.match(/const STRINGS=\{[\s\S]*?\n\};/)?.[0];
-  assert.ok(table, "STRINGS 테이블을 찾을 수 없다");
-  const entries = [...table.matchAll(
-    /'([\w.]+)':\{ko:'((?:[^'\\]|\\.)*)',en:'((?:[^'\\]|\\.)*)'\}/g,
-  )];
+  // 정규식으로 훑지 않고 **테이블을 실제로 평가**한다 — 여러 줄 항목·
+  // 상수 참조(rules.body)까지 정확히 읽어야 누락을 놓치지 않는다.
+  const rulesKo = html.match(/const RULES_KO=[\s\S]*?;\n(?=const RULES_EN=)/)?.[0];
+  const rulesEn = html.match(/const RULES_EN=[\s\S]*?;\n(?=\/\/)/)?.[0];
+  const tableSrc = html.match(/const STRINGS=\{[\s\S]*?\n\};/)?.[0];
+  assert.ok(rulesKo && rulesEn && tableSrc, "STRINGS/RULES 소스를 찾을 수 없다");
+  const table = new Function(`${rulesKo}${rulesEn}${tableSrc}return STRINGS;`)();
+  const entries = Object.entries(table).map(([key, v]) => [null, key, v.ko, v.en]);
   assert.ok(entries.length > 0, "STRINGS 항목을 파싱하지 못했다");
   const placeholders = (s) => (s.match(/\{\w+\}/g) ?? []).sort().join(",");
   // 언어 토글만 예외다: 전환 버튼은 늘 '바꿔 갈 언어'의 이름으로 적어야
