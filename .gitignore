@@ -44,3 +44,4 @@ next-env.d.ts
 /static-dist/
 /static-dist.zip
 /artifact/
+._*
