@@ -97,7 +97,8 @@ function main() {
   const bodyMarkup = html.slice(bodyStart, scriptStart).trim();
 
   const page = [
-    `<title>POLARIS</title>`,
+    // 순수 ASCII 유지(아래 인코딩 가드) — 한글 부제는 시작 화면에 있다.
+    `<title>ZERO CORE - A Magnetic Strategy Game</title>`,
     escapeCss(styles),
     escapeHtml(bodyMarkup),
     scriptOpen,

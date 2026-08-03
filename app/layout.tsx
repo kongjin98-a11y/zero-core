@@ -8,10 +8,10 @@ export async function generateMetadata(): Promise<Metadata> {
   const protocol = host.includes("localhost") ? "http" : "https";
   const image = `${protocol}://${host}/og.png`;
   return {
-    title: "POLARIS",
+    title: "ZERO CORE",
     description: "A magnetic polarity strategy game.",
     icons: { icon: "/favicon.svg" },
-    openGraph: { title: "POLARIS", description: "A magnetic polarity strategy game.", images: [{ url: image, width: 1743, height: 909, alt: "POLARIS magnetic strategy game" }] },
+    openGraph: { title: "ZERO CORE", description: "A magnetic polarity strategy game.", images: [{ url: image, width: 1743, height: 909, alt: "ZERO CORE magnetic strategy game" }] },
     twitter: { card: "summary_large_image", images: [image] },
   };
 }

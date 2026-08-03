@@ -2407,9 +2407,10 @@ test("r60 키보드 계약 완성 — 의미 구조·roving tabindex·Esc·모�
   // 모달이 열려 있으면 모달 닫기 우선.
   assert.match(html, /if\(key==='Escape'\)\{\n\s*\/\/ 미리보기 취소만/);
   assert.match(html, /getComputedStyle\(\$\('helpScreen'\)\)\.display!=='none'\) \$\('helpClose'\)\.click\(\);/);
-  // 모달 Tab 순환 + 닫힘 시 원래 칸 복귀.
+  // 모달 Tab 순환 + 닫힘 시 복귀(복귀 배선은 r61에서 enterModal/exitModal
+  // 한 쌍으로 일반화됐다 — 해당 검사 참조).
   assert.match(html, /focusables\[next\]\.focus\(\);/);
-  assert.match(html, /\$\('helpClose'\)\.addEventListener\('click',restoreBoardFocus\);/);
+  assert.match(html, /\$\('helpClose'\)\.addEventListener\('click',exitModal\);/);
   // AI 계산·애니메이션 중 실행 키 중복 입력 차단.
   assert.match(html, /if\(busy\|\|!humanTurn\(\)\|\|!uiMode\) return;/);
   // 평가자 승인 조건 ③: 1/2/3은 보조 별칭.
@@ -2417,6 +2418,57 @@ test("r60 키보드 계약 완성 — 의미 구조·roving tabindex·Esc·모�
   assert.match(html, /\(lower==='f'\|\|key==='3'\)&&!\$\('btnF'\)\.disabled\) setUiMode\('f'\);/);
   // Home/End·Ctrl+Home/End(표준 grid 관례).
   assert.match(html, /if\(e\.ctrlKey\)\{ r=key==='Home'\?0:N-1; c=key==='Home'\?0:N-1; \}/);
+});
+
+test("r61 개명 — ZERO CORE 브랜드가 화면·메타·번들에 일관 적용된다", () => {
+  const html = readFileSync(
+    new URL("../public/polaris.html", import.meta.url),
+    "utf8",
+  );
+  const page = readFileSync(new URL("../app/page.tsx", import.meta.url), "utf8");
+  const layout = readFileSync(new URL("../app/layout.tsx", import.meta.url), "utf8");
+  const builder = readFileSync(
+    new URL("../scripts/build-artifact.mjs", import.meta.url),
+    "utf8",
+  );
+  // 이름만으로는 장르가 안 드러난다는 평가자 조언 → 부제 병기 +
+  // 기존 이름 전환 표기.
+  assert.match(html, /<title>ZERO CORE — 자력 전술 게임<\/title>/);
+  assert.match(html, /<h1>ZERO CORE<\/h1>/);
+  assert.match(html, /<div class="brand-sub">자력 전술 게임<span>formerly POLARIS Classic<\/span><\/div>/);
+  assert.match(html, /og:title" content="ZERO CORE/);
+  assert.match(layout, /title: "ZERO CORE"/);
+  assert.match(page, /title="ZERO CORE"/);
+  // 아티팩트 번들 제목은 인코딩 가드 때문에 순수 ASCII여야 한다(함정 8).
+  const artifactTitle = builder.match(/<title>(.*?)<\/title>/)?.[1];
+  assert.ok(artifactTitle?.includes("ZERO CORE"));
+  assert.ok(
+    // eslint-disable-next-line no-control-regex
+    /^[\x00-\x7F]*$/.test(artifactTitle),
+    "아티팩트 제목에 비ASCII가 있으면 게시본이 깨진다",
+  );
+  // 화면에 남은 POLARIS는 전환 표기 하나뿐이다(나머지는 주석/파일명).
+  const visiblePolaris = html
+    .split("\n")
+    .filter((line) => /POLARIS/.test(line) && !/^\s*(\/\/|\*|<!--)/.test(line));
+  assert.equal(visiblePolaris.length, 1, visiblePolaris.join(" | "));
+});
+
+test("r61 포커스 복원 — 되돌리기와 모달이 키보드 흐름을 끊지 않는다", () => {
+  const html = readFileSync(
+    new URL("../public/polaris.html", import.meta.url),
+    "utf8",
+  );
+  // r60 평가 조건부 통과의 잔여 결함 2건.
+  // ① applyState가 보드 DOM을 새로 만들며 포커스 칸이 사라져 BODY로 이탈.
+  assert.match(html, /const keepFocus=kbFocus;\n\s*applyState\(snapshot\);\n\s*if\(keepFocus!==null\)\{ kbFocus=keepFocus; renderKbFocus\(\); \}/);
+  // ② 모달 진입 시 첫 버튼 포커스, 닫을 때 연 시점 요소로 복귀(끊겼으면
+  //    보드로 폴백).
+  assert.match(html, /function enterModal\(firstFocusId\)\{/);
+  assert.match(html, /modalReturnFocus=document\.activeElement;/);
+  assert.match(html, /if\(back&&back\.isConnected&&back\.offsetParent!==null\) back\.focus\(\);\n\s*else restoreBoardFocus\(\);/);
+  assert.match(html, /enterModal\('replayClose'\);/);
+  assert.match(html, /\$\('helpBtn'\)\.addEventListener\('click',\(\)=>enterModal\('helpClose'\)\);/);
 });
 
 test("극성 불일치 분류는 순수 함수로 분리돼 시나리오를 직접 실행할 수 있다", () => {

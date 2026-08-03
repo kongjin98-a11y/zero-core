@@ -1,8 +1,8 @@
 export default function Home() {
   return (
     <iframe
-      src="/polaris.html?release=60"
-      title="POLARIS"
+      src="/polaris.html?release=61"
+      title="ZERO CORE"
       style={{ width: "100vw", height: "100vh", border: 0, display: "block" }}
     />
   );
