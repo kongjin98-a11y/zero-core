@@ -2374,16 +2374,49 @@ test("r59 키보드 보드 조작 — 마우스와 같은 경로·계약을 탄�
   assert.match(html, /r=Math\.max\(0,r-1\);/);
   assert.match(html, /c=Math\.min\(N-1,c\+1\);/);
   // 모드 단축키는 버튼 활성 상태를 존중한다(비활성 모드로 못 들어감).
-  assert.match(html, /lower==='p'&&!\$\('btnP'\)\.disabled\) setUiMode\('p'\);/);
+  assert.match(html, /\(lower==='p'\|\|key==='1'\)&&!\$\('btnP'\)\.disabled\) setUiMode\('p'\);/);
   assert.match(html, /lower==='u'&&!\$\('btnUndo'\)\.disabled\) \$\('btnUndo'\)\.click\(\);/);
-  // 오버레이(시작/도움말/종료/리플레이)가 열려 있으면 키를 무시한다.
-  assert.match(html, /if\(!S\|\|overlayOpen\(\)\) return;/);
   // 포커스는 칸 클래스가 아니라 오버레이 요소 — 표시 로직과 무간섭.
   assert.match(html, /kbFocusEl\.className='kb-focus';/);
   // 상태 복원·새 판에서는 포커스가 이월되지 않는다.
   assert.match(html, /kbFocus=null; renderKbFocus\(\);/);
-  // 도움말에 키 안내가 있다.
-  assert.match(html, /방향키 = 칸 이동 · Enter\/Space = 실행 · P\/M\/F = 모드 · U = 되돌리기/);
+  // 도움말에 키 안내가 있다(별칭 표기 포함).
+  assert.match(html, /방향키 = 칸 이동 · Enter\/Space = 실행 · Esc = 미리보기 취소 · P 또는 1 = \+ 배치/);
+});
+
+test("r60 키보드 계약 완성 — 의미 구조·roving tabindex·Esc·모달 복귀", () => {
+  const html = readFileSync(
+    new URL("../public/polaris.html", import.meta.url),
+    "utf8",
+  );
+  // 평가자 승인 조건 ①: semantic grid. row 래퍼 + gridcell + 좌표
+  // 인덱스 + 좌표를 포함한 접근 가능한 이름(점유 상태는 renderAll 갱신).
+  assert.match(html, /id="grid" role="grid" aria-label="게임 보드 · 7×7 · A1~G7" aria-rowcount="7" aria-colcount="7"/);
+  assert.match(html, /row\.setAttribute\('role','row'\);/);
+  assert.match(html, /row\.setAttribute\('aria-rowindex',String\(r\+1\)\);/);
+  assert.match(html, /cell\.setAttribute\('role','gridcell'\);/);
+  assert.match(html, /cell\.setAttribute\('aria-colindex',String\(c\+1\)\);/);
+  assert.match(html, /\+\(occupant\n?\s*\?` · \$\{ownerLabel\(occupant\.owner\)\}/);
+  // roving tabindex: 포커스 가능한 칸은 항상 하나, 실제 DOM 포커스 동반.
+  assert.match(html, /cell\.tabIndex=i===\(kbFocus\?\?TI\)\?0:-1;/);
+  assert.match(html, /document\.querySelectorAll\('\.cell\[tabindex="0"\]'\)\.forEach\(cell=>\{cell\.tabIndex=-1;\}\);/);
+  assert.match(html, /focusCell\?\.focus\(\{preventScroll:true\}\);/);
+  // Tab·보조기술 포커스가 논리 포커스로 편입된다.
+  assert.match(html, /\$\('grid'\)\.addEventListener\('focusin'/);
+  // 평가자 승인 조건 ②: Esc = 미리보기 취소만(실행 취소 아님),
+  // 모달이 열려 있으면 모달 닫기 우선.
+  assert.match(html, /if\(key==='Escape'\)\{\n\s*\/\/ 미리보기 취소만/);
+  assert.match(html, /getComputedStyle\(\$\('helpScreen'\)\)\.display!=='none'\) \$\('helpClose'\)\.click\(\);/);
+  // 모달 Tab 순환 + 닫힘 시 원래 칸 복귀.
+  assert.match(html, /focusables\[next\]\.focus\(\);/);
+  assert.match(html, /\$\('helpClose'\)\.addEventListener\('click',restoreBoardFocus\);/);
+  // AI 계산·애니메이션 중 실행 키 중복 입력 차단.
+  assert.match(html, /if\(busy\|\|!humanTurn\(\)\|\|!uiMode\) return;/);
+  // 평가자 승인 조건 ③: 1/2/3은 보조 별칭.
+  assert.match(html, /\(lower==='m'\|\|key==='2'\)&&!\$\('btnM'\)\.disabled\) setUiMode\('m'\);/);
+  assert.match(html, /\(lower==='f'\|\|key==='3'\)&&!\$\('btnF'\)\.disabled\) setUiMode\('f'\);/);
+  // Home/End·Ctrl+Home/End(표준 grid 관례).
+  assert.match(html, /if\(e\.ctrlKey\)\{ r=key==='Home'\?0:N-1; c=key==='Home'\?0:N-1; \}/);
 });
 
 test("극성 불일치 분류는 순수 함수로 분리돼 시나리오를 직접 실행할 수 있다", () => {

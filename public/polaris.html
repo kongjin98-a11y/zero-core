@@ -191,11 +191,14 @@
   .board-wrap{position:relative; width:min(92vw, 62vh, 540px); aspect-ratio:1; flex-shrink:0;}
   .board-wrap.input-locked .grid{pointer-events:none;}
   .grid{
-    position:absolute; inset:0; display:grid; grid-template-columns:repeat(7,1fr); grid-template-rows:repeat(7,1fr);
+    /* r60 의미 구조: role=row 래퍼가 필요해 CSS grid 대신 행 flex로.
+       칸 선택자(.cell[data-i])와 크기 결과는 동일하다. */
+    position:absolute; inset:0; display:flex; flex-direction:column;
     border:1px solid var(--line2); border-radius:8px; overflow:hidden;
     background:linear-gradient(180deg, rgba(12,21,48,.55), rgba(6,10,24,.7));
   }
-  .cell{border:1px solid rgba(27,42,74,.55); position:relative; cursor:default;}
+  .grid-row{display:flex; flex:1; min-height:0;}
+  .cell{flex:1; min-width:0; border:1px solid rgba(27,42,74,.55); position:relative; cursor:default; outline:none;}
   .cell.placeable:hover{background:rgba(120,160,255,.09); cursor:pointer;}
   .cell.flip-target{background:rgba(139,63,212,.12);}
   .cell.flip-target:hover{background:rgba(139,63,212,.25); cursor:pointer;}
@@ -611,7 +614,7 @@
   </div>
 
   <div class="board-wrap" id="boardWrap">
-    <div class="grid" id="grid"></div>
+    <div class="grid" id="grid" role="grid" aria-label="게임 보드 · 7×7 · A1~G7" aria-rowcount="7" aria-colcount="7"></div>
     <div class="core-control" id="coreControl" aria-label="제로 코어 점령 상태">
       <span class="core-arc a1"></span>
       <span class="core-arc a2"></span>
@@ -725,7 +728,7 @@
       · <b>색은 극성</b>: 빨강 + / 파랑 −. <b>형태는 소유자</b>: 채운 원·이중 실선 = 내 말 / 빈 원·점선 = 컴퓨터 말.<br>
       · <b class="b">파랑 화살표 ATTRACT</b>: 다른 극을 끌어당김.<br>
       · <b class="r">빨강 화살표 REPEL</b>: 같은 극을 밀어냄.<br>
-      · <b class="g">키보드</b>: 방향키 = 칸 이동 · Enter/Space = 실행 · P/M/F = 모드 · U = 되돌리기.
+      · <b class="g">키보드</b>: 방향키 = 칸 이동 · Enter/Space = 실행 · Esc = 미리보기 취소 · P 또는 1 = + 배치 · M 또는 2 = − 배치 · F 또는 3 = FLIP · U = 되돌리기 · Home/End = 행 끝, Ctrl과 함께 = A1/G7.
     </div>
     <button class="btn btn-f" id="helpToggleHint" style="margin-top:14px;">코어 방어 힌트 · 꺼짐</button>
     <button class="btn btn-f" id="helpClose" style="margin-top:10px;">닫기</button>
@@ -779,7 +782,7 @@ import {
   coreApplyForceMoves, coreCooldownViolation, scoreRingOutMoves,
   coreLegal, coreApply, corePreviewAction, coreResolveControl,
   aiPickAction, exhaustionResult, normalDeclineEvents
-} from './polaris-core.mjs?release=59';
+} from './polaris-core.mjs?release=60';
 'use strict';
 const $=id=>document.getElementById(id);
 const AI_LEVEL_LABELS={easy:'쉬움',normal:'보통',hard:'어려움'};
@@ -790,7 +793,7 @@ const AI_THINK_DELAY={easy:400,normal:700,hard:900};
 // 빌드 식별자. 외부 리뷰가 매번 '어느 버전을 테스트했는지 리포트에 못 쓴다'고
 // 지적했다. 화면에 노출한다.
 // 아래 import의 ?release= 값과 반드시 같아야 하며 자동검사가 그걸 강제한다.
-const RELEASE='59';
+const RELEASE='60';
 const GAME_RULES={
   controlTurns:CONTROL_TURNS,
   ringOutTarget:RING_OUT_TARGET,
@@ -1271,14 +1274,29 @@ function rebuildBoardDom(){
   pieces.clear(); pieceSeq=0;
   document.querySelectorAll('.piece,.ghost').forEach(e=>e.remove());
   clearArrows();
-  for(let i=0;i<N*N;i++){
-    const cell=document.createElement('div');
-    cell.className='cell'+(i===TI?' target-cell':'');
-    cell.dataset.i=i;
-    cell.addEventListener('click',()=>onCellClick(i));
-    cell.addEventListener('mouseenter',()=>onCellHover(i));
-    cell.addEventListener('mouseleave',()=>{clearArrows(); removeGhost(); setMsg(defaultModeMessage());});
-    g.appendChild(cell);
+  // r60 의미 구조(평가자 계약): row 래퍼 + gridcell + 좌표 인덱스 +
+  // roving tabindex(포커스 가능한 칸은 항상 하나). 접근 가능한 이름은
+  // 최소 좌표를 포함하고, 점유 상태는 renderAll이 갱신한다.
+  for(let r=0;r<N;r++){
+    const row=document.createElement('div');
+    row.className='grid-row';
+    row.setAttribute('role','row');
+    row.setAttribute('aria-rowindex',String(r+1));
+    for(let c=0;c<N;c++){
+      const i=r*N+c;
+      const cell=document.createElement('div');
+      cell.className='cell'+(i===TI?' target-cell':'');
+      cell.dataset.i=i;
+      cell.setAttribute('role','gridcell');
+      cell.setAttribute('aria-colindex',String(c+1));
+      cell.setAttribute('aria-label',cellName(r,c));
+      cell.tabIndex=i===(kbFocus??TI)?0:-1;
+      cell.addEventListener('click',()=>onCellClick(i));
+      cell.addEventListener('mouseenter',()=>onCellHover(i));
+      cell.addEventListener('mouseleave',()=>{clearArrows(); removeGhost(); setMsg(defaultModeMessage());});
+      row.appendChild(cell);
+    }
+    g.appendChild(row);
   }
 }
 function makePieceDom(id,pol,owner,r,c){
@@ -1397,6 +1415,14 @@ function updateButtons(){
   }
   document.querySelectorAll('.cell').forEach(cell=>{
     const i=+cell.dataset.i;
+    // 접근 가능한 이름: 좌표(항상) + 코어 여부 + 점유 상태(r60 계약).
+    const occupant=S.board[i];
+    cell.setAttribute('aria-label',
+      cellName((i/N)|0,i%N)
+      +(i===TI?' · 제로 코어':'')
+      +(occupant
+        ?` · ${ownerLabel(occupant.owner)} ${occupant.pol==='p'?'+':'−'} 자석`
+        :' · 빈 칸'));
     cell.classList.remove('placeable','flip-target');
     if(!canAct||!uiMode) return;
     if(S.mode==='tutorial'){
@@ -2965,14 +2991,20 @@ $('replayPrev').onclick=()=>stepReplay(-1);
 $('replayNext').onclick=()=>stepReplay(1);
 $('replayLast').onclick=()=>stepReplay(matchLog.length);
 $('buildChip').textContent=`release ${RELEASE}`;
-// ── 키보드 보드 조작 (r59 · 접근성 ①) ──
-// 방향키로 A1~G7 포커스, Enter/Space 실행, P/M/F 모드, U 되돌리기.
-// 미리보기가 onCellHover를, 실행이 onCellClick을 그대로 타므로
-// 경고 우선 계약·2탭 흐름·위험/공격 탐색 계측이 마우스와 동일하다.
+// ── 키보드 보드 조작 (r59 도입 · r60 계약 완성) ──
+// 미리보기=onCellHover, 실행=onCellClick을 그대로 타므로 경고 우선
+// 계약·2탭 흐름·탐색 계측(probe — 장치가 아니라 '미리보기'의 의미를
+// 센다)이 포인터와 동일하다. 포커스(kbFocus)와 선택/미리보기
+// (pendingCell·tap-preview)는 분리된 상태다(평가자 계약).
 let kbFocus=null;
 let kbFocusEl=null;
 function renderKbFocus(){
   if(kbFocusEl){kbFocusEl.remove();kbFocusEl=null;}
+  // roving tabindex: 포커스 가능한 칸은 항상 하나.
+  document.querySelectorAll('.cell[tabindex="0"]').forEach(cell=>{cell.tabIndex=-1;});
+  const idx=kbFocus??TI;
+  const focusCell=document.querySelector(`.cell[data-i="${idx}"]`);
+  if(focusCell) focusCell.tabIndex=0;
   if(kbFocus===null||!S||S.over) return;
   const r=(kbFocus/N)|0,c=kbFocus%N;
   kbFocusEl=document.createElement('div');
@@ -2981,7 +3013,16 @@ function renderKbFocus(){
   kbFocusEl.style.left=`${c*100/7}%`;
   kbFocusEl.style.top=`${r*100/7}%`;
   $('boardWrap').appendChild(kbFocusEl);
+  // 실제 DOM 포커스도 함께 옮긴다 — 보조기술이 이것을 따라간다.
+  if(document.activeElement!==focusCell) focusCell?.focus({preventScroll:true});
 }
+function moveKbFocus(r,c){
+  kbFocus=r*N+c;
+  renderKbFocus();
+  const previewText=humanTurn()&&uiMode?onCellHover(kbFocus):null;
+  setMsg(`${cellName(r,c)} · ${previewText||defaultModeMessage()}`);
+}
+function restoreBoardFocus(){ if(kbFocus!==null) renderKbFocus(); }
 function overlayOpen(){
   return ['startScreen','helpScreen','endScreen','replayScreen','tutorialCompleteScreen']
     .some(id=>{
@@ -2989,9 +3030,50 @@ function overlayOpen(){
       return el&&getComputedStyle(el).display!=='none';
     });
 }
+function visibleOverlay(){
+  for(const id of ['helpScreen','replayScreen','endScreen','startScreen','tutorialCompleteScreen']){
+    const el=$(id);
+    if(el&&getComputedStyle(el).display!=='none') return el;
+  }
+  return null;
+}
+// Tab으로 보드에 들어오면(또는 보조기술이 칸을 포커스하면) 논리
+// 포커스가 그 칸을 따라간다.
+$('grid').addEventListener('focusin',e=>{
+  const cell=e.target.closest?.('.cell');
+  if(!cell) return;
+  const i=+cell.dataset.i;
+  if(i!==kbFocus) moveKbFocus((i/N)|0,i%N);
+});
 document.addEventListener('keydown',e=>{
-  if(!S||overlayOpen()) return;
   const key=e.key;
+  // 모달 우선 계약: 열려 있으면 Tab은 안에서 순환하고 Esc는 모달을
+  // 닫는다(도움말·리플레이). 게임 단축키는 동작하지 않는다.
+  if(overlayOpen()){
+    if(key==='Tab'){
+      const overlay=visibleOverlay();
+      const focusables=[...overlay.querySelectorAll('button')]
+        .filter(b=>b.offsetParent!==null&&!b.disabled);
+      if(!focusables.length) return;
+      e.preventDefault();
+      const at=focusables.indexOf(document.activeElement);
+      const next=e.shiftKey
+        ?(at<=0?focusables.length-1:at-1)
+        :(at<0||at===focusables.length-1?0:at+1);
+      focusables[next].focus();
+    }else if(key==='Escape'){
+      if(getComputedStyle($('helpScreen')).display!=='none') $('helpClose').click();
+      else if(getComputedStyle($('replayScreen')).display!=='none') $('replayClose').click();
+    }
+    return;
+  }
+  if(!S) return;
+  if(key==='Escape'){
+    // 미리보기 취소만 한다 — 실행된 행동의 취소는 되돌리기(U)의 영역.
+    clearPending(); clearArrows(); removeGhost();
+    setMsg(defaultModeMessage());
+    return;
+  }
   if(key==='ArrowUp'||key==='ArrowDown'||key==='ArrowLeft'||key==='ArrowRight'){
     e.preventDefault();
     if(S.over) return;
@@ -3003,28 +3085,41 @@ document.addEventListener('keydown',e=>{
       else if(key==='ArrowLeft')c=Math.max(0,c-1);
       else c=Math.min(N-1,c+1);
     }
-    kbFocus=r*N+c;
-    renderKbFocus();
-    // 좌표를 상태줄에 병기 — 미리보기 문구가 없으면 기본 안내에 붙인다.
-    const previewText=humanTurn()&&uiMode?onCellHover(kbFocus):null;
-    setMsg(`${cellName(r,c)} · ${previewText||defaultModeMessage()}`);
+    moveKbFocus(r,c);
+    return;
+  }
+  if(key==='Home'||key==='End'){
+    e.preventDefault();
+    if(S.over) return;
+    let r=kbFocus===null?TARGET_R:(kbFocus/N)|0;
+    let c;
+    if(e.ctrlKey){ r=key==='Home'?0:N-1; c=key==='Home'?0:N-1; }
+    else c=key==='Home'?0:N-1;
+    moveKbFocus(r,c);
     return;
   }
   if(key==='Enter'||key===' '){
     if(kbFocus===null) return;
     e.preventDefault();
-    if(!humanTurn()||!uiMode) return;
+    // AI 계산·자력 애니메이션 중 중복 입력 차단(평가자 계약).
+    if(busy||!humanTurn()||!uiMode) return;
     onCellClick(kbFocus);
-    // 실행 후 포커스는 그 칸에 유지된다(예측 가능성).
+    // 실행 후 논리 포커스는 실행 좌표에 유지된다.
     renderKbFocus();
     return;
   }
+  // P/M/F/U가 공식 단축키, 1/2/3은 보조 별칭(평가자 계약 — 숫자키는
+  // 보조기술 명령과 충돌할 수 있어 공식으로 삼지 않는다).
   const lower=key.toLowerCase();
-  if(lower==='p'&&!$('btnP').disabled) setUiMode('p');
-  else if(lower==='m'&&!$('btnM').disabled) setUiMode('m');
-  else if(lower==='f'&&!$('btnF').disabled) setUiMode('f');
+  if((lower==='p'||key==='1')&&!$('btnP').disabled) setUiMode('p');
+  else if((lower==='m'||key==='2')&&!$('btnM').disabled) setUiMode('m');
+  else if((lower==='f'||key==='3')&&!$('btnF').disabled) setUiMode('f');
   else if(lower==='u'&&!$('btnUndo').disabled) $('btnUndo').click();
 });
+// 모달이 닫히면 원래 칸으로 포커스가 돌아온다(평가자 계약).
+$('helpClose').addEventListener('click',restoreBoardFocus);
+$('replayClose').addEventListener('click',restoreBoardFocus);
+$('helpBtn').addEventListener('click',()=>setTimeout(()=>$('helpClose').focus(),0));
 // 보드 좌표 표기. 메시지·기보·마커·평가가 전부 A1~G7 좌표를 쓰는데
 // 보드에 표기가 없어 칸을 세어봐야 했다(Jin 지적). cellName과 같은
 // 매핑: 열 문자 A~G(왼→오), 행 숫자 1~7(위→아래).
