@@ -506,6 +506,14 @@
     display:flex; flex-direction:column; align-items:center; gap:3px;
   }
   .brand-sub span{font-size:8.5px; letter-spacing:.1em; opacity:.6;}
+  /* 데이터 수집 고지. 수집을 켠 빌드에서만 나타난다. */
+  .privacy-note{
+    display:none; margin:14px 0 0!important; padding-top:12px;
+    border-top:1px solid var(--line2);
+    font-size:10.5px!important; line-height:1.7!important; color:var(--dim);
+    text-align:left;
+  }
+  .privacy-note.active{display:block;}
   .modal p{color:var(--dim); font-size:14px; margin:10px 0 22px; line-height:1.8;}
   .modal .btn{margin:6px auto; width:240px; justify-content:center;}
   .end-advice{
@@ -738,6 +746,7 @@
       · <b class="r">빨강 화살표 REPEL</b>: 같은 극을 밀어냄.<br>
       · <b class="g">키보드</b>: 방향키 = 칸 이동 · Enter/Space = 실행 · Esc = 미리보기 취소 · P 또는 1 = + 배치 · M 또는 2 = − 배치 · F 또는 3 = FLIP · U = 되돌리기 · Home/End = 행 끝, Ctrl과 함께 = A1/G7.
     </div>
+    <p class="privacy-note" id="privacyNote"></p>
     <button class="btn btn-f" id="helpToggleHint" style="margin-top:14px;">코어 방어 힌트 · 꺼짐</button>
     <button class="btn btn-f" id="helpClose" style="margin-top:10px;">닫기</button>
   </div>
@@ -790,7 +799,7 @@ import {
   coreApplyForceMoves, coreCooldownViolation, scoreRingOutMoves,
   coreLegal, coreApply, corePreviewAction, coreResolveControl,
   aiPickAction, exhaustionResult, normalDeclineEvents
-} from './polaris-core.mjs?release=62';
+} from './polaris-core.mjs?release=63';
 'use strict';
 const $=id=>document.getElementById(id);
 const AI_LEVEL_LABELS={easy:'쉬움',normal:'보통',hard:'어려움'};
@@ -801,7 +810,7 @@ const AI_THINK_DELAY={easy:400,normal:700,hard:900};
 // 빌드 식별자. 외부 리뷰가 매번 '어느 버전을 테스트했는지 리포트에 못 쓴다'고
 // 지적했다. 화면에 노출한다.
 // 아래 import의 ?release= 값과 반드시 같아야 하며 자동검사가 그걸 강제한다.
-const RELEASE='62';
+const RELEASE='63';
 // ── 텔레메트리 (실플레이어 데이터) ──
 // 비어 있으면 완전히 꺼진다. 아티팩트(claude.ai) 게시본은 CSP가 외부
 // 요청을 막으므로 항상 꺼진 상태이고, 정적 빌드(itch.io 등)에만 URL을
@@ -860,14 +869,34 @@ function sendTelemetry(kind,extra){
       ...telemetrySnapshot(),...extra
     });
     // sendBeacon은 탭을 닫아도 전송된다 — 이탈 이벤트의 핵심.
+    // 본문 타입은 반드시 text/plain이어야 한다: application/json은 CORS
+    // 사전 요청(preflight)을 부르는데 sendBeacon은 그걸 못 해 교차 출처
+    // (itch.io iframe → Railway)에서 조용히 실패한다. 서버는 타입과
+    // 무관하게 JSON으로 파싱한다.
     if(navigator.sendBeacon){
-      navigator.sendBeacon(TELEMETRY_URL,new Blob([body],{type:'application/json'}));
+      navigator.sendBeacon(TELEMETRY_URL,
+        new Blob([body],{type:'text/plain;charset=UTF-8'}));
     }else{
       fetch(TELEMETRY_URL,{method:'POST',body,keepalive:true,
-        headers:{'content-type':'application/json'}}).catch(()=>{});
+        headers:{'content-type':'text/plain;charset=UTF-8'}}).catch(()=>{});
     }
   }catch{ /* 수집 실패가 게임을 멈추지 않는다 */ }
 }
+// 수집을 켠 빌드에서만 고지를 띄운다. 무엇을 보내고 무엇을 안 보내는지
+// 사람이 읽을 수 있게 적는다 — 수집한다면 알리는 것이 기본이다.
+function renderPrivacyNote(){
+  const note=$('privacyNote');
+  if(!note) return;
+  note.classList.toggle('active',!!TELEMETRY_URL);
+  if(!TELEMETRY_URL) return;
+  note.textContent='· 익명 플레이 통계: 판이 끝나거나 도중에 나가면 '
+    +'난이도·턴 수·승패·자원 사용·표시 추종 여부 같은 게임 기록을 보냅니다. '
+    +'게임을 어떻게 고칠지 정하는 데만 씁니다.\n'
+    +'· 보내지 않는 것: 이름·이메일·계정·IP 등 신원 정보, 키 입력 자체. '
+    +'판을 잇는 식별자는 매 판 새로 만들고 저장하지 않아 다음 판과 이어지지 않습니다.';
+  note.style.whiteSpace='pre-line';
+}
+renderPrivacyNote();
 addEventListener('pagehide',()=>{
   if(S&&!S.over&&!telemetrySent){
     sendTelemetry('abandon',{result:'abandon',abandonTurn:S.turn});

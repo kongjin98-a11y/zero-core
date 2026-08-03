@@ -2483,6 +2483,15 @@ test("r62 텔레메트리 — 기본 꺼짐·게임 무영향·수집 경계 준
   assert.match(html, /\}catch\{ \/\* 수집 실패가 게임을 멈추지 않는다 \*\/ \}/);
   // 탭을 닫아도 이탈이 전송된다.
   assert.match(html, /navigator\.sendBeacon\(TELEMETRY_URL/);
+  // 본문 타입은 text/plain이어야 한다 — application/json은 CORS
+  // preflight를 부르고 sendBeacon은 그걸 못 해 교차 출처에서 조용히
+  // 실패한다(itch.io iframe → Railway). r63에서 잡은 런칭 차단 결함.
+  assert.match(html, /new Blob\(\[body\],\{type:'text\/plain;charset=UTF-8'\}\)/);
+  assert.doesNotMatch(html, /Blob\(\[body\],\{type:'application\/json'\}\)/);
+  // 수집하는 빌드는 무엇을 보내고 안 보내는지 게임 안에서 고지한다.
+  assert.match(html, /note\.classList\.toggle\('active',!!TELEMETRY_URL\);/);
+  assert.match(html, /익명 플레이 통계/);
+  assert.match(html, /보내지 않는 것: 이름·이메일·계정·IP 등 신원 정보/);
   assert.match(html, /addEventListener\('pagehide'/);
   // 판 종료·무승부·이탈 3경로가 모두 배선돼 있고, 판당 1건이다.
   assert.match(html, /sendTelemetry\('end',\{result:w===0\?'win':'loss',reason\}\);/);

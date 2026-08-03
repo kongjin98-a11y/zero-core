@@ -70,7 +70,16 @@ function main() {
   if (process.argv.includes("--zip")) {
     const zipPath = resolve(root, "static-dist.zip");
     rmSync(zipPath, { force: true });
-    execFileSync("zip", ["-qr", zipPath, "."], { cwd: outDir });
+    // itch.io 업로드용. 윈도우에는 zip 명령이 없으므로 PowerShell로
+    // 갈아탄다(작업 환경이 맥↔윈도우를 오간다).
+    if (process.platform === "win32") {
+      execFileSync("powershell", [
+        "-NoProfile", "-Command",
+        `Compress-Archive -Path '${outDir}\\*' -DestinationPath '${zipPath}' -Force`,
+      ]);
+    } else {
+      execFileSync("zip", ["-qr", zipPath, "."], { cwd: outDir });
+    }
     console.log(
       `\nzip: static-dist.zip (${(statSync(zipPath).size / 1024 / 1024).toFixed(2)} MB)`,
     );
