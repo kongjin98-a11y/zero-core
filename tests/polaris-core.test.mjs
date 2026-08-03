@@ -3051,8 +3051,10 @@ test("r53 종료 상태 표시·모달 스크롤·복합 위협 2단이 배선�
     "utf8",
   );
   // r52 평가의 세 가지: ① AI 수로 끝난 판의 '컴퓨터 계산 중…' 배너 잔류
-  assert.match(html, /if\(S\.over\) tb\.textContent='게임 종료';/);
-  assert.match(html, /if\(S\?\.over\)\{\n\s*chip\.className='mode-chip';\n\s*chip\.textContent='게임 종료';/);
+  // r64: 문구가 i18n 키로 옮겨졌다. 계약은 그대로 — 종료 상태가
+  // 턴 배너와 모드 칩 양쪽에 반영된다.
+  assert.match(html, /if\(S\.over\) tb\.textContent=t\('turn\.over'\);/);
+  assert.match(html, /if\(S\?\.over\)\{\n\s*chip\.className='mode-chip';\n\s*chip\.textContent=t\('turn\.over'\);/);
   // ② 낮은 뷰포트에서 모달 하단(MENU) 도달 불가 — 오버레이 스크롤
   assert.match(html, /\.overlay-screen\{[\s\S]{0,600}overflow-y:auto;/);
   assert.match(html, /\.overlay-screen \.modal\{margin:auto;\}/);

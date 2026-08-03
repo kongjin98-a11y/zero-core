@@ -19,6 +19,14 @@
     --bg:#050a16; --panel:#0a1226; --line:#1b2a4a; --line2:#22335c;
     --red:#e5334d; --red-glow:#ff5570; --blue:#2b7bf3; --blue-glow:#5da0ff;
     --gold:#f5b93c; --silver:#cfd8ef; --purple:#8b3fd4; --text:#dfe8ff; --dim:#7d8db5;
+    /* CSS 생성 콘텐츠(::after content)는 속성으로 뺄 수 없어 변수로 둔다.
+       <html lang>이 바뀌면 아래 규칙이 덮는다. */
+    --txt-empty:'비움';
+    --txt-selected:'선택됨';
+  }
+  html[lang="en"]{
+    --txt-empty:'EMPTY';
+    --txt-selected:'SELECTED';
   }
   *{box-sizing:border-box; margin:0; padding:0; -webkit-tap-highlight-color:transparent;}
   html,body{height:100%;}
@@ -220,7 +228,7 @@
     background:repeating-linear-gradient(135deg,rgba(125,142,173,.13) 0 5px,rgba(5,10,22,.03) 5px 10px);
   }
   .cell.preview-origin:not(.target-cell)::after{
-    content:'비움'; position:absolute; inset:23%; display:grid; place-items:center;
+    content:var(--txt-empty); position:absolute; inset:23%; display:grid; place-items:center;
     border:2px dashed #8795ad; border-radius:7px; color:#aab5c9;
     background:rgba(5,10,22,.72); font-size:clamp(7px,1.25vmin,10px); font-weight:900;
   }
@@ -439,7 +447,7 @@
   .btn-f{background:linear-gradient(180deg,#6f2fb0,#521f86); border:1.5px solid var(--purple); box-shadow:0 0 16px rgba(139,63,212,.35);}
   .btn.selected{outline:3px solid #fff; outline-offset:3px; filter:brightness(1.3); transform:translateY(-3px);}
   .btn.selected::after{
-    content:'선택됨'; position:absolute; top:-12px; right:8px; padding:2px 6px;
+    content:var(--txt-selected); position:absolute; top:-12px; right:8px; padding:2px 6px;
     border-radius:7px; background:#fff; color:#091020; font-size:8px; letter-spacing:0; font-weight:900;
   }
   .btn.tutorial-required{
@@ -969,6 +977,38 @@ const STRINGS={
       +'game sends records such as difficulty, turn count, result, resource use '
       +'and whether you followed the on-board hints. Used only to decide how to '
       +'improve the game.'},
+  // 턴 배너 · HUD · 버튼 비활성 사유
+  'turn.over':{ko:'게임 종료',en:'GAME OVER'},
+  'turn.practice':{ko:'직접 해보기',en:'YOUR MOVE'},
+  'turn.yours':{ko:'YOUR TURN',en:'YOUR TURN'},
+  'turn.thinking':{ko:'컴퓨터 계산 중…',en:'Computer thinking…'},
+  'ui.practiceStep':{ko:'연습 {n}/{total}',en:'STEP {n}/{total}'},
+  'why.noPlus':{ko:'+ 자석 소진',en:'No + magnets'},
+  'why.noMinus':{ko:'− 자석 소진',en:'No − magnets'},
+  'why.noFlips':{ko:'FLIP 소진',en:'No FLIPs left'},
+  'why.noFlipTarget':{ko:'FLIP 대상 없음',en:'Nothing to FLIP'},
+  'why.noMinusFull':{ko:'남은 − 자석이 없습니다.',en:'You have no − magnets left.'},
+  'why.noFlipsFull':{ko:'FLIP을 모두 사용했습니다.',en:'You have used every FLIP.'},
+  'why.noFlipTargetFull':{ko:'코어 밖에 뒤집을 내 말이 없습니다.',
+    en:'You have no piece off the Core to flip.'},
+  'hud.wait':{ko:'잠시만 기다리세요',en:'Please wait'},
+  'hud.tapHint':{ko:'한 번 탭해 미리보기 · 다시 탭해 실행',
+    en:'Tap once to preview · tap again to play'},
+  'hud.flipHint':{ko:'내 말에 마우스를 올려 미리보기 · 클릭해 실행',
+    en:'Hover your own piece to preview · click to play'},
+  'hud.hoverHint':{ko:'마우스를 올려 이동 미리보기 · 클릭해 실행',
+    en:'Hover to preview the moves · click to play'},
+  'hud.pickAction':{ko:'아래 행동 버튼을 선택',en:'Choose an action below'},
+  'mode.plus':{ko:'+ 배치',en:'Place +'},
+  'mode.minus':{ko:'− 배치',en:'Place −'},
+  'mode.flip':{ko:'극성 반전',en:'Flip polarity'},
+  'mode.none':{ko:'선택 없음',en:'None'},
+  'mode.plusMsg':{ko:'+ 배치 모드 · 칸에 마우스를 올려 이동을 미리 보고 클릭해 실행하세요.',
+    en:'Place + mode · hover a square to preview the moves, then click to play.'},
+  'mode.minusMsg':{ko:'− 배치 모드 · 칸에 마우스를 올려 이동을 미리 보고 클릭해 실행하세요.',
+    en:'Place − mode · hover a square to preview the moves, then click to play.'},
+  'mode.flipMsg':{ko:'FLIP 모드 · 코어 밖의 내 말을 선택하세요. (남은 {n}회)',
+    en:'FLIP mode · pick one of your pieces off the Core. ({n} left)'},
   // 패널·시작 화면 잔여
   'core.notEntered':{ko:'미진입',en:'Not entered'},
   'ui.computer':{ko:'컴퓨터',en:'Computer'},
@@ -1701,7 +1741,7 @@ function renderAll(){
   $('boardWrap').classList.toggle('input-locked',!humanTurn());
   $('boardWrap').setAttribute('aria-busy',busy?'true':'false');
   $('roundChip').textContent=S.mode==='tutorial'
-    ?`연습 ${tutorialStep+1}/${TUTORIAL_STEPS.length}`
+    ?t('ui.practiceStep',{n:tutorialStep+1,total:TUTORIAL_STEPS.length})
     :'TURN '+S.turn;
   $('fl0').textContent=S.flips[0]; $('fl1').textContent=S.flips[1];
   $('sp0').textContent=S.stock[0].p; $('sm0').textContent=S.stock[0].m;
@@ -1735,9 +1775,9 @@ function renderAll(){
   const tb=$('turnBanner');
   // r52 평가: AI 수로 끝난 판은 S.cur가 1인 채라 배너가 '컴퓨터 계산
   // 중…'으로 남았다. 종료 상태를 최우선으로 본다.
-  if(S.over) tb.textContent='게임 종료';
-  else if(S.mode==='tutorial') tb.textContent='직접 해보기';
-  else if(S.mode==='ai') tb.textContent=isYou?'YOUR TURN':'컴퓨터 계산 중…';
+  if(S.over) tb.textContent=t('turn.over');
+  else if(S.mode==='tutorial') tb.textContent=t('turn.practice');
+  else if(S.mode==='ai') tb.textContent=isYou?t('turn.yours'):t('turn.thinking');
   else tb.textContent=isYou?'PLAYER 1 TURN':'PLAYER 2 TURN';
   tb.className='turn-banner '+(isYou?'red':'blue');
   $('panel0').className='panel p-you'+(isYou?' active-red':'');
@@ -1762,13 +1802,13 @@ function updateButtons(){
     $('btnF').disabled=!canAct||required!=='f';
   }
   $('btnP').title=st.p<1?'남은 + 자석이 없습니다.':'';
-  $('btnM').title=st.m<1?'남은 − 자석이 없습니다.':'';
-  $('btnF').title=S.flips[p]<1?'FLIP을 모두 사용했습니다.':ownCnt<1?'코어 밖에 뒤집을 내 말이 없습니다.':'';
+  $('btnM').title=st.m<1?t('why.noMinusFull'):'';
+  $('btnF').title=S.flips[p]<1?t('why.noFlipsFull'):ownCnt<1?t('why.noFlipTargetFull'):'';
   const reasons=[];
-  if(canAct&&st.p<1) reasons.push('+ 자석 소진');
-  if(canAct&&st.m<1) reasons.push('− 자석 소진');
-  if(canAct&&S.flips[p]<1) reasons.push('FLIP 소진');
-  else if(canAct&&ownCnt<1) reasons.push('FLIP 대상 없음');
+  if(canAct&&st.p<1) reasons.push(t('why.noPlus'));
+  if(canAct&&st.m<1) reasons.push(t('why.noMinus'));
+  if(canAct&&S.flips[p]<1) reasons.push(t('why.noFlips'));
+  else if(canAct&&ownCnt<1) reasons.push(t('why.noFlipTarget'));
   $('disabledHint').textContent=reasons.join(' · ');
   // 재고를 다 쓴 액션이 '선택됨' 상태로 남아 있으면 아직 쓸 수 있는 것처럼 보인다.
   // 선택을 놓아주고, 아직 쓸 수 있는 액션이 하나뿐이면 그쪽으로 옮겨 준다.
@@ -1831,30 +1871,30 @@ function defaultModeMessage(){
   if(!S) return '';
   if(busy) return S.mode==='ai'&&S.cur===1?'컴퓨터가 다음 수를 계산하고 있습니다.':'자기장 반응을 처리하고 있습니다.';
   if(S.mode==='tutorial') return (currentTutorialStep()?.key?t(currentTutorialStep().key+'.hint'):t('tut.preparing'));
-  if(uiMode==='p') return '+ 배치 모드 · 칸에 마우스를 올려 이동을 미리 보고 클릭해 실행하세요.';
-  if(uiMode==='m') return '− 배치 모드 · 칸에 마우스를 올려 이동을 미리 보고 클릭해 실행하세요.';
-  if(uiMode==='f') return `FLIP 모드 · 코어 밖의 내 말을 선택하세요. (남은 ${S.flips[S.cur]}회)`;
+  if(uiMode==='p') return t('mode.plusMsg');
+  if(uiMode==='m') return t('mode.minusMsg');
+  if(uiMode==='f') return t('mode.flipMsg',{n:S.flips[S.cur]});
   return '행동을 선택하세요.';
 }
 function updateActionHud(){
   const chip=$('modeChip'), hint=$('modeHint');
   if(S?.over){
     chip.className='mode-chip';
-    chip.textContent='게임 종료';
+    chip.textContent=t('turn.over');
     hint.textContent='';
     return;
   }
   if(S&&!humanTurn()){
     chip.className='mode-chip';
     chip.textContent=S.mode==='ai'&&S.cur===1?'컴퓨터 계산 중':'자기장 작동 중';
-    hint.textContent='잠시만 기다리세요';
+    hint.textContent=t('hud.wait');
     return;
   }
   chip.className='mode-chip'+(uiMode?' '+uiMode:'');
-  chip.textContent=uiMode==='p'?'+ 배치':uiMode==='m'?'− 배치':uiMode==='f'?'극성 반전':'선택 없음';
+  chip.textContent=uiMode==='p'?t('mode.plus'):uiMode==='m'?t('mode.minus'):uiMode==='f'?t('mode.flip'):t('mode.none');
   hint.textContent=uiMode
-    ?(coarsePointer?'한 번 탭해 미리보기 · 다시 탭해 실행':uiMode==='f'?'내 말에 마우스를 올려 미리보기 · 클릭해 실행':'마우스를 올려 이동 미리보기 · 클릭해 실행')
-    :'아래 행동 버튼을 선택';
+    ?(coarsePointer?t('hud.tapHint'):uiMode==='f'?t('hud.flipHint'):t('hud.hoverHint'))
+    :t('hud.pickAction');
 }
 
 /* ---------------- arrows / preview ---------------- */
