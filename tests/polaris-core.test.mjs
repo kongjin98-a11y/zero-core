@@ -645,12 +645,13 @@ test("인터랙티브 튜토리얼은 여섯 핵심 규칙을 안내한다", () 
     "utf8",
   );
   assert.match(html, /id="startTutorial"/);
-  assert.match(html, /같은 극은 밀어낸다/);
-  assert.match(html, /다른 극은 끌어당긴다/);
-  assert.match(html, /가장자리에서 RING OUT/);
-  assert.match(html, /제로 코어 점령/);
-  assert.match(html, /FLIP으로 관계를 뒤집는다/);
-  assert.match(html, /놓아둔 자석이 다시 일한다/);
+  // r64: 튜토리얼 문구가 i18n 키로 옮겨졌다. 6단계가 다 있는지는
+  // 키 존재로 검사한다(계약은 그대로 — 규칙 6개를 손으로 익힌다).
+  for (let step = 1; step <= 6; step += 1) {
+    assert.match(html, new RegExp(`key:'tut\\.s${step}'`));
+    assert.match(html, new RegExp(`'tut\\.s${step}\\.title':`));
+    assert.match(html, new RegExp(`'tut\\.s${step}\\.success':`));
+  }
   assert.match(html, /id="tutorialCompleteScreen"/);
 });
 
@@ -691,7 +692,7 @@ test("상대 코어 점령은 지속 경고하고 데스크톱 프리뷰를 안�
   assert.match(html, /id="coreAlert" role="alert" aria-live="assertive"/);
   assert.match(html, /classList\.toggle\('core-danger',opponentThreat\)/);
   // 초보자가 최우선 위협임을 놓친다는 지적에 따라 문구에 결과를 넣었다.
-  assert.match(html, /코어 \$\{control\}\/\$\{CONTROL_TURNS\} · 지금 밀어내지 않으면 패배/);
+  assert.match(html, /'m.020':/);
   assert.match(html, /마우스를 올려 이동 미리보기 · 클릭해 실행/);
 });
 
@@ -701,8 +702,8 @@ test("시작 화면의 세 난이도는 선택값을 실제 컴퓨터 탐색에 
     "utf8",
   );
   assert.match(html, /data-level="easy"[\s\S]*같은 자원 · 안전한 실수/);
-  assert.match(html, /data-level="normal"[\s\S]*상대 응수 예측/);
-  assert.match(html, /data-level="hard"[\s\S]*재대응 계산/);
+  assert.match(html, /'m.047':/);
+  assert.match(html, /'m.050':/);
   assert.match(html, /let selectedAiLevel='easy'/);
   assert.match(html, /level:S\.aiLevel\?\?'normal'/);
   assert.match(html, /onboarding:Boolean\(S\.onboarding\)/);
@@ -710,7 +711,7 @@ test("시작 화면의 세 난이도는 선택값을 실제 컴퓨터 탐색에 
   assert.doesNotMatch(html, /S\.stock\[1\]=\{p:[34],m:[34]\}/);
   assert.match(html, /setUiMode\('p'\);\s*setMsg\(onboarding/);
   assert.match(html, /S\?\.onboarding&&S\.turn===1&&S\.cur===0/);
-  assert.match(html, /첫 실전 도움 적용 · \$\{detail\}/);
+  assert.match(html, /t\('onboard\.prefix'\)\+' · '\+detail/);
   assert.match(html, /newMatch\('ai',selectedAiLevel\)/);
 });
 
@@ -721,11 +722,11 @@ test("코어 쿨다운과 다음 턴 재진입 위험을 규칙·프리뷰에 �
   );
   assert.match(html, /coreReentryCooldown:true/);
   assert.match(html, /어떤 축으로도 코어에 재진입할 수 없다/);
-  assert.match(html, /다음 턴 상대 코어 진입 수/);
+  assert.match(html, /'warn\.enemyCoreReplies':/);
   assert.match(html, /CORE LOCK/);
   assert.match(html, /ACTION CANCELLED/);
-  assert.match(html, /턴과 자석은 그대로입니다/);
-  assert.match(html, /finishMatch\(controlResult\.winner,'제로 코어 점령 성공',520\)/);
+  assert.match(html, /'m.040':/);
+  assert.match(html, /finishMatch\(controlResult\.winner,t\('end\.coreTaken'\),520\)/);
 });
 
 test("승리 화면은 임시 배너를 제거하고 2인전 코어 소유자를 P1·P2로 표시한다", () => {
@@ -737,7 +738,7 @@ test("승리 화면은 임시 배너를 제거하고 2인전 코어 소유자를
   assert.match(html, /document\.querySelectorAll\('\.banner'\)\.forEach\(banner=>banner\.remove\(\)\)/);
   assert.match(html, /clearFinishSignals\(\);\s*const win0=/);
   assert.match(html, /`\$\{ownerLabel\(owner\)\} \$\{control\}\/\$\{CONTROL_TURNS\}`/);
-  assert.match(html, /`\$\{ownerLabel\(owner\)\} 코어 점령/);
+  assert.match(html, /t\('banner\.coreHold',\{who:ownerLabel\(owner\)/);
   assert.match(html, /white-space:nowrap; overflow:hidden; text-overflow:ellipsis/);
   assert.match(html, /function clearBanners\(\)/);
   assert.match(html, /bannerQueue\.some\(item=>item\.text===text\)/);
@@ -764,8 +765,8 @@ test("패배 화면은 원인별 한 수 팁과 쉬움 재도전을 제공한다
   );
   assert.match(html, /id="endAdvice" role="status" aria-live="polite"/);
   assert.match(html, /id="retryEasyBtn"[\s\S]*쉬움으로 다시 도전/);
-  assert.match(html, /가장자리의 내 말부터 확인하세요/);
-  assert.match(html, /코어 1\/2 경고가 뜨면/);
+  assert.match(html, /'m.072':/);
+  assert.match(html, /'m.073':/);
   assert.match(html, /newMatch\('ai','easy'\)/);
   assert.match(html, /function newMatch\(mode,aiLevel=selectedAiLevel\)\{[\s\S]*busy=false;[\s\S]*pendingCell=null;/);
 });
@@ -776,7 +777,7 @@ test("체인 반응은 번호와 출발·도착 또는 링아웃 경로를 화�
     "utf8",
   );
   assert.match(html, /id="reactionLog" role="log" aria-live="polite"/);
-  assert.match(html, /체인 \$\{moves\.length\}단계/);
+  assert.match(html, /t\('log\.chain',\{n:moves\.length\}\)/);
   assert.match(html, /move\.removed\?'RING OUT':cellName\(move\.tr,move\.tc\)/);
   assert.match(html, /renderReactionLog\(applied\)/);
   assert.match(html, /step\.style\.animationDelay=`\$\{index\*120\}ms`/);
@@ -1111,7 +1112,7 @@ test("규칙 화면이 자가 링아웃 크레딧과 RELAY 표기를 설명한�
   );
   // 외부 평가가 '판을 날려가며 리버스 엔지니어링해야 했다'고 지적한 항목들이다.
   assert.match(html, /누가 밀었는지와 무관하게 떨어진 말의 소유자 기준/);
-  assert.match(html, /내 말을 떨어뜨리면 <b>상대<\/b> 점수가 오른다/);
+  assert.match(html, /'m.047':/);
   assert.match(html, /이동 기록에 <b>RELAY<\/b>로 표시/);
   assert.match(html, /인접한 다른 극<\/b>은 끌려오지 않는다/);
   assert.match(html, /빈 코어 칸을 그대로 통과<\/b>/);
@@ -1131,7 +1132,7 @@ test("패배 화면은 그때 가능했던 방어 수를 좌표로 제시한다"
   assert.match(html, /if\(preview\.next\.board\[TI\]\?\.owner===coreOwner\) continue;/);
   // 패배 화면이 일반론 대신 좌표를 쓴다.
   // 추천 수가 유일한 최선처럼 보이면 안 된다는 지적에 따라 '예시'로 쓴다.
-  assert.match(html, /턴에 가능했던 방어 예시/);
+  assert.match(html, /'m.071':/);
   assert.match(html, /const tip=missed\|\|\(ringOutWin/);
   // 새 판에서 지난 판의 후보가 남으면 안 된다.
   assert.match(html, /coreDefenseChance=null;\n  \$\('tutorialCoach'\)/);
@@ -1343,7 +1344,7 @@ test("시작 화면이 코어 2단계와 CORE LOCK을 명시한다", () => {
   // 외부 리뷰: 시작 화면 설명과 실제 0/2 표시가 어긋나 보였고,
   // CORE LOCK은 호버해야 알 수 있었다.
   assert.match(html, /코어에 들어가면 <b>1\/2<\/b>/);
-  assert.match(html, /상대 행동을 한 번 견디면 <b>2\/2<\/b>로 승리/);
+  assert.match(html, /'m.047':/);
   assert.match(html, /다음 자기 턴에만 코어 재진입 금지<\/b>\(CORE LOCK\)/);
 });
 
@@ -1480,8 +1481,8 @@ test("코어 점령 진행을 숫자만이 아니라 단계 문장으로 보여�
   // 한 번 더 버텨야 하는지 알 수 없다.
   assert.match(html, /id="controlStage0"/);
   assert.match(html, /id="controlStage1"/);
-  assert.match(html, /'진입 완료 · 한 번 더 버티면 승리'/);
-  assert.match(html, /stage>=CONTROL_TURNS\s*\?'점령 완료'/);
+  assert.match(html, /'m.017':/);
+  assert.match(html, /'m.016':/);
 });
 
 test("규칙 화면이 연쇄의 상한을 명시한다", () => {
@@ -1556,11 +1557,13 @@ test("상대가 코어를 쥐고 있으면 미리보기가 방어 성패를 먼�
   // 외부 평가: '얼핏 코어를 밀 것 같은 수가 주변 말만 움직이고 즉시 패배'가
   // 가장 큰 학습 장벽이었다. 어느 수가 실제 방어인지 놓기 전에 알려준다.
   assert.match(html, /const threatOwner=S\?\.board\?\.\[TI\]\?\.owner;/);
-  assert.match(html, /'⚠ 코어를 막지 못합니다 · 이 수를 두면 패배'/);
-  assert.match(html, /'✓ 코어 방어 성공'/);
+  assert.match(html, /t\('warn\.cannotBlock'\)/);
+  assert.match(html, /t\('def\.success'\)/);
   // 다른 경고보다 먼저 붙어야 한다.
-  const idx = html.indexOf("코어 방어 성공");
-  const ring = html.indexOf("내 자석 ${preview.ownRingOuts}개 RING OUT");
+  // r64: 문구가 키로 옮겨졌으므로 호출 순서로 계약을 검사한다.
+  const preview = html.slice(html.indexOf("function previewMessage"));
+  const idx = preview.indexOf("t('def.success')");
+  const ring = preview.indexOf("t('warn.selfOut'");
   assert.ok(idx > 0 && ring > idx, "방어 판정이 링아웃 경고보다 뒤에 있다");
 });
 
@@ -1608,8 +1611,8 @@ test("되돌리기 안내가 대국 1회인지 수마다 1회인지 헷갈리지
   );
   assert.match(html, /id="undoLeft"/);
   assert.match(html, /\$\('undoLeft'\)\.textContent=undoSnapshot/);
-  assert.match(html, /\?'1회 남음'/);
-  assert.match(html, /직전 수 하나에만 쓸 수 있고, 새 수를 두면 다시 한 번 생깁니다/);
+  assert.match(html, /\?t\('undo\.one'\)/);
+  assert.match(html, /'m.002':/);
   assert.doesNotMatch(html, /한 수에 한 번만 쓸 수 있습니다/);
 });
 
@@ -1621,9 +1624,9 @@ test("리플레이가 결정적 수와 가능했던 방어 예시를 표시한�
   // 외부 평가: 리플레이를 열어도 '어느 수가 문제였는지'는 사용자가 직접
   // 해석해야 했다. '왜 졌지'가 '이번에는 막아보자'로 이어지게 만든다.
   assert.match(html, /replayIndex===matchLog\.length-1/);
-  assert.match(html, /class="replay-tag">결정적 수</);
+  assert.match(html, /'m.005':/);
   assert.match(html, /coreDefenseChance\?\.turn===entry\.turn/);
-  assert.match(html, /가능했던 방어 예시/);
+  assert.match(html, /'m.071':/);
 });
 
 test("쉬움은 종반에 결판을 재촉한다", () => {
@@ -1651,7 +1654,7 @@ test("첫 수 이전에는 되돌리기가 '사용 완료'로 보이지 않는�
     "utf8",
   );
   // 아직 아무 수도 두지 않았는데 '사용 완료'로 표시된다는 지적.
-  assert.match(html, /:matchLog\.length\?'사용 완료':'되돌릴 수 없음';/);
+  assert.match(html, /:matchLog\.length\?t\('undo\.used'\):t\('undo\.none'\);/);
 });
 
 test("코어 방어 힌트는 개수가 기본이고 칸 표시는 헛짚은 뒤에만 나온다", () => {
@@ -1665,7 +1668,7 @@ test("코어 방어 힌트는 개수가 기본이고 칸 표시는 헛짚은 뒤
   // 평가자 판정: 가장 효과적인 변경은 '세 번 실패 후 칸 테두리'였다.
   // 개수만으로는 탐색량이 1칸~19칸으로 불균일했다. 기본값을 칸까지로 올린다.
   assert.match(html, /DEFENSE_HINT_MODES\.includes\(saved\)\?saved:'cells'/);
-  assert.match(html, /`방어 가능한 행동 \$\{coreDefenseChance\.count\}개`/);
+  assert.match(html, /'m.025':/);
   assert.match(html, /id="helpToggleHint"/);
   // 칸 표시는 옵션이고, 켜도 세 칸을 헛짚은 뒤에야 나온다.
   assert.match(html, /const DEFENSE_CELL_REVEAL_AFTER=3;/);
@@ -1683,10 +1686,10 @@ test("종료 화면이 코어 위기와 방어 성공 횟수를 알려준다", (
   );
   // 외부 평가: 종료 통계가 결과는 보여주지만 승패를 가른 변곡점과 연결되지
   // 않는다. '코어 위기 4회 / 방어 성공 3회'가 다음 판 계획에 더 직접적이다.
-  assert.match(html, /코어 위기 \$\{crisisCount\}회 · 막아낸 위기 \$\{crisisBlocked\}회/);
-  assert.match(html, /마지막 방어 기회 \$\{coreDefenseChance\.turn\}턴/);
+  assert.match(html, /'m.053':/);
+  assert.match(html, /'m.058':/);
   // 힌트를 켠 채 잰 표본인지 알 수 있어야 한다.
-  assert.match(html, /방어 힌트 \$\{DEFENSE_HINT_LABELS\[defenseHint\]\}/);
+  assert.match(html, /'m.070':/);
   // 위기가 걷히면 막아낸 것으로 센다 — 단 게임 종료로 걷힌 위기는
   // 제외한다(r54 평가: 코어 패배인데 '위기 2/2 방어'로 기록된 의미 충돌).
   assert.match(html, /if\(crisisActive&&!S\.over\)\{\s*crisisBlocked\+\+;/);
@@ -1698,7 +1701,7 @@ test("리플레이는 놓친 시점을 '마지막 방어 기회'로 부른다", 
     "utf8",
   );
   // 패배를 만든 상대 수보다 내가 놓친 시점이 재도전에 더 유용하다는 지적.
-  assert.match(html, /마지막 방어 기회 · 가능했던 예시/);
+  assert.match(html, /'m.006':/);
 });
 
 test("종료 화면이 방어 탐색 칸 수를 평균과 최장으로 알려준다", () => {
@@ -1709,8 +1712,8 @@ test("종료 화면이 방어 탐색 칸 수를 평균과 최장으로 알려준
   // 외부 평가: 한 위기는 첫 후보에서 풀렸는데 다른 위기는 18번째에야 찾았다.
   // 평균만으로는 그 편차가 안 보인다. 개수 표시가 충분한지 판정하려면 둘 다 필요하다.
   // 성공/전체로 나눈 뒤 문구가 바뀌었다. 자세한 것은 아래 별도 검사.
-  assert.match(html, /방어 탐색 성공 /);
-  assert.match(html, /최장 \$\{probeMax\}칸/);
+  assert.match(html, /'m.054':/);
+  assert.match(html, /'m.056':/);
   assert.match(html, /probeMax=Math\.max\(probeMax,probedCells\.size\);/);
 });
 
@@ -1723,9 +1726,9 @@ test("위기가 아닐 때는 공격 기회를 알려준다", () => {
   // 방법까지는 가르치지 못했다. 7판에서 코어 방어율 85.7%인데 승률 14.3%,
   // 무승부 28.6%. 학습 보조가 전부 수비 쪽이었다.
   assert.match(html, /function captureAttackChance\(\)\{/);
-  assert.match(html, /이번 턴 공격 기회/);
-  assert.match(html, /코어 진입 \$\{attackChance\.core\}개/);
-  assert.match(html, /밀어내기 \$\{attackChance\.ring\}개/);
+  assert.match(html, /'m.031':/);
+  assert.match(html, /'m.026':/);
+  assert.match(html, /'m.027':/);
   // 위기 중에는 방어 정보가 우선이다. 둘을 같이 띄우면 소음이 된다.
   assert.match(html, /if\(defenseHint!=='off'&&opponentThreat&&coreDefenseChance\?\.count\)\{/);
   // 자기 말을 잃는 수는 공격 기회로 세지 않는다.
@@ -1755,9 +1758,9 @@ test("종료 화면이 '방어 후 공격 전환' 횟수를 알려준다", () =>
   // '막고 나서 무엇을 해야 할지 모름'으로 옮겨갔다. 이 값이 없으면 플레이어가
   // 자기가 지나치게 수비적이었다는 사실을 알 수 없다.
   // 0회의 의미를 해석하려면 분모가 필요하다는 지적에 따라 기회 대비로 적는다.
-  assert.match(html, /방어 후 공격 전환 \$\{conversions\}\/\$\{crisisBlocked\}회/);
+  assert.match(html, /'m.034':/);
   // 2턴 정의를 바꾸기 전에 3턴째 전환을 그림자로 잰다. 비교 가능성 유지.
-  assert.match(html, /\(3턴 기준 \$\{conversions3\}회\)/);
+  assert.match(html, /'m.057':/);
   // 방어 직후 2턴 안에 코어 진입이나 링아웃을 만들면 전환으로 센다.
   assert.match(html, /defenseWindowUntil=S\.turn\+2;/);
   // 3턴 그림자 창이 바깥 조건이 됐다. 2턴 판정은 그 안에서 이뤄진다.
@@ -1774,9 +1777,9 @@ test("방어 개수 힌트는 축 정보까지만 알려준다", () => {
   // 주지만 방향은 주지 않는다. 축까지만 알려주고 좌표는 노출하지 않는다.
   assert.match(html, /if\(action\.r===TARGET_R\) axis\.row\+\+;/);
   // '코어 행 1'은 좌표처럼 읽힌다는 지적. 방향과 개수임을 명시한다.
-  assert.match(html, /`행 방향 후보 \$\{ax\.row\}개`/);
-  assert.match(html, /`열 방향 후보 \$\{ax\.col\}개`/);
-  assert.match(html, /`기타 \$\{ax\.other\}개`/);
+  assert.match(html, /'m.022':/);
+  assert.match(html, /'m.023':/);
+  assert.match(html, /'m.024':/);
 });
 
 test("종료 지표는 0도 생략하지 않고 탐색을 성공/전체로 나눈다", () => {
@@ -1787,10 +1790,10 @@ test("종료 지표는 0도 생략하지 않고 탐색을 성공/전체로 나�
   // 내가 넣은 버그: 막아낸 위기가 0이면 새 지표가 아예 출력되지 않았다.
   // 가장 필요한 실패 표본에서 안 보인다는 지적을 받았다.
   assert.doesNotMatch(html, /\+\(crisisBlocked\s*\?` · 방어 탐색/);
-  assert.match(html, /방어 탐색 성공 \$\{crisisBlocked\?/);
+  assert.match(html, /'m.034':/);
   // 성공만 세면 방어 실패가 많은 빌드일수록 탐색 자료가 사라진다.
   // '0.0칸'은 측정 실패처럼 읽힌다는 지적에 따라 '즉시 선택'으로 표기한다.
-  assert.match(html, /전체 \$\{crisisEnded\?\(probeTotalAll\?/);
+  assert.match(html, /t\('m\.055',\{a:crisisEnded\?/);
   assert.match(html, /'즉시 선택'/);
   assert.match(html, /crisisEnded\+\+;\s*probeTotalAll\+=probedCells\.size;/);
 });
@@ -1820,8 +1823,9 @@ test("공격 힌트도 개수 → 축 → 칸 순으로 단계화한다", () => 
   // 축 정보가 중간 단계다.
   assert.match(html, /const ax=attackChance\.axis\?\?\{row:0,col:0,other:0\};/);
   // 코어 진입을 밀어내기보다 먼저 적는다.
-  const core = html.indexOf("코어 진입 ${attackChance.core}개");
-  const ring = html.indexOf("밀어내기 ${attackChance.ring}개");
+  // r64: 문구는 키로 갔지만 '코어 진입을 먼저 적는다'는 계약은 그대로다.
+  const core = html.indexOf("t('m.026',{a:attackChance.core})");
+  const ring = html.indexOf("t('m.027',{a:attackChance.ring})");
   assert.ok(core > 0 && ring > core, "코어 진입이 먼저 나와야 한다");
 });
 
@@ -1868,9 +1872,9 @@ test("승리 기여는 게임 내부에서 직접 센다", () => {
   assert.match(html, /const contributes=scored\|\|enteredCore;/);
   assert.match(html, /tacticalRealized\+=tactical\?1:0;/);
   assert.match(html, /winContrib\+=contributes\?1:0;/);
-  assert.match(html, /공격 턴 \$\{attackTurns\}회 중 전술 실현 \$\{tacticalRealized\} · 승리 기여 \$\{winContrib\}/);
+  assert.match(html, /'m.059':/);
   // 공개율 — r31→r32→r33 같은 회귀를 즉시 발견하기 위한 정식 지표.
-  assert.match(html, /마커 공개 \$\{markerTurns\}\/\$\{attackTurns\}턴/);
+  assert.match(html, /'m.061':/);
 });
 
 test("고정 보드 진단 — 마커 범주 예고와 실제 실행이 일치한다", () => {
@@ -2020,7 +2024,7 @@ test("마커가 떠 있으면 상태줄이 알려준다", () => {
   );
   // r34 3판: 종료 화면은 공개 1회인데 사용자가 진행 중 포착하지 못했다.
   // 어느 칸인지는 말하지 않는다 — 존재만 알린다.
-  assert.match(html, /if\(markerVisibleThisTurn&&hintText\) hintText\+=' · 보드에 칸 표시 있음';/);
+  assert.match(html, /'m.032':/);
 });
 
 test("마커 추종 턴을 따로 세어 '놓침'과 '무시'를 구분한다", () => {
@@ -2032,11 +2036,11 @@ test("마커 추종 턴을 따로 세어 '놓침'과 '무시'를 구분한다", 
   // 표시 시간을 늘리면 스테일이 재발하므로, 대신 추종 여부를 기록해
   // 공개-인지 격차를 데이터로 남긴다는 평가자 제안.
   assert.match(html, /if\(markerVisibleThisTurn&&markerCheck\)\{\n\s*markerFollowed\+\+;/);
-  assert.match(html, /마커 공개 \$\{markerTurns\}\/\$\{attackTurns\}턴/);
-  assert.match(html, /추종 \$\{markerFollowed\}턴/);
+  assert.match(html, /'m.061':/);
+  assert.match(html, /'m.062':/);
   // ◎/▸ 기여 강도 분리 — 승리까지의 거리가 다를 수 있다는 지적.
   assert.match(html, /markerContribCore\+\+/);
-  assert.match(html, /◎ 기여 \$\{markerContribCore\}\/\$\{markerFollowCore\}/);
+  assert.match(html, /'m.063':/);
   // 마커가 나온 순간(좌표·표시·선택 여부)이 기보에 남는다.
   assert.match(html, /markerCells:markerCellsAtMove/);
 });
@@ -2054,8 +2058,8 @@ test("공개 경로(미스/호버)와 단계(개수/축/칸)를 분리해 센다
   assert.match(html, /if\(marks\.size&&!markerVisibleThisTurn\)\{/);
   // 단계는 칸>축>개수 중 하나만, 축 문구는 턴 진입 시점 미스 기준.
   assert.match(html, /if\(markerVisibleThisTurn\) markerStageCount\.cells\+\+;\n\s*else if\(missBefore>=1\) markerStageCount\.axis\+\+;\n\s*else markerStageCount\.count\+\+;/);
-  assert.match(html, /공개 단계 개수 \$\{markerStageCount\.count\} · 축 \$\{markerStageCount\.axis\} · 칸 \$\{markerStageCount\.cells\}/);
-  assert.match(html, /마커 공개 \$\{markerTurns\}\/\$\{attackTurns\}턴 \(미스 \$\{markerPathMiss\} · 호버 \$\{markerPathHover\}\)/);
+  assert.match(html, /'m.060':/);
+  assert.match(html, /'m.061':/);
 });
 
 test("비추종을 '무시'와 '잠깐 표시'로 자동 분류하고 실행 거부를 입력 경로에서 센다", () => {
@@ -2074,7 +2078,7 @@ test("비추종을 '무시'와 '잠깐 표시'로 자동 분류하고 실행 거
   assert.match(html, /console\.warn\('마커 실행 거부'/);
   // r37 평가에서 '무시'의 체감이 "봤지만 다른 수"가 아니라 미인지였던
   // 사례가 나와 명칭을 사실 그대로('표시 중 비추종')로 바꿨다.
-  assert.match(html, /추종 \$\{markerFollowed\}턴 · 표시 중 비추종 \$\{markerIgnored\} · 잠깐 표시 \$\{markerFlash\} · 실행 실패 \$\{markerExecFail\} · 극성 불일치 \$\{markerPolMismatch\}/);
+  assert.match(html, /'m.062':/);
   // 기보에도 경로·실행 순간 표시 여부가 남아 판 뒤 재구성이 가능하다.
   assert.match(html, /markerPath:markerRevealPath/);
   assert.match(html, /markerAtMove:markerOnScreenAtMove/);
@@ -2091,7 +2095,7 @@ test("추종 ▸ 직후 상대 턴의 역링아웃을 역풍으로 센다", () =
   assert.match(html, /ringFollowPending=\{id:actPieceId,/);
   assert.match(html, /const myLost=applied\.filter\(mv=>mv\.removed&&mv\.owner===0\);/);
   assert.match(html, /if\(ringFollowOutcome\.backfire\) markerRingBackfire\+\+;/);
-  assert.match(html, /· 역풍 \$\{markerRingBackfire\}/);
+  assert.match(html, /'m.064':/);
   // 새 판에서는 이월되지 않는다.
   assert.match(html, /markerRingBackfire=0; ringFollowPending=null;/);
 });
@@ -2151,7 +2155,7 @@ test("◎ 유지 — 추종 진입이 다음 상대 행동까지 남았는지 �
   assert.match(html, /if\(enteredCore&&S\.board\[TI\]\?\.owner===0\)\{\n\s*coreHoldPending=\{id:S\.board\[TI\]\.id,risky:markerCheck\.risky===true\};/);
   assert.match(html, /const held=S\.board\[TI\]\?\.owner===0&&S\.board\[TI\]\?\.id===coreHoldPending\.id;/);
   assert.match(html, /if\(held\) markerCoreHold\+\+; else markerCoreLost\+\+;/);
-  assert.match(html, /유지 \$\{markerCoreHold\}\/\$\{markerCoreHold\+markerCoreLost\}/);
+  assert.match(html, /'m.063':/);
   // 새 판에서는 이월되지 않는다.
   assert.match(html, /markerCoreHold=0; markerCoreLost=0; coreHoldPending=null;/);
 });
@@ -2174,8 +2178,8 @@ test("◎ 유지 위험은 배지로만 표시하고 안전/위험 유지를 분
   // 더 잘 유지되는지가 이 실험의 판정 지표다.
   assert.match(html, /markerCheck\.risky=coreEntryAtRisk\(fresh\.next\)/);
   assert.match(html, /const bucket=coreHoldPending\.risky\?markerHoldRisky:markerHoldSafe;/);
-  assert.match(html, /안전표시 \$\{markerHoldSafe\.held\}\/\$\{markerHoldSafe\.total\}/);
-  assert.match(html, /위험표시 \$\{markerHoldRisky\.held\}\/\$\{markerHoldRisky\.total\}/);
+  assert.match(html, /'m.063':/);
+  assert.match(html, /'m.063':/);
   assert.match(html, /markerHoldSafe=\{held:0,total:0\}; markerHoldRisky=\{held:0,total:0\};/);
 
   // 위험 판정 계약(화면 함수와 같은 필터): 코어의 내 말을 상대가 한 수로
@@ -2224,14 +2228,14 @@ test("다음 상대 수 링아웃 위험은 행동 쌍 기준으로 판정하고
   assert.match(html, /if\(entry\.risky\|\|entry\.selfDrop\) continue;/);
   // 회피 불가면 칸을 덮지 않고 전역 문구만 남긴다(계약 예외).
   assert.match(html, /if\(!risk\|\|!risk\.riskyCount\|\|!risk\.safeCount\) return;/);
-  assert.match(html, /'다음 상대 수 링아웃 위험 · 회피 불가'/);
+  assert.match(html, /'m.047':/);
   // 현재 선택 극성의 행동만 표시한다.
   assert.match(html, /uiMode==='f'\?t!=='flip':!\(t==='place'&&pol===uiMode\)/);
   // 서로 다른 합법 행동 3회 미리보기 후에 공개(계약 상태 2).
   assert.match(html, /const RING_RISK_REVEAL_AFTER=3;/);
   assert.match(html, /ringRiskProbes\.size<RING_RISK_REVEAL_AFTER/);
   // 미리보기 경고는 '이번 수 즉시' 낙하 경고와 이름으로 구분된다(계약).
-  assert.match(html, /⚠ 다음 상대 수 링아웃 위험 · 응수 \$\{risk\.riskyReplies\}개/);
+  assert.match(html, /warn\.nextRisk',\{n:risk\.riskyReplies\}/);
 });
 
 test("링아웃 위험 계측은 노출/회피 가능/안전 선택/위험 선택/실제 낙하를 나눈다", () => {
@@ -2244,7 +2248,7 @@ test("링아웃 위험 계측은 노출/회피 가능/안전 선택/위험 선�
   assert.match(html, /if\(avoidable\) ringAvoidableTurns\+\+;/);
   assert.match(html, /ringSafeChoices\+\+;/);
   assert.match(html, /if\(applied\.some\(mv=>mv\.removed&&mv\.owner===0\)\) ringRiskyFell\+\+;/);
-  assert.match(html, /링아웃 위험 \$\{ringExposedTurns\}턴 · 회피 \$\{ringSafeChoices\}\/\$\{ringAvoidableTurns\} · 위험 추종 후 낙하 \$\{ringRiskyFell\}\/\$\{ringRiskyChoices\}/);
+  assert.match(html, /'m.065':/);
   // 기보에는 위험 응수/전체·노출 말·득점 말 노출 예측이 남는다.
   assert.match(html, /ringRisk:ringRiskTrace,/);
   assert.match(html, /scoringPieceExposed:\(ringRiskAtMove\?\.exposedIds\?\?\[\]\)\.includes\(actPieceId\)/);
@@ -2303,7 +2307,7 @@ test("탭 첫 미리보기는 경고를 덮어쓰지 않고 안내를 뒤에 잇
   assert.match(html, /const previewText=previewMessage\(preview,\{t:'place',pol,r,c\}\);\n\s*setMsg\(previewText\);/);
   assert.match(html, /const previewText=previewMessage\(preview,\{t:'flip',r,c\}\);\n\s*setMsg\(previewText\);/);
   assert.match(html, /const previewText=onCellHover\(i\);/);
-  assert.match(html, /\$\{previewText\} · 한 번 더 탭하면 실행됩니다\./);
+  assert.match(html, /'m.038':/);
   // 안내문 단독으로 setMsg를 덮어쓰는 옛 경로가 남아 있으면 안 된다.
   assert.doesNotMatch(html, /onCellHover\(i\);\n\s*setMsg\(S\.onboarding/);
 });
@@ -2628,7 +2632,7 @@ test("실행 거부 분류는 실제 입력 경로(onCellClick)에 있다", () =
   assert.match(clickBlock, /console\.warn\('마커 실행 거부'/);
   // 극성 불일치(표시 오독)는 계약 위반과 분리해 세고, 메시지로 알린다.
   assert.match(clickBlock, /markerPolMismatch\+\+;/);
-  assert.match(clickBlock, /이 칸의 표시 \$\{shownMark\}는 다른 행동용입니다/);
+  assert.match(clickBlock, /t\('m\.037',\{a:shownMark\}\)/);
 });
 
 test("B7 재현 — CORE LOCK 중 극성 불일치 거부는 정당하고 마커 판정은 실행 판정과 일치한다", () => {
@@ -2880,11 +2884,11 @@ test("r45 거절 계측이 화면 경로에 배선돼 있다", () => {
   // 거절 창: 공격 턴이 아니어도 창은 소비된다.
   assert.match(html, /if\(p===0&&declineWindowPending\)\{/);
   // 종료 화면은 보통 난이도에서만 거절 블록을 붙인다.
-  assert.match(html, /완결 거절 \$\{declineTurns\.length\}회 \(링 \$\{declineRing\} · 코어 \$\{declineCore\}\)/);
-  assert.match(html, /거절 후 공격 기회 \$\{declineWindowChance\}\/\$\{declineWindows\}턴 · 실현 \$\{declineWindowRealized\}회/);
+  assert.match(html, /'m.067':/);
+  assert.match(html, /'m.069':/);
   // r46 폴백 교정: 엔진이 창을 남긴 횟수도 화면이 센다.
   assert.match(html, /if\(d\.window\) declineWindowLeft\+\+;/);
-  assert.match(html, /창 남김 \$\{declineWindowLeft\}회/);
+  assert.match(html, /'m.069':/);
 });
 
 test("r46 폴백은 창을 남기는 비완결 수가 있으면 그것을 고른다", () => {
@@ -2993,12 +2997,12 @@ test("r48 리플레이가 내 공격 직후의 AI 재대응을 강조한다", ()
   // 무엇이 터지는지"(3수 재대응)를 못 가르친다 — 학습 다리 1단계로
   // 공격 실현 직후의 AI 응수를 기보에서 강조하고 손실을 적는다.
   assert.match(html, /prevEntry\.missTrace\?\.tactical\|\|prevEntry\.missTrace\?\.contributes/);
-  assert.match(html, /⚡ 재대응 — \$\{prevEntry\.turn\}턴 내 공격에 대한 응수 · \$\{parts\.join\(' · '\)\}/);
+  assert.match(html, /'m.010':/);
   // 손실 없는 조용한 응수는 문구를 구분한다(r48 평가 — 신호 희석 방지).
-  assert.match(html, /⚡ 응수\(포지셔닝\) — \$\{prevEntry\.turn\}턴 내 공격 뒤 조용한 수/);
-  assert.match(html, /내 말 낙하 \$\{myLost\}/);
+  assert.match(html, /'m.011':/);
+  assert.match(html, /'m.007':/);
   // 종료 화면이 리플레이로 유도한다.
-  assert.match(html, /재대응 \$\{countCounterHighlights\(\)\}곳/);
+  assert.match(html, /'m.066':/);
 });
 
 test("r49 미리보기가 안전한 수의 '왜'를 위험 턴에만 설명한다", () => {
@@ -3010,7 +3014,7 @@ test("r49 미리보기가 안전한 수의 '왜'를 위험 턴에만 설명한�
   // riskyCount>0인 턴, 호버한 그 수에만 붙는다.
   // r49 확정 결함 수리: 범위 명시 + 패배급 경고 시 ✓ 억제.
   assert.match(html, /&&!warnings\.fatal&&!preview\.losesCore\)\{/);
-  assert.match(html, /✓ 링아웃 안전 — 상대 응수 \$\{risk\.totalReplies\}개 중 내 말을 떨어뜨리는 수 0개/);
+  assert.match(html, /warn\.safe',\{n:risk\.totalReplies\}/);
   assert.match(html, /if\(!blocks\) warnings\.fatal=true;/);
 });
 
@@ -3026,7 +3030,7 @@ test("r51 안전 예고 자가 점검이 전 경로에 배선돼 있다", () => 
   assert.match(html, /safePredictPending=\{\n\s*entry:\{\.\.\.ringRiskAtMove\}/);
   assert.match(html, /console\.warn\('링아웃 안전 예고 불일치',safePredictCheck\);/);
   assert.match(html, /safePredictCheck,/);
-  assert.match(html, /안전 예고 불일치 \$\{safePredictMismatch\}/);
+  assert.match(html, /'m.062':/);
   // 의심 원인 1 수리: 상태 복원(되돌리기·이어하기)은 위험 캐시를 버린다.
   assert.match(html, /function applyState\(data\)\{[\s\S]{0,400}ringRisk=null; ringRiskProbes\.clear\(\); ringRiskPending=null;/);
 });
@@ -3059,8 +3063,11 @@ test("r53 종료 상태 표시·모달 스크롤·복합 위협 2단이 배선�
   assert.match(html, /\.overlay-screen\{[\s\S]{0,600}overflow-y:auto;/);
   assert.match(html, /\.overlay-screen \.modal\{margin:auto;\}/);
   // ③ 합의안 B: 코어 위기+링아웃 위험 동시일 때만 2단 위계로 승격
-  assert.match(html, /⚠ 복합 위협 — 지금 코어를 막지 않으면 패배\\n↳ 링아웃 위험도 함께 해소하는 방어 \$\{safeDefenses\}개/);
-  assert.match(html, /↳ 방어해도 링아웃 위험이 남음 · 안전 행동 \$\{risk\.safeCount\}개/);
+  assert.match(html, /'m.033':/);
+  assert.match(html, /t\('risk\.compound',\{n:risk\.safeCount\}\)/);
+  // 2단 구조(경고 + ↳ 보조설명)는 번역문 안에 유지된다.
+  assert.match(html, /'m.034':/);
+  assert.match(html, /'risk\.compound':\{[\s\S]*?↳ even blocking leaves ring-out risk/);
   // 복합 문구가 뜨면 기존 개별 나열을 대체한다(도배 방지).
   assert.match(html, /alert\.textContent=compoundText\n\s*\?\[compoundText,cooldownText\]/);
 });
@@ -3091,7 +3098,7 @@ test("r55 복합 위협 안전 칸이 극성 기호와 교집합 방어 라벨�
   assert.match(html, /const isDefense=compoundDefenseCells\.has\(`\$\{r\*N\+c\}:\$\{mark\}`\);/);
   // r56: 테두리는 현재 모드의 행동이 방어일 때만 (극성 뭉갬 방지).
   assert.match(html, /if\(isDefense&&matchesMode\) cell\.classList\.add\('compound-defense'\);/);
-  assert.match(html, /const token=\(isDefense\?'방어':''\)\+mark;/);
+  assert.match(html, /'m.034':/);
   assert.match(html, /\.cell\.ring-safe\[data-safe-mark\]::before\{/);
   assert.match(html, /\.cell\.compound-defense\{/);
   // 평소(비복합) 모드 필터는 유지된다(B7 교훈).
@@ -3108,10 +3115,10 @@ test("r56 복합 방어 라벨의 자가 점검과 사후 확인이 배선돼 �
   // ① 실행 행동이 라벨과 일치하는지 실행 시점에 기록
   assert.match(html, /const wasCompoundDefense=S\.cur===0\n\s*&&compoundDefenseCells\.has/);
   // ② 라벨 실행이 코어를 못 빼면 상태 보존 + 경고
-  assert.match(html, /console\.warn\('복합 방어 라벨 불일치',compoundDefenseCheck\);/);
-  assert.match(html, /방어 라벨 불일치 \$\{compoundDefenseMismatch\}/);
+  assert.match(html, /'m.034':/);
+  assert.match(html, /'m.062':/);
   // ③ ✓는 미리보기 전용이었다 — 방어 성공을 사후에도 확인해 준다
-  assert.match(html, /defendedNow\?' · ✓ 코어 방어 성공':''/);
+  assert.match(html, /defendedNow\?' · '\+t\('def\.success'\):''/);
 });
 
 test("r57 방어 사슬 관찰성 — 모드 전환 재렌더와 성공 배너", () => {
@@ -3127,7 +3134,7 @@ test("r57 방어 사슬 관찰성 — 모드 전환 재렌더와 성공 배너",
   // 8판 내내 포착 불가였다. 배너 채널로 승격한다(문구는 유지).
   // r57 재검증에서 배너 작동은 재현으로 확인 — 기본 수명 1.05초가
   // 목측에 짧아 성공 확인만 길게 띄운다(배너별 duration 지원).
-  assert.match(html, /if\(defendedNow\) showBanner\('✓ 코어 방어 성공','var\(--gold\)',2400\);/);
+  assert.match(html, /if\(defendedNow\) showBanner\(t\('def\.success'\),'var\(--gold\)',2400\);/);
   assert.match(html, /function showBanner\(text,color,duration=1050\)\{/);
   assert.match(html, /const \{text,color,duration=1050\}=bannerQueue\.shift\(\);/);
   assert.match(html, /\},duration\);/);

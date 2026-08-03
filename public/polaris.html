@@ -685,14 +685,14 @@
 <div class="msg" id="msg"></div>
 <div class="reaction-log" id="reactionLog" role="log" aria-live="polite" data-i18n-aria="ui.reactionLog"></div>
 <div class="action-hud" id="actionHud">
-  <span data-i18n="ui.currentMode">현재 선택</span><strong class="mode-chip p" id="modeChip">+ 배치</strong><span id="modeHint" data-i18n="ui.modeHint">마우스를 올려 미리보기 · 클릭해 실행</span>
+  <span data-i18n="ui.currentMode">현재 선택</span><strong class="mode-chip p" id="modeChip" data-i18n="mode.plus">+ 배치</strong><span id="modeHint" data-i18n="ui.modeHint">마우스를 올려 미리보기 · 클릭해 실행</span>
 </div>
 
 <div class="controls">
   <button class="btn btn-p" id="btnP" aria-pressed="false"><span class="chip p" style="width:22px;height:22px;font-size:14px;">+</span> PLACE +</button>
   <button class="btn btn-m" id="btnM" aria-pressed="false"><span class="chip m" style="width:22px;height:22px;font-size:14px;">−</span> PLACE −</button>
   <button class="btn btn-f" id="btnF" aria-pressed="false">⟳ FLIP <span class="cost"><span data-i18n="ui.left">남은</span> <b id="btnFlipCount">3</b></span></button>
-  <button class="btn btn-undo" id="btnUndo" data-i18n-title="ui.undoTitle"><span data-i18n="ui.undo">↩ 되돌리기</span> <span class="cost" id="undoLeft">1회 남음</span></button>
+  <button class="btn btn-undo" id="btnUndo" data-i18n-title="ui.undoTitle"><span data-i18n="ui.undo">↩ 되돌리기</span> <span class="cost" id="undoLeft" data-i18n="undo.one">1회 남음</span></button>
 </div>
 <div class="disabled-hint" id="disabledHint"></div>
 
@@ -977,6 +977,146 @@ const STRINGS={
       +'game sends records such as difficulty, turn count, result, resource use '
       +'and whether you followed the on-board hints. Used only to decide how to '
       +'improve the game.'},
+  // 자동 이관분(scripts/i18n-migrate.mjs) — 자리표시자는 {a}{b}… 순서다
+  'm.001':{ko:"{a}턴부터 이어서 진행합니다.",en:"Resuming from turn {a}."},
+  'm.002':{ko:"{a}턴으로 되돌렸습니다. 되돌리기는 직전 수 하나에만 쓸 수 있고, 새 수를 두면 다시 한 번 생깁니다.",en:"Reverted to turn {a}. Undo covers only your last move, and a new move earns it back."},
+  'm.003':{ko:"이동 {a}",en:"{a} moves"},
+  'm.004':{ko:"이동 없음",en:"no movement"},
+  'm.005':{ko:"<span class=\"replay-tag\">결정적 수</span>",en:"<span class=\"replay-tag\">Decisive</span>"},
+  'm.006':{ko:"<br><span class=\"replay-hint\">마지막 방어 기회 · 가능했던 예시 ",en:"<br><span class=\"replay-hint\">Last chance to defend · options you had "},
+  'm.007':{ko:"내 말 낙하 {a}",en:"{a} of yours fell"},
+  'm.008':{ko:"코어 진입",en:"entered the Core"},
+  'm.009':{ko:"내 말 밀어냄",en:"pushed my piece"},
+  'm.010':{ko:"<br><span class=\"replay-hint\">⚡ 재대응 — {a}턴 내 공격에 대한 응수 · {b}</span>",en:"<br><span class=\"replay-hint\">⚡ Counter — their reply to your turn-{a} attack · {b}</span>"},
+  'm.011':{ko:"<br><span class=\"replay-hint\">⚡ 응수(포지셔닝) — {a}턴 내 공격 뒤 조용한 수</span>",en:"<br><span class=\"replay-hint\">⚡ Reply (positioning) — a quiet move after your turn-{a} attack</span>"},
+  'm.012':{ko:"{a}턴 · <b>{b}</b>{c}<br>{d}",en:"Turn {a} · <b>{b}</b>{c}<br>{d}"},
+  'm.013':{ko:"빈 칸을 골라 자석을 놓아라.",en:"Pick an empty square and place a magnet."},
+  'm.014':{ko:"플레이어 1(금색) 턴부터 시작.",en:"Player 1 (gold) moves first."},
+  'm.015':{ko:"{a} {b} 자석",en:"{a} {b} magnet"},
+  'm.016':{ko:"점령 완료",en:"Held"},
+  'm.017':{ko:"진입 완료 · 한 번 더 버티면 승리",en:"Entered · survive once more to win"},
+  'm.018':{ko:"남은 + 자석이 없습니다.",en:"You have no + magnets left."},
+  'm.019':{ko:"행동을 선택하세요.",en:"Choose an action."},
+  'm.020':{ko:"⚠ {a} 코어 {b}/{c} · 지금 밀어내지 않으면 패배",en:"⚠ {a} holds the Core {b}/{c} · push it out now or lose"},
+  'm.021':{ko:"CORE LOCK · 이번 턴 코어 재진입 불가",en:"CORE LOCK · no Core re-entry this turn"},
+  'm.022':{ko:"행 방향 후보 {a}개",en:"{a} along the row"},
+  'm.023':{ko:"열 방향 후보 {a}개",en:"{a} along the column"},
+  'm.024':{ko:"기타 {a}개",en:"{a} elsewhere"},
+  'm.025':{ko:"방어 가능한 행동 {a}개",en:"{a} defensive actions available"},
+  'm.026':{ko:"코어 진입 {a}개",en:"{a} into the Core"},
+  'm.027':{ko:"밀어내기 {a}개",en:"{a} that push out"},
+  'm.028':{ko:"행 방향 후보 {a}개",en:"{a} along the row"},
+  'm.029':{ko:"열 방향 후보 {a}개",en:"{a} along the column"},
+  'm.030':{ko:"기타 {a}개",en:"{a} elsewhere"},
+  'm.031':{ko:"이번 턴 공격 기회 · {a}",en:"Attack chances this turn · {a}"},
+  'm.032':{ko:" · 보드에 칸 표시 있음",en:" · squares are marked on the board"},
+  'm.033':{ko:"⚠ 복합 위협 — 지금 코어를 막지 않으면 패배\\n↳ 링아웃 위험도 함께 해소하는 방어 {a}개",en:"⚠ Double threat — block the Core now or lose\\n↳ {a} defences also clear the ring-out risk"},
+  'm.034':{ko:"방어",en:"defend"},
+  'm.035':{ko:"다음 상대 행동에서 코어 말이 빠질 수 있는 방향",en:"Direction the Core piece could be pushed on their next action"},
+  'm.036':{ko:"CORE LOCK · 코어 재진입 수는 실행할 수 없습니다. 턴과 자석은 그대로입니다.",en:"CORE LOCK · that re-entry cannot be played. Your turn and magnet are untouched."},
+  'm.037':{ko:" · 이 칸의 표시 {a}는 다른 행동용입니다",en:" · the mark {a} on this square is for a different action"},
+  'm.038':{ko:"{a} · 한 번 더 탭하면 실행됩니다.",en:"{a} · tap again to play"},
+  'm.039':{ko:"미리보기 · 같은 칸을 한 번 더 탭하면 실행됩니다.",en:"Preview · tap the same square again to play it."},
+  'm.040':{ko:"CORE LOCK · 코어 재진입 수는 실행할 수 없습니다. 턴과 자석은 그대로입니다.",en:"CORE LOCK · that re-entry cannot be played. Your turn and magnet are untouched."},
+  'm.041':{ko:"{a} {b} 자석",en:"{a} {b} magnet"},
+  'm.042':{ko:"{a} · 자기장 계산 중",en:"{a} · resolving the field"},
+  'm.043':{ko:"{a} · {b}{c}",en:"{a} · {b}{c}"},
+  'm.044':{ko:" · 점수 {a} {b}/{c} · {d} {e}/{f}",en:" · score {a} {b}/{c} · {d} {e}/{f}"},
+  'm.045':{ko:"상대 자석 {a}개 RING OUT",en:"{a} enemy magnets RING OUT"},
+  'm.046':{ko:"당신",en:"You"},
+  'm.047':{ko:"상대",en:"The opponent"},
+  'm.048':{ko:"은 사용할 행동이 없어 패스합니다.",en:" had no legal action and passed."},
+  'm.049':{ko:"컴퓨터가 다음 수를 계산하고 있습니다.",en:"The computer is choosing its move."},
+  'm.050':{ko:"계산",en:"choosing"},
+  'm.051':{ko:"{a}턴 종료 · RING OUT {b} {c}/{d}",en:"Ended on turn {a} · RING OUT {b} {c}/{d}"},
+  'm.052':{ko:" · 사용 자원 {a} +{b}/−{c}/FLIP {d}",en:" · resources used {a} +{b}/−{c}/FLIP {d}"},
+  'm.053':{ko:"\\n코어 위기 {a}회 · 막아낸 위기 {b}회",en:"\\nCore crises {a} · blocked {b}"},
+  'm.054':{ko:" · 방어 탐색 성공 {a}",en:" · defence search, blocked {a}"},
+  'm.055':{ko:" / 전체 {a}",en:" / all {a}"},
+  'm.056':{ko:" · 최장 {a}칸 · 방어 후 공격 전환 {b}/{c}회",en:" · longest {a} squares · defence→attack conversions {b}/{c}"},
+  'm.057':{ko:" (3턴 기준 {a}회)",en:" ({a} within 3 turns)"},
+  'm.058':{ko:" · 마지막 방어 기회 {a}턴",en:" · last defensive chance on turn {a}"},
+  'm.059':{ko:"\\n공격 턴 {a}회 중 전술 실현 {b} · 승리 기여 {c}",en:"\\nAttack turns {a} · tactic landed {b} · win contribution {c}"},
+  'm.060':{ko:"\\n공개 단계 개수 {a} · 축 {b} · 칸 {c}",en:"\\nReveal stage — count {a} · axis {b} · squares {c}"},
+  'm.061':{ko:" · 마커 공개 {a}/{b}턴 (미스 {c} · 호버 {d})",en:" · markers shown {a}/{b} turns (miss {c} · hover {d})"},
+  'm.062':{ko:"\\n추종 {a}턴 · 표시 중 비추종 {b} · 잠깐 표시 {c} · 실행 실패 {d} · 극성 불일치 {e} · 안전 예고 불일치 {f} · 방어 라벨 불일치 {g}",en:"\\nFollowed {a} turns · shown-not-followed {b} · flashed {c} · exec failures {d} · polarity mismatch {e} · safety-forecast mismatch {f} · defence-label mismatch {g}"},
+  'm.063':{ko:"\\n◎ 기여 {a}/{b} · 유지 {c}/{d} (안전표시 {e}/{f} · 위험표시 {g}/{h})",en:"\\n◎ contribution {a}/{b} · held {c}/{d} (marked safe {e}/{f} · marked risky {g}/{h})"},
+  'm.064':{ko:"\\n▸ 기여 {a}/{b} · 역풍 {c}",en:"\\n▸ contribution {a}/{b} · backfire {c}"},
+  'm.065':{ko:"\\n링아웃 위험 {a}턴 · 회피 {b}/{c} · 위험 추종 후 낙하 {d}/{e}",en:"\\nRing-out risk {a} turns · avoided {b}/{c} · fell after risky choice {d}/{e}"},
+  'm.066':{ko:"\\n재대응 {a}곳 — 리플레이의 ⚡가 내 공격 직후 응수를 짚는다",en:"\\nCounters {a} — the ⚡ in the replay marks their answers to your attacks"},
+  'm.067':{ko:"\\n완결 거절 {a}회 (링 {b} · 코어 {c})",en:"\\nDeclined finishes {a} (ring {b} · core {c})"},
+  'm.068':{ko:" · 턴 {a}",en:" · turns {a}"},
+  'm.069':{ko:" · 창 남김 {a}회 · 거절 후 공격 기회 {b}/{c}턴 · 실현 {d}회",en:" · windows left {a} · attack chances after declining {b}/{c} turns · realised {d}"},
+  'm.070':{ko:"\\n방어 힌트 {a}",en:"\\nCore defence hint {a}"},
+  'm.071':{ko:"{a}턴에 가능했던 방어 예시 · ",en:"Defences you could have played on turn {a} · "},
+  'm.072':{ko:"가장자리의 내 말부터 확인하세요. 배치 미리보기에서 보드 밖 화살표가 보이면 그 줄을 먼저 끊는 편이 안전합니다.",en:"Check your pieces near the edge first. If the placement preview shows an arrow leaving the board, break that line before anything else."},
+  'm.073':{ko:"코어 1/2 경고가 뜨면 중앙과 같은 행·열에 자석을 놓아 코어 말을 바로 밀어내세요.",en:"When the Core 1/2 warning appears, place a magnet on the centre's row or column to push the Core piece straight out."},
+  'm.074':{ko:"<strong>다음 판 한 수 팁</strong>{a}",en:"<strong>One tip for next game</strong>{a}"},
+  'm.075':{ko:"계산",en:"choosing"},
+  'm.076':{ko:"계산",en:"choosing"},
+  // 행동 요약 · 소유자 · 배너 — 매 수마다 화면에 뜨는 문장들
+  'actor.you':{ko:'당신',en:'You'},
+  'actor.p2':{ko:'플레이어 2',en:'Player 2'},
+  'act.place':{ko:'{actor}: {pos}에 {sym} 배치',en:'{actor}: place {sym} on {pos}'},
+  'act.flip':{ko:'{actor}: {pos} 자석을 {sym}로 FLIP',en:'{actor}: FLIP {pos} to {sym}'},
+  'chip.aiThinking':{ko:'컴퓨터 계산 중',en:'Computer thinking'},
+  'chip.resolving':{ko:'자기장 작동 중',en:'Force resolving'},
+  'banner.coreHold':{ko:'{who} 코어 점령 {n}/{total}',en:'{who} CORE HOLD {n}/{total}'},
+  // 칸 접근성 라벨 · 코어 단계 · 되돌리기 · 처리 중
+  'core.zeroCore':{ko:'제로 코어',en:'Zero Core'},
+  'cell.empty':{ko:'빈 칸',en:'empty'},
+  'ui.magnet':{ko:'자석',en:'magnet'},
+  'core.pending':{ko:'진입 판정 대기',en:'Entry pending'},
+  'undo.one':{ko:'1회 남음',en:'1 left'},
+  'undo.used':{ko:'사용 완료',en:'Used'},
+  'undo.none':{ko:'되돌릴 수 없음',en:'Nothing to undo'},
+  'busy.ai':{ko:'컴퓨터가 다음 수를 계산하고 있습니다.',en:'The computer is choosing its move.'},
+  'busy.force':{ko:'자기장 반응을 처리하고 있습니다.',en:'Resolving the magnetic reaction.'},
+  'log.chain':{ko:'체인 {n}단계',en:'Chain, {n} steps'},
+  'log.move':{ko:'자력 이동',en:'Magnetic move'},
+  'ghost.place':{ko:'여기에 {sym} 배치',en:'Place {sym} here'},
+  'onboard.prefix':{ko:'첫 실전 도움 적용',en:'First-match help on'},
+  'onboard.easyHint':{ko:'컴퓨터가 공격 수에서 빈틈을 보입니다.',
+    en:'The computer leaves openings when attacking.'},
+  'tap.previewAgain':{ko:'미리보기 · 같은 칸을 한 번 더 탭하면 실행됩니다.',
+    en:'Preview · tap the same square again to play it.'},
+  // 링아웃 위험 상태줄
+  'risk.noEscape':{ko:'다음 상대 수 링아웃 위험 · 회피 불가',
+    en:'Ring-out risk on their next move · no safe option'},
+  'risk.safeCount':{ko:'다음 상대 수 링아웃 위험 · 안전 행동 {n}개',
+    en:'Ring-out risk on their next move · {n} safe actions'},
+  'risk.compound':{
+    ko:'⚠ 복합 위협 — 지금 코어를 막지 않으면 패배\n↳ 방어해도 링아웃 위험이 남음 · 안전 행동 {n}개',
+    en:'⚠ Double threat — block the Core now or lose\n↳ even blocking leaves ring-out risk · {n} safe actions'},
+  // 미리보기 경고 — 정보 계층의 핵심 문구
+  'warn.locked':{ko:'CORE LOCK · 이 수는 실행 불가 · 턴과 자석은 소비되지 않음',
+    en:'CORE LOCK · this move cannot be played · no turn or magnet is spent'},
+  'warn.cannotBlock':{ko:'⚠ 코어를 막지 못합니다 · 이 수를 두면 패배',
+    en:'⚠ This does not block the Core · playing it loses'},
+  'warn.selfOut':{ko:'⚠ 내 자석 {n}개 RING OUT · 상대 +{n}점',
+    en:'⚠ {n} of your magnets RING OUT · opponent +{n}'},
+  'warn.nextRisk':{ko:'⚠ 다음 상대 수 링아웃 위험 · 응수 {n}개',
+    en:'⚠ Ring-out risk on their next move · {n} replies do it'},
+  'warn.safe':{ko:'✓ 링아웃 안전 — 상대 응수 {n}개 중 내 말을 떨어뜨리는 수 0개',
+    en:'✓ Ring-out safe — of {n} enemy replies, 0 knock a piece of yours off'},
+  'warn.losesCore':{ko:'⚠ 이 수를 두면 코어를 잃습니다',en:'⚠ This move gives up the Core'},
+  'warn.enemyOut':{ko:'상대 자석 {n}개 RING OUT',en:'{n} enemy magnets RING OUT'},
+  'warn.takesCore':{ko:'제로 코어 점령',en:'Takes the Zero Core'},
+  'warn.cooldown':{ko:'쿨다운 · 이번 턴 코어 재진입 차단',
+    en:'Cooldown · Core re-entry blocked this turn'},
+  'warn.enemyCoreReplies':{ko:'⚠ 다음 턴 상대 코어 진입 수 {n}개',
+    en:'⚠ Next turn they have {n} ways into the Core'},
+  // 자력 결과 요약
+  'force.none':{ko:'자력이 닿는 말이 없습니다.',en:'No magnet is within reach.'},
+  'force.ringOut':{ko:'RING OUT! {n}개의 말이 보드 밖으로 밀려났습니다.',
+    en:'RING OUT! {n} piece(s) pushed off the board.'},
+  'force.pull':{ko:'끌어당김 {n}',en:'pulled {n}'},
+  'force.push':{ko:'밀어냄 {n}',en:'pushed {n}'},
+  'force.applied':{ko:'자력 작동',en:'Force applied'},
+  'force.preview':{ko:'이동 예고',en:'Predicted moves'},
+  'tut.success':{ko:'성공!',en:'Correct!'},
+  'def.success':{ko:'✓ 코어 방어 성공',en:'✓ Core defended'},
+  'end.coreTaken':{ko:'제로 코어 점령 성공',en:'Zero Core captured'},
   // 턴 배너 · HUD · 버튼 비활성 사유
   'turn.over':{ko:'게임 종료',en:'GAME OVER'},
   'turn.practice':{ko:'직접 해보기',en:'YOUR MOVE'},
@@ -1373,7 +1513,7 @@ function resumeMatch(){
   if(!saved) return;
   undoSnapshot=null;
   applyState(saved);
-  setMsg(`${S.turn}턴부터 이어서 진행합니다.`);
+  setMsg(t('m.001',{a:S.turn}));
   if(coreLegal(S,S.cur,GAME_RULES).length===0){ autoPass(); return; }
   maybeAiTurn();
 }
@@ -1395,7 +1535,7 @@ function undoLastMove(){
   applyState(snapshot);
   if(keepFocus!==null){ kbFocus=keepFocus; renderKbFocus(); }
   saveMatch();
-  setMsg(`${S.turn}턴으로 되돌렸습니다. 되돌리기는 직전 수 하나에만 쓸 수 있고, 새 수를 두면 다시 한 번 생깁니다.`);
+  setMsg(t('m.002',{a:S.turn}));
 }
 
 /* ---------------- 기보 리플레이 ---------------- */
@@ -1454,7 +1594,7 @@ function showReplayStep(){
   const relay=entry.moves.filter(mv=>mv.relay).length;
   const ringout=entry.moves.filter(mv=>mv.removed).length;
   const detail=[
-    entry.moves.length?`이동 ${entry.moves.length}`:'이동 없음',
+    entry.moves.length?t('m.003',{a:entry.moves.length}):t('m.004'),
     relay?`RELAY ${relay}`:'',
     ringout?`RING OUT ${ringout}`:''
   ].filter(Boolean).join(' · ');
@@ -1464,9 +1604,9 @@ function showReplayStep(){
   // 마지막 수와, 방어를 놓친 그 턴을 표시한다. 리플레이를 열어도 '어느 수가
   // 문제였는지'는 사용자가 직접 해석해야 한다는 지적을 받았다.
   const decisive=replayIndex===matchLog.length-1
-    ?'<span class="replay-tag">결정적 수</span>':'';
+    ?t('m.005'):'';
   const missed=coreDefenseChance?.turn===entry.turn&&coreDefenseChance.defenses?.length
-    ?`<br><span class="replay-hint">마지막 방어 기회 · 가능했던 예시 `
+    ?t('m.006')
       +coreDefenseChance.defenses.join(' / ')+'</span>'
     :'';
   // 어려움 평가(r47): "막은 다음 무엇이 터지는지"를 안 가르친다는 지적.
@@ -1482,18 +1622,18 @@ function showReplayStep(){
         &&entry.before?.board?.[TI]?.owner!==1;
       const pushedMine=entry.moves.some(mv=>mv.owner===0);
       const parts=[
-        myLost?`내 말 낙하 ${myLost}`:'',
-        tookCore?'코어 진입':'',
-        !myLost&&!tookCore&&pushedMine?'내 말 밀어냄':''
+        myLost?t('m.007',{a:myLost}):'',
+        tookCore?t('m.008'):'',
+        !myLost&&!tookCore&&pushedMine?t('m.009'):''
       ].filter(Boolean);
       // 조용한 수(손실 없음)까지 '재대응'으로 부르면 전술 학습 신호가
       // 희석된다(r48 평가). 문구만 구분한다 — 판정 조건은 그대로.
       counterText=parts.length
-        ?`<br><span class="replay-hint">⚡ 재대응 — ${prevEntry.turn}턴 내 공격에 대한 응수 · ${parts.join(' · ')}</span>`
-        :`<br><span class="replay-hint">⚡ 응수(포지셔닝) — ${prevEntry.turn}턴 내 공격 뒤 조용한 수</span>`;
+        ?t('m.010',{a:prevEntry.turn,b:parts.join(' · ')})
+        :t('m.011',{a:prevEntry.turn});
     }
   }
-  $('replayMove').innerHTML=`${entry.turn}턴 · <b>${entry.text}</b>${decisive}<br>${detail}`
+  $('replayMove').innerHTML=t('m.012',{a:entry.turn,b:entry.text,c:decisive,d:detail})
     +(path?`<br>${path}`:'')+counterText+missed;
   $('replayPrev').disabled=replayIndex<=0;
   $('replayFirst').disabled=replayIndex<=0;
@@ -1585,8 +1725,8 @@ function newMatch(mode,aiLevel=selectedAiLevel){
   renderAll();
   setUiMode('p');
   setMsg(onboarding
-    ?'첫 실전 도움 적용 · 컴퓨터가 공격 수에서 빈틈을 보입니다.'
-    :mode==='ai'?'빈 칸을 골라 자석을 놓아라.':'플레이어 1(금색) 턴부터 시작.');
+    ?t('onboard.prefix')+' · '+t('onboard.easyHint')
+    :mode==='ai'?t('m.013'):t('m.014'));
   if(onboarding) showBanner('FIRST MATCH ASSIST · ON','var(--gold)');
 }
 function newTutorial(){
@@ -1660,7 +1800,7 @@ function completeTutorialStep(){
   if(!step) return;
   busy=true;
   setMsg(t(step.key+'.success'));
-  showBanner('성공!', 'var(--gold)');
+  showBanner(t('tut.success'), 'var(--gold)');
   tutorialTimer=setTimeout(()=>{
     tutorialTimer=null;
     tutorialStep++;
@@ -1722,7 +1862,7 @@ function makePieceDom(id,pol,owner,r,c){
   el.className=`piece pol-${pol} own-${owner} just-placed`;
   el.dataset.id=id;
   el.style.left=(c*100/7)+'%'; el.style.top=(r*100/7)+'%';
-  el.setAttribute('aria-label',`${ownerLabel(owner)} ${pol==='p'?'+':'−'} 자석`);
+  el.setAttribute('aria-label',t('m.015',{a:ownerLabel(owner),b:pol==='p'?'+':'−'}));
   el.innerHTML=`<div class="disc">${pol==='p'?'+':'−'}</div>`;
   $('boardWrap').appendChild(el);
   pieces.set(id,el);
@@ -1735,7 +1875,7 @@ function movePieceDom(id,r,c){
 }
 function ownerLabel(owner){
   if(owner===0) return S?.mode==='2p'?'P1':'YOU';
-  return S?.mode==='ai'||S?.mode==='tutorial'?'컴퓨터':'P2';
+  return S?.mode==='ai'||S?.mode==='tutorial'?t('ui.computer'):'P2';
 }
 function renderAll(){
   $('boardWrap').classList.toggle('input-locked',!humanTurn());
@@ -1755,10 +1895,10 @@ function renderAll(){
     const label=$('controlStage'+side);
     if(!label) continue;
     label.textContent=stage>=CONTROL_TURNS
-      ?'점령 완료'
+      ?t('m.016')
       :stage>0
-        ?'진입 완료 · 한 번 더 버티면 승리'
-        :coreOwner===side?'진입 판정 대기':'미진입';
+        ?t('m.017')
+        :coreOwner===side?t('core.pending'):t('core.notEntered');
     label.classList.toggle('holding',stage>0&&stage<CONTROL_TURNS);
   }
   $('ring0').textContent=S.ringScore[0]+'/'+RING_OUT_TARGET;
@@ -1801,7 +1941,7 @@ function updateButtons(){
     $('btnM').disabled=!canAct||required!=='m';
     $('btnF').disabled=!canAct||required!=='f';
   }
-  $('btnP').title=st.p<1?'남은 + 자석이 없습니다.':'';
+  $('btnP').title=st.p<1?t('m.018'):'';
   $('btnM').title=st.m<1?t('why.noMinusFull'):'';
   $('btnF').title=S.flips[p]<1?t('why.noFlipsFull'):ownCnt<1?t('why.noFlipTargetFull'):'';
   const reasons=[];
@@ -1824,8 +1964,8 @@ function updateButtons(){
   // '한 수에 한 번'이 대국 전체 1회인지 매 수 1회인지 헷갈린다는 지적.
   // 첫 수 이전에는 아직 쓴 적이 없으므로 '사용 완료'가 아니다.
   $('undoLeft').textContent=undoSnapshot
-    ?'1회 남음'
-    :matchLog.length?'사용 완료':'되돌릴 수 없음';
+    ?t('undo.one')
+    :matchLog.length?t('undo.used'):t('undo.none');
   for(const [id,m] of [['btnP','p'],['btnM','m'],['btnF','f']]){
     const selected=uiMode===m&&canAct&&!$(id).disabled;
     $(id).classList.toggle('selected',selected);
@@ -1837,10 +1977,10 @@ function updateButtons(){
     const occupant=S.board[i];
     cell.setAttribute('aria-label',
       cellName((i/N)|0,i%N)
-      +(i===TI?' · 제로 코어':'')
+      +(i===TI?' · '+t('core.zeroCore'):'')
       +(occupant
-        ?` · ${ownerLabel(occupant.owner)} ${occupant.pol==='p'?'+':'−'} 자석`
-        :' · 빈 칸'));
+        ?` · ${ownerLabel(occupant.owner)} ${occupant.pol==='p'?'+':'−'} `+t('ui.magnet')
+        :' · '+t('cell.empty')));
     cell.classList.remove('placeable','flip-target');
     if(!canAct||!uiMode) return;
     if(S.mode==='tutorial'){
@@ -1869,12 +2009,12 @@ function setUiMode(m){
 function setMsg(t){$('msg').textContent=t;}
 function defaultModeMessage(){
   if(!S) return '';
-  if(busy) return S.mode==='ai'&&S.cur===1?'컴퓨터가 다음 수를 계산하고 있습니다.':'자기장 반응을 처리하고 있습니다.';
+  if(busy) return S.mode==='ai'&&S.cur===1?t('busy.ai'):t('busy.force');
   if(S.mode==='tutorial') return (currentTutorialStep()?.key?t(currentTutorialStep().key+'.hint'):t('tut.preparing'));
   if(uiMode==='p') return t('mode.plusMsg');
   if(uiMode==='m') return t('mode.minusMsg');
   if(uiMode==='f') return t('mode.flipMsg',{n:S.flips[S.cur]});
-  return '행동을 선택하세요.';
+  return t('m.019');
 }
 function updateActionHud(){
   const chip=$('modeChip'), hint=$('modeHint');
@@ -1886,7 +2026,7 @@ function updateActionHud(){
   }
   if(S&&!humanTurn()){
     chip.className='mode-chip';
-    chip.textContent=S.mode==='ai'&&S.cur===1?'컴퓨터 계산 중':'자기장 작동 중';
+    chip.textContent=S.mode==='ai'&&S.cur===1?t('chip.aiThinking'):t('chip.resolving');
     hint.textContent=t('hud.wait');
     return;
   }
@@ -1943,15 +2083,15 @@ function markForceSource(r,c){
   setTimeout(()=>el.classList.remove('force-source'),850);
 }
 function forceMessage(moves,final=false){
-  if(!moves.length) return '자력이 닿는 말이 없습니다.';
+  if(!moves.length) return t('force.none');
   const attract=moves.filter(x=>x.type==='attract').length;
   const repel=moves.filter(x=>x.type==='repel').length;
   const ringout=moves.filter(x=>x.removed).length;
-  if(ringout) return `RING OUT! ${ringout}개의 말이 보드 밖으로 밀려났습니다.`;
+  if(ringout) return t('force.ringOut',{n:ringout});
   const parts=[];
-  if(attract) parts.push(`끌어당김 ${attract}`);
-  if(repel) parts.push(`밀어냄 ${repel}`);
-  return `${final?'자력 작동':'이동 예고'} · ${parts.join(' / ')}`;
+  if(attract) parts.push(t('force.pull',{n:attract}));
+  if(repel) parts.push(t('force.push',{n:repel}));
+  return `${final?t('force.applied'):t('force.preview')} · ${parts.join(' / ')}`;
 }
 function cellName(r,c){
   return `${String.fromCharCode(65+c)}${r+1}`;
@@ -1970,7 +2110,7 @@ function renderReactionLog(moves){
   // 알아차리지 못했다. 계측해 보니 발생 자체는 판당 3회 이상이었으므로
   // 문제는 빈도가 아니라 노출이다. 로그에서 가장 먼저 읽히는 자리에 적는다.
   const relayCount=moves.filter(move=>move.relay).length;
-  const base=moves.length>1?`체인 ${moves.length}단계`:'자력 이동';
+  const base=moves.length>1?t('log.chain',{n:moves.length}):t('log.move');
   title.textContent=relayCount?`${base} · RELAY ${relayCount}`:base;
   log.appendChild(title);
   moves.forEach((move,index)=>{
@@ -1993,11 +2133,11 @@ function renderReactionLog(moves){
   log.classList.add('active');
 }
 function actionSummary(act,player){
-  const actor=S.mode==='ai'&&player===1?'컴퓨터':player===0?'당신':'플레이어 2';
+  const actor=S.mode==='ai'&&player===1?t('ui.computer'):player===0?t('actor.you'):t('actor.p2');
   const position=cellName(act.r,act.c);
-  if(act.t==='place') return `${actor}: ${position}에 ${act.pol==='p'?'+':'−'} 배치`;
+  if(act.t==='place') return t('act.place',{actor,pos:position,sym:act.pol==='p'?'+':'−'});
   const flipped=S.board[act.r*N+act.c]?.pol;
-  return `${actor}: ${position} 자석을 ${flipped==='p'?'+':'−'}로 FLIP`;
+  return t('act.flip',{actor,pos:position,sym:flipped==='p'?'+':'−'});
 }
 function animateAppliedMove(mv,delay=0){
   if(delay){setTimeout(()=>animateAppliedMove(mv,0),delay);return;}
@@ -2027,14 +2167,14 @@ function showGhost(pol,r,c,isFlip=false){
     ?'radial-gradient(circle at 35% 30%, #ff7186, #e5334d 72%)'
     :'radial-gradient(circle at 35% 30%, #6fa9ff, #2b7bf3 72%)';
   const symbol=pol==='p'?'+':'−';
-  ghostEl.innerHTML=`<div class="disc" style="background:${col}">${symbol}</div><span class="ghost-label">${isFlip?`FLIP → ${symbol}`:`여기에 ${symbol} 배치`}</span>`;
+  ghostEl.innerHTML=`<div class="disc" style="background:${col}">${symbol}</div><span class="ghost-label">${isFlip?`FLIP → ${symbol}`:t('ghost.place',{sym:symbol})}</span>`;
   $('boardWrap').appendChild(ghostEl);
 }
 function previewMessage(preview,action){
   if(preview.rejected){
-    const detail='CORE LOCK · 이 수는 실행 불가 · 턴과 자석은 소비되지 않음';
+    const detail=t('warn.locked');
     return S?.onboarding&&S.turn===1&&S.cur===0
-      ?`첫 실전 도움 적용 · ${detail}`
+      ?t('onboard.prefix')+' · '+detail
       :detail;
   }
   const warnings=[];
@@ -2043,8 +2183,8 @@ function previewMessage(preview,action){
   if(threatOwner!=null&&threatOwner!==S.cur&&S.control[threatOwner]>0){
     const blocks=preview.next.board[TI]?.owner!==threatOwner;
     warnings.push(blocks
-      ?'✓ 코어 방어 성공'
-      :'⚠ 코어를 막지 못합니다 · 이 수를 두면 패배');
+      ?t('def.success')
+      :t('warn.cannotBlock'));
     if(!blocks) warnings.fatal=true;
     // 실패 후보를 몇 칸이나 확인했는지 센다. 같은 칸을 다시 훑는 건 세지 않는다.
     if(!blocks&&preview.probeKey!=null&&!probedCells.has(preview.probeKey)){
@@ -2052,12 +2192,12 @@ function previewMessage(preview,action){
       failedProbes=probedCells.size;
     }
   }
-  if(preview.ownRingOuts) warnings.push(`⚠ 내 자석 ${preview.ownRingOuts}개 RING OUT · 상대 +${preview.ownRingOuts}점`);
+  if(preview.ownRingOuts) warnings.push(t('warn.selfOut',{n:preview.ownRingOuts}));
   // '이번 수 즉시'(위 경고)와 구분되는 '다음 상대 수' 위험. 행동 쌍
   // 단위의 정밀 경고라 도배 없이 결정 시점에 정확히 닿는다.
   {
     const risk=action?cachedRingRisk()?.byKey.get(ringRiskKey(action)):null;
-    if(risk?.risky) warnings.push(`⚠ 다음 상대 수 링아웃 위험 · 응수 ${risk.riskyReplies}개`);
+    if(risk?.risky) warnings.push(t('warn.nextRisk',{n:risk.riskyReplies}));
     // 학습 다리 ②: 안전을 '왜 안전한지'로 가르친다. 위험이 실재하는
     // 턴에만, 호버한 그 수에만 붙는다(도배 금지 계약). 초심자가 안전
     // 테두리를 원리(낙하 응수 0)로 연결하지 못한다는 r47 접근성 지적.
@@ -2067,17 +2207,17 @@ function previewMessage(preview,action){
     // ② 패배급 경고가 있으면 ✓ 자체를 억제(지는 수에 초록 금지).
     else if(risk&&!risk.selfDrop&&(cachedRingRisk()?.riskyCount??0)>0
       &&!warnings.fatal&&!preview.losesCore){
-      warnings.push(`✓ 링아웃 안전 — 상대 응수 ${risk.totalReplies}개 중 내 말을 떨어뜨리는 수 0개`);
+      warnings.push(t('warn.safe',{n:risk.totalReplies}));
     }
   }
-  if(preview.losesCore) warnings.push('⚠ 이 수를 두면 코어를 잃습니다');
-  if(preview.opponentRingOuts) warnings.push(`상대 자석 ${preview.opponentRingOuts}개 RING OUT`);
-  if(preview.capturesCore) warnings.push('제로 코어 점령');
-  if(preview.blockedMoves?.length) warnings.push('쿨다운 · 이번 턴 코어 재진입 차단');
-  if(preview.opponentCoreReplies>0) warnings.push(`⚠ 다음 턴 상대 코어 진입 수 ${preview.opponentCoreReplies}개`);
+  if(preview.losesCore) warnings.push(t('warn.losesCore'));
+  if(preview.opponentRingOuts) warnings.push(t('warn.enemyOut',{n:preview.opponentRingOuts}));
+  if(preview.capturesCore) warnings.push(t('warn.takesCore'));
+  if(preview.blockedMoves?.length) warnings.push(t('warn.cooldown'));
+  if(preview.opponentCoreReplies>0) warnings.push(t('warn.enemyCoreReplies',{n:preview.opponentCoreReplies}));
   const detail=warnings.length?warnings.join(' · '):forceMessage(preview.moves);
   return S?.onboarding&&S.turn===1&&S.cur===0
-    ?`첫 실전 도움 적용 · ${detail}`
+    ?t('onboard.prefix')+' · '+detail
     :detail;
 }
 function onCellHover(i){
@@ -2159,10 +2299,10 @@ function renderCoreStatus(){
   $('boardWrap').classList.toggle('core-danger',opponentThreat);
   alert.classList.toggle('active',opponentThreat||cooldownActive);
   const threatText=opponentThreat
-    ?`⚠ ${ownerLabel(owner)} 코어 ${control}/${CONTROL_TURNS} · 지금 밀어내지 않으면 패배`
+    ?t('m.020',{a:ownerLabel(owner),b:control,c:CONTROL_TURNS})
     :'';
   const cooldownText=cooldownActive
-    ?'CORE LOCK · 이번 턴 코어 재진입 불가'
+    ?t('m.021')
     :'';
   if(opponentThreat) captureCoreDefenseChance(owner);
   if(opponentThreat&&!crisisActive){ crisisActive=true; crisisCount++; }
@@ -2191,11 +2331,11 @@ function renderCoreStatus(){
   if(defenseHint!=='off'&&opponentThreat&&coreDefenseChance?.count){
     const ax=coreDefenseChance.axis;
     const axisText=[
-      ax.row?`행 방향 후보 ${ax.row}개`:'',
-      ax.col?`열 방향 후보 ${ax.col}개`:'',
-      ax.other?`기타 ${ax.other}개`:''
+      ax.row?t('m.022',{a:ax.row}):'',
+      ax.col?t('m.023',{a:ax.col}):'',
+      ax.other?t('m.024',{a:ax.other}):''
     ].filter(Boolean).join(' / ');
-    hintText=`방어 가능한 행동 ${coreDefenseChance.count}개`
+    hintText=t('m.025',{a:coreDefenseChance.count})
       +(axisText?` · ${axisText}`:'');
   }else if(defenseHint!=='off'&&humanTurn()&&!S.over){
     // 위기가 아닐 때는 공격 기회를 알려준다. 방어만 배우면 비기기만 한다.
@@ -2203,17 +2343,17 @@ function renderCoreStatus(){
     const parts=[];
     // 코어 진입을 먼저 적는다. 둘이 함께 나오면 어느 쪽이 승리에 가까운지
     // 알기 어렵다는 지적 때문이다. 추천 수를 지정하지는 않는다.
-    if(attackChance.core) parts.push(`코어 진입 ${attackChance.core}개`);
-    if(attackChance.ring) parts.push(`밀어내기 ${attackChance.ring}개`);
+    if(attackChance.core) parts.push(t('m.026',{a:attackChance.core}));
+    if(attackChance.ring) parts.push(t('m.027',{a:attackChance.ring}));
     // 단계형 공개: 미스 0에는 개수만, 미스 1부터 축, 미스 2에 칸(마커).
     const ax=attackChance.axis??{row:0,col:0,other:0};
     const axisText=attackMisses>=1?[
-      ax.row?`행 방향 후보 ${ax.row}개`:'',
-      ax.col?`열 방향 후보 ${ax.col}개`:'',
-      ax.other?`기타 ${ax.other}개`:''
+      ax.row?t('m.028',{a:ax.row}):'',
+      ax.col?t('m.029',{a:ax.col}):'',
+      ax.other?t('m.030',{a:ax.other}):''
     ].filter(Boolean).join(' / '):'';
     hintText=parts.length
-      ?`이번 턴 공격 기회 · ${parts.join(' · ')}`+(axisText?` · ${axisText}`:'')
+      ?t('m.031',{a:parts.join(' · ')})+(axisText?` · ${axisText}`:'')
       :'';
   }
   // 공격 힌트가 유효하지 않은 상태(위기 중·AI 턴·게임 종료)에서는 기회를
@@ -2224,7 +2364,7 @@ function renderCoreStatus(){
   renderAttackCells();
   // 마커가 실제로 떠 있으면 상태줄에도 알린다. 어느 칸인지는 말하지 않는다.
   // r34 3판에서 마커가 공개됐는데 사용자가 포착하지 못한 사례가 있었다.
-  if(markerVisibleThisTurn&&hintText) hintText+=' · 보드에 칸 표시 있음';
+  if(markerVisibleThisTurn&&hintText) hintText+=t('m.032');
   // 다음 상대 수 링아웃 위험(계약 상태 1). 위험 행동 개수는 중앙값
   // 48개라 정보가 아니다 — 행동 가능한 숫자인 안전 행동 개수를 알린다.
   // 이름은 기존 미리보기 경고('내 자석 N개 RING OUT' = 이번 수 즉시)와
@@ -2236,8 +2376,8 @@ function renderCoreStatus(){
     const risk=computeRingRisk();
     if(risk&&risk.riskyCount>0){
       riskText=risk.safeCount===0
-        ?'다음 상대 수 링아웃 위험 · 회피 불가'
-        :`다음 상대 수 링아웃 위험 · 안전 행동 ${risk.safeCount}개`;
+        ?t('risk.noEscape')
+        :t('risk.safeCount',{n:risk.safeCount});
       // 학습 다리 ③ (r52 합의안 B): 코어 위기와 링아웃 위험이 동시에
       // 참일 때만 2단 위계로 승격 — 첫 줄은 현재 수의 우선 행동, 둘째
       // 줄은 방어 뒤 남는 위험. '방어 후'는 실제 방어 후보를 평가해
@@ -2257,8 +2397,8 @@ function renderCoreStatus(){
           }
         }
         compoundText=safeDefenses>0
-          ?`⚠ 복합 위협 — 지금 코어를 막지 않으면 패배\n↳ 링아웃 위험도 함께 해소하는 방어 ${safeDefenses}개`
-          :`⚠ 복합 위협 — 지금 코어를 막지 않으면 패배\n↳ 방어해도 링아웃 위험이 남음 · 안전 행동 ${risk.safeCount}개`;
+          ?t('m.033',{a:safeDefenses})
+          :t('risk.compound',{n:risk.safeCount});
         // r53 평가: "안전 행동 1개"를 알려줘도 찾지 못했다(실행 0/1).
         // 복합 위협 턴에는 탐색 요구(호버 3회) 없이 안전 칸을 바로
         // 연결한다 — 평가자 지시 "보드 마커로 그 칸을 직접 연결".
@@ -2622,7 +2762,7 @@ function renderRingSafeCells(){
       // 기호 토큰(방어+)으로만 알린다.
       const matchesMode=uiMode==='f'?t==='flip':(t==='place'&&pol===uiMode);
       if(isDefense&&matchesMode) cell.classList.add('compound-defense');
-      const token=(isDefense?'방어':'')+mark;
+      const token=(isDefense?t('m.034'):'')+mark;
       const prev=cell.dataset.safeMark??'';
       if(!prev.split('·').includes(token)){
         cell.dataset.safeMark=prev?`${prev}·${token}`:token;
@@ -2680,7 +2820,7 @@ function renderCoreThreats(corePiece){
     const marker=document.createElement('span');
     marker.className=`threat-marker ${direction}`;
     marker.textContent=glyph[direction];
-    marker.title='다음 상대 행동에서 코어 말이 빠질 수 있는 방향';
+    marker.title=t('m.035');
     layer.appendChild(marker);
   }
 }
@@ -2718,8 +2858,8 @@ function onCellClick(i){
       markerPolMismatch++;
     }
     clearPending(); clearArrows(); removeGhost();
-    setMsg('CORE LOCK · 코어 재진입 수는 실행할 수 없습니다. 턴과 자석은 그대로입니다.'
-      +(verdict==='pol-mismatch'?` · 이 칸의 표시 ${shownMark}는 다른 행동용입니다`:''));
+    setMsg(t('m.036')
+      +(verdict==='pol-mismatch'?t('m.037',{a:shownMark}):''));
     showBanner('CORE LOCK · ACTION CANCELLED','var(--gold)');
     return;
   }
@@ -2736,10 +2876,10 @@ function onCellClick(i){
     // 보이지 않았다. 경고를 앞에 두고 안내를 뒤에 잇는다.
     const previewText=onCellHover(i);
     setMsg(previewText
-      ?`${previewText} · 한 번 더 탭하면 실행됩니다.`
+      ?t('m.038',{a:previewText})
       :(S.onboarding&&S.turn===1&&S.cur===0
-        ?'첫 실전 도움 적용 · 미리보기 · 같은 칸을 한 번 더 탭하면 실행됩니다.'
-        :'미리보기 · 같은 칸을 한 번 더 탭하면 실행됩니다.'));
+        ?t('onboard.prefix')+' · '+t('tap.previewAgain')
+        :t('m.039')));
     return;
   }
   clearPending();
@@ -2761,7 +2901,7 @@ function doAction(act){
           {cell:cellName(act.r,act.c),shown:shownMark,state:captureState()});
       }
     }
-    setMsg('CORE LOCK · 코어 재진입 수는 실행할 수 없습니다. 턴과 자석은 그대로입니다.');
+    setMsg(t('m.040'));
     showBanner('CORE LOCK · ACTION CANCELLED','var(--gold)');
     return;
   }
@@ -2843,13 +2983,13 @@ function doAction(act){
     const el=pieces.get(cell.id);
     el.className=`piece pol-${cell.pol} own-${cell.owner} just-placed`;
     el.querySelector('.disc').textContent=cell.pol==='p'?'+':'−';
-    el.setAttribute('aria-label',`${ownerLabel(cell.owner)} ${cell.pol==='p'?'+':'−'} 자석`);
+    el.setAttribute('aria-label',t('m.041',{a:ownerLabel(cell.owner),b:cell.pol==='p'?'+':'−'}));
     setTimeout(()=>el.classList.remove('just-placed'),350);
   }
   const actionText=actionSummary(act,p);
   S.passes=0;
   renderAll();
-  setMsg(`${actionText} · 자기장 계산 중`);
+  setMsg(t('m.042',{a:actionText}));
   markForceSource(act.r,act.c);
   // First preview the causal force, then animate every resulting move.
   setTimeout(()=>{
@@ -2874,7 +3014,7 @@ function doAction(act){
       groupAnchor:!!GAME_RULES.groupAnchor
     });
     drawArrows(preview);
-    setMsg(`${actionText} · ${forceMessage(preview,true)}${previewResult.blockedMoves.length?' · 코어 잠금이 이번 턴 재진입 차단':''}`);
+    setMsg(t('m.043',{a:actionText,b:forceMessage(preview,true),c:previewResult.blockedMoves.length?' · 코어 잠금이 이번 턴 재진입 차단':''}));
     setTimeout(()=>{
       if(actionToken!==actionGeneration) return;
       const forceResult=coreApplyForceMoves(S,rawPreview,p,GAME_RULES);
@@ -3100,27 +3240,27 @@ function doAction(act){
       clearArrows();
       drawArrows(applied.length?applied:preview);
       const scoreText=ringOutGains[0]||ringOutGains[1]
-        ?` · 점수 ${ownerLabel(0)} ${S.ringScore[0]}/${RING_OUT_TARGET} · ${ownerLabel(1)} ${S.ringScore[1]}/${RING_OUT_TARGET}`
+        ?t('m.044',{a:ownerLabel(0),b:S.ringScore[0],c:RING_OUT_TARGET,d:ownerLabel(1),e:S.ringScore[1],f:RING_OUT_TARGET})
         :'';
       const defendedNow=p===0
         &&beforeState?.board?.[TI]?.owner===1
         &&S.board[TI]?.owner!==1;
       setMsg(`${actionText} · ${forceMessage(applied,true)}${scoreText}`
-        +(defendedNow?' · ✓ 코어 방어 성공':''));
+        +(defendedNow?' · '+t('def.success'):''));
       // r56 평가 Q1: 이 문구는 ~1초 뒤 턴 종료·AI 대기 문구로 덮여
       // 평가자가 8판 내내 포착하지 못했다. 방어 성공은 CORE LOCK·
       // RING OUT과 같은 배너 채널로 승격한다(메시지 문구도 유지).
       // r57 재현으로 배너 작동 자체는 확인 — 다만 기본 수명 1.05초는
       // 이동 애니메이션(~1.6초) 직후 뜨는 순간 배너로는 짧아 목측을
       // 놓치기 쉽다. 성공 확인은 학습 보상이므로 길게 띄운다.
-      if(defendedNow) showBanner('✓ 코어 방어 성공','var(--gold)',2400);
+      if(defendedNow) showBanner(t('def.success'),'var(--gold)',2400);
       applied.forEach((mv,index)=>animateAppliedMove(mv,index*120));
       if(ringOutWinner!==null){
-        finishMatch(ringOutWinner,`상대 자석 ${RING_OUT_TARGET}개 RING OUT`,520);
+        finishMatch(ringOutWinner,t('m.045',{a:RING_OUT_TARGET}),520);
         return;
       }
       if(controlResult?.winner!==null){
-        finishMatch(controlResult.winner,'제로 코어 점령 성공',520);
+        finishMatch(controlResult.winner,t('end.coreTaken'),520);
         return;
       }
       const replayDuration=applied.length?720+Math.min(applied.length-1,8)*120:300;
@@ -3137,7 +3277,7 @@ function doAction(act){
 function announceControl(result){
   if(!result?.advanced||result.owner===null) return;
   const owner=result.owner;
-  showBanner(`${ownerLabel(owner)} 코어 점령 ${result.control[owner]}/${CONTROL_TURNS}`,
+  showBanner(t('banner.coreHold',{who:ownerLabel(owner),n:result.control[owner],total:CONTROL_TURNS}),
     owner===0?'var(--gold)':'var(--silver)');
 }
 function updateControl({announce=true}={}){
@@ -3163,7 +3303,7 @@ function autoPass(){
   if(controlResult.winner!==null){ finishMatch(controlResult.winner); return; }
   if(finishExhausted(permanentlyDeadlocked())) return;
   S.passes++;
-  setMsg((passingPlayer===0?'당신':'상대')+'은 사용할 행동이 없어 패스합니다.');
+  setMsg((passingPlayer===0?t('m.046'):t('m.047'))+t('m.048'));
   setTimeout(()=>{
     if(passToken===actionGeneration) endTurn();
   },700);
@@ -3185,7 +3325,7 @@ function endTurn(){
 function maybeAiTurn(){
   if(S.mode!=='ai'||S.cur!==1||S.over) return;
   const aiToken=actionGeneration;
-  busy=true; renderAll(); setMsg('컴퓨터가 다음 수를 계산하고 있습니다.');
+  busy=true; renderAll(); setMsg(t('m.049'));
   setTimeout(()=>{
     if(aiToken!==actionGeneration) return;
     if(S.mode!=='ai'||S.cur!==1||S.over){
@@ -3193,7 +3333,7 @@ function maybeAiTurn(){
       // 잠금과 '계산 중' 문구를 반드시 되돌린다 — r51 평가에서 종료 직후
       // 잠금이 남아 REMATCH·MENU가 무반응이던 흐름 결함.
       busy=false;
-      if($('msg').textContent.includes('계산')) setMsg('');
+      if($('msg').textContent.includes(t('m.050'))) setMsg('');
       renderAll();
       return;
     }
@@ -3286,39 +3426,39 @@ function matchSummaryText(){
   // 0도 생략하지 않는다. 막아낸 위기가 없는 판이야말로 왜 졌는지 봐야 하는 판이다.
   // 탐색은 성공/전체로 나눈다. 성공만 세면 방어 실패가 많은 빌드일수록
   // 탐색 자료가 사라진다. 전환은 기회 대비로 적어야 0의 의미가 해석된다.
-  return `${S.turn}턴 종료 · RING OUT ${label(0)} ${S.ringScore[0]}/${RING_OUT_TARGET}`
+  return t('m.051',{a:S.turn,b:label(0),c:S.ringScore[0],d:RING_OUT_TARGET})
     +` · ${label(1)} ${S.ringScore[1]}/${RING_OUT_TARGET}`
-    +` · 사용 자원 ${label(0)} +${me.p}/−${me.m}/FLIP ${me.f}`
+    +t('m.052',{a:label(0),b:me.p,c:me.m,d:me.f})
     +` · ${label(1)} +${rival.p}/−${rival.m}/FLIP ${rival.f}`
     +(S.mode==='ai'
-      ?`\n코어 위기 ${crisisCount}회 · 막아낸 위기 ${crisisBlocked}회`
-      +` · 방어 탐색 성공 ${crisisBlocked?(probeTotal?(probeTotal/crisisBlocked).toFixed(1)+'칸':'즉시 선택'):'—'}`
-      +` / 전체 ${crisisEnded?(probeTotalAll?(probeTotalAll/crisisEnded).toFixed(1)+'칸':'즉시 선택'):'—'}`
-      +` · 최장 ${probeMax}칸 · 방어 후 공격 전환 ${conversions}/${crisisBlocked}회`
-      +` (3턴 기준 ${conversions3}회)`
+      ?t('m.053',{a:crisisCount,b:crisisBlocked})
+      +t('m.054',{a:crisisBlocked?(probeTotal?(probeTotal/crisisBlocked).toFixed(1)+'칸':'즉시 선택'):'—'})
+      +t('m.055',{a:crisisEnded?(probeTotalAll?(probeTotalAll/crisisEnded).toFixed(1)+'칸':'즉시 선택'):'—'})
+      +t('m.056',{a:probeMax,b:conversions,c:crisisBlocked})
+      +t('m.057',{a:conversions3})
       +(coreDefenseChance?.defenses?.length
-        ? ` · 마지막 방어 기회 ${coreDefenseChance.turn}턴`
+        ? t('m.058',{a:coreDefenseChance.turn})
         : '')
-      +`\n공격 턴 ${attackTurns}회 중 전술 실현 ${tacticalRealized} · 승리 기여 ${winContrib}`
-      +`\n공개 단계 개수 ${markerStageCount.count} · 축 ${markerStageCount.axis} · 칸 ${markerStageCount.cells}`
-      +` · 마커 공개 ${markerTurns}/${attackTurns}턴 (미스 ${markerPathMiss} · 호버 ${markerPathHover})`
-      +`\n추종 ${markerFollowed}턴 · 표시 중 비추종 ${markerIgnored} · 잠깐 표시 ${markerFlash} · 실행 실패 ${markerExecFail} · 극성 불일치 ${markerPolMismatch} · 안전 예고 불일치 ${safePredictMismatch} · 방어 라벨 불일치 ${compoundDefenseMismatch}`
-      +(markerFollowed?`\n◎ 기여 ${markerContribCore}/${markerFollowCore} · 유지 ${markerCoreHold}/${markerCoreHold+markerCoreLost} (안전표시 ${markerHoldSafe.held}/${markerHoldSafe.total} · 위험표시 ${markerHoldRisky.held}/${markerHoldRisky.total})`
-        +`\n▸ 기여 ${markerContribRing}/${markerFollowRing} · 역풍 ${markerRingBackfire}`:'')
+      +t('m.059',{a:attackTurns,b:tacticalRealized,c:winContrib})
+      +t('m.060',{a:markerStageCount.count,b:markerStageCount.axis,c:markerStageCount.cells})
+      +t('m.061',{a:markerTurns,b:attackTurns,c:markerPathMiss,d:markerPathHover})
+      +t('m.062',{a:markerFollowed,b:markerIgnored,c:markerFlash,d:markerExecFail,e:markerPolMismatch,f:safePredictMismatch,g:compoundDefenseMismatch})
+      +(markerFollowed?t('m.063',{a:markerContribCore,b:markerFollowCore,c:markerCoreHold,d:markerCoreHold+markerCoreLost,e:markerHoldSafe.held,f:markerHoldSafe.total,g:markerHoldRisky.held,h:markerHoldRisky.total})
+        +t('m.064',{a:markerContribRing,b:markerFollowRing,c:markerRingBackfire}):'')
       // 계약 §4 요약형: 노출 T · 회피 M/U · 위험 추종 후 낙하 L/K.
-      +`\n링아웃 위험 ${ringExposedTurns}턴 · 회피 ${ringSafeChoices}/${ringAvoidableTurns} · 위험 추종 후 낙하 ${ringRiskyFell}/${ringRiskyChoices}`
+      +t('m.065',{a:ringExposedTurns,b:ringSafeChoices,c:ringAvoidableTurns,d:ringRiskyFell,e:ringRiskyChoices})
       +(countCounterHighlights()
-        ?`\n재대응 ${countCounterHighlights()}곳 — 리플레이의 ⚡가 내 공격 직후 응수를 짚는다`
+        ?t('m.066',{a:countCounterHighlights()})
         :'')
       +(S.aiLevel==='normal'
-        ?`\n완결 거절 ${declineTurns.length}회 (링 ${declineRing} · 코어 ${declineCore})`
-        +(declineTurns.length?` · 턴 ${declineTurns.join(',')}`:'')
-        +` · 창 남김 ${declineWindowLeft}회 · 거절 후 공격 기회 ${declineWindowChance}/${declineWindows}턴 · 실현 ${declineWindowRealized}회`
+        ?t('m.067',{a:declineTurns.length,b:declineRing,c:declineCore})
+        +(declineTurns.length?t('m.068',{a:declineTurns.join(',')}):'')
+        +t('m.069',{a:declineWindowLeft,b:declineWindowChance,c:declineWindows,d:declineWindowRealized})
         :'')
       :'')
-    +`\n방어 힌트 ${DEFENSE_HINT_LABELS[defenseHint]}`;
+    +t('m.070',{a:DEFENSE_HINT_LABELS[defenseHint]});
 }
-function finishMatch(w,reason='제로 코어 점령 성공',overlayDelay=420){
+function finishMatch(w,reason=t('end.coreTaken'),overlayDelay=420){
   S.over=true; busy=true;
   // r53 평가: '게임 종료' 분기를 넣고도 종료 시점에 렌더를 다시 부르지
   // 않아 배너·모드 칩이 0/8 적용이었다. 상태를 바꿨으면 그 자리에서
@@ -3351,20 +3491,20 @@ function finishMatch(w,reason='제로 코어 점령 성공',overlayDelay=420){
       // 방어 수를 실제로 계산해 뒀으면 일반론 대신 그 좌표를 보여준다.
       // "같은 행·열에 놓으세요"만으로는 어느 수가 방어였는지 배울 수 없다.
       const missed=!ringOutWin&&coreDefenseChance?.defenses?.length
-        ?`${coreDefenseChance.turn}턴에 가능했던 방어 예시 · `
+        ?t('m.071',{a:coreDefenseChance.turn})
           +coreDefenseChance.defenses.map(text=>`<b class="g">${text}</b>`).join(' / ')
         :'';
       const tip=missed||(ringOutWin
-        ?'가장자리의 내 말부터 확인하세요. 배치 미리보기에서 보드 밖 화살표가 보이면 그 줄을 먼저 끊는 편이 안전합니다.'
-        :'코어 1/2 경고가 뜨면 중앙과 같은 행·열에 자석을 놓아 코어 말을 바로 밀어내세요.');
-      advice.innerHTML=`<strong>다음 판 한 수 팁</strong>${tip}`;
+        ?t('m.072')
+        :t('m.073'));
+      advice.innerHTML=t('m.074',{a:tip});
     }else{
       advice.textContent='';
     }
     $('endScreen').style.display='flex';
     // 모달이 뜬 뒤에는 계산 잠금이 남을 이유가 없다(r51 흐름 결함).
     busy=false;
-    if($('msg').textContent.includes('계산')) setMsg('');
+    if($('msg').textContent.includes(t('m.075'))) setMsg('');
   },overlayDelay);
 }
 function finishDraw(reason='NO LEGAL MOVES'){
@@ -3388,7 +3528,7 @@ function finishDraw(reason='NO LEGAL MOVES'){
     $('retryEasyBtn').style.display='none';
     $('endScreen').style.display='flex';
     busy=false;
-    if($('msg').textContent.includes('계산')) setMsg('');
+    if($('msg').textContent.includes(t('m.076'))) setMsg('');
   },1000);
 }
 
