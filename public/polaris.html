@@ -947,7 +947,35 @@ const STRINGS={
       +'You are ready to play the computer for real.'},
   'rules.body':{
     ko:RULES_KO,
-    en:RULES_EN}
+    en:RULES_EN},
+  // 동적으로 그려지는 버튼·라벨
+  'ui.computerAt':{ko:'컴퓨터 · {level}',en:'Computer · {level}'},
+  'ui.vsComputer':{ko:'VS 컴퓨터 · {level}',en:'VS COMPUTER · {level}'},
+  'ui.twoPlayer':{ko:'2인전',en:'2 players'},
+  'ui.resumeAt':{ko:'이어하기 · {label} {turn}턴',
+    en:'Resume · {label} · turn {turn}'},
+  'ui.practiceFoe':{ko:'연습 상대',en:'Practice foe'},
+  // 코어 방어 힌트 3단계
+  'hint.off':{ko:'꺼짐',en:'Off'},
+  'hint.count':{ko:'개수만',en:'Count only'},
+  'hint.cells':{ko:'개수 + 칸(3회 실패 후)',en:'Count + squares (after 3 misses)'},
+  'hint.button':{ko:'코어 방어 힌트 · {mode}',en:'Core defence hint · {mode}'},
+  // 데이터 수집 고지 — 수집하는 빌드에서만 뜬다
+  'privacy.collect':{
+    ko:'· 익명 플레이 통계: 판이 끝나거나 도중에 나가면 난이도·턴 수·승패·'
+      +'자원 사용·표시 추종 여부 같은 게임 기록을 보냅니다. 게임을 어떻게 '
+      +'고칠지 정하는 데만 씁니다.',
+    en:'· Anonymous play stats: when a match ends or you leave mid-game, the '
+      +'game sends records such as difficulty, turn count, result, resource use '
+      +'and whether you followed the on-board hints. Used only to decide how to '
+      +'improve the game.'},
+  'privacy.never':{
+    ko:'· 보내지 않는 것: 이름·이메일·계정·IP 등 신원 정보, 키 입력 자체. '
+      +'판을 잇는 식별자는 매 판 새로 만들고 저장하지 않아 다음 판과 '
+      +'이어지지 않습니다.',
+    en:'· Never sent: identity of any kind (name, email, account, IP) or your '
+      +'raw keystrokes. The identifier that links one match together is created '
+      +'fresh each game and never stored, so it cannot follow you to the next.'}
 };
 // data-i18n(본문) · data-i18n-title(툴팁) · data-i18n-aria(레이블)를
 // 훑어 현재 언어로 채운다. 언어를 바꾸면 다시 부른다.
@@ -1061,11 +1089,7 @@ function renderPrivacyNote(){
   if(!note) return;
   note.classList.toggle('active',!!TELEMETRY_URL);
   if(!TELEMETRY_URL) return;
-  note.textContent='· 익명 플레이 통계: 판이 끝나거나 도중에 나가면 '
-    +'난이도·턴 수·승패·자원 사용·표시 추종 여부 같은 게임 기록을 보냅니다. '
-    +'게임을 어떻게 고칠지 정하는 데만 씁니다.\n'
-    +'· 보내지 않는 것: 이름·이메일·계정·IP 등 신원 정보, 키 입력 자체. '
-    +'판을 잇는 식별자는 매 판 새로 만들고 저장하지 않아 다음 판과 이어지지 않습니다.';
+  note.textContent=t('privacy.collect')+'\n'+t('privacy.never');
   note.style.whiteSpace='pre-line';
 }
 applyStaticI18n();
@@ -1217,7 +1241,7 @@ function applyState(data){
     ringScore:data.ringScore, coreCooldown:data.coreCooldown, turn:data.turn
   };
   $('rivalName').textContent=S.mode==='ai'
-    ?`컴퓨터 · ${AI_LEVEL_LABELS[S.aiLevel]}`
+    ?t('ui.computerAt',{level:AI_LEVEL_LABELS[S.aiLevel]})
     :'PLAYER 2';
   clearReactionLog();
   rebuildBoardDom();
@@ -1266,8 +1290,10 @@ function refreshResumeButton(){
   if(!button) return;
   button.style.display=saved?'flex':'none';
   if(saved){
-    const label=saved.mode==='2p'?'2인전':`컴퓨터 · ${AI_LEVEL_LABELS[saved.aiLevel]??''}`;
-    button.textContent=`이어하기 · ${label} ${saved.turn}턴`;
+    const label=saved.mode==='2p'
+      ?t('ui.twoPlayer')
+      :t('ui.computerAt',{level:AI_LEVEL_LABELS[saved.aiLevel]??''});
+    button.textContent=t('ui.resumeAt',{label,turn:saved.turn});
   }
 }
 function resumeMatch(){
@@ -1431,7 +1457,7 @@ function setAiLevel(level){
   document.querySelectorAll('.difficulty-option').forEach(button=>{
     button.setAttribute('aria-pressed',button.dataset.level===level?'true':'false');
   });
-  $('startAi').textContent=`VS 컴퓨터 · ${AI_LEVEL_LABELS[level]}`;
+  $('startAi').textContent=t('ui.vsComputer',{level:AI_LEVEL_LABELS[level]});
 }
 function newMatch(mode,aiLevel=selectedAiLevel){
   // 이전 판을 끝까지 안 보고 새 판을 시작하면 그것도 이탈이다.
@@ -1481,7 +1507,7 @@ function newMatch(mode,aiLevel=selectedAiLevel){
   $('tutorialCompleteScreen').style.display='none';
   const onboarding=mode==='ai'&&aiLevel==='easy'&&firstAiMatchPending();
   S={mode, aiLevel:mode==='ai'?aiLevel:null, onboarding, score:[0,0], round:1, over:false, ...newRoundCore(0)};
-  $('rivalName').textContent = mode==='ai'?`컴퓨터 · ${AI_LEVEL_LABELS[S.aiLevel]}`:'PLAYER 2';
+  $('rivalName').textContent = mode==='ai'?t('ui.computerAt',{level:AI_LEVEL_LABELS[S.aiLevel]}):'PLAYER 2';
   clearReactionLog();
   rebuildBoardDom();
   renderAll();
@@ -1514,7 +1540,7 @@ function loadTutorialStep(){
   busy=false;
   pendingCell=null;
   clearReactionLog();
-  $('rivalName').textContent='연습 상대';
+  $('rivalName').textContent=t('ui.practiceFoe');
   rebuildBoardDom();
   for(const preset of step.pieces){
     const id=++pieceSeq;
@@ -2187,7 +2213,9 @@ let undoSnapshot=null;
 // 칸 표시는 옵션이고, 켜더라도 실패 후보를 몇 개 확인한 뒤에만 나온다.
 // 처음부터 정답 칸을 빛내면 탐색 재미와 실력 차이가 사라진다.
 const DEFENSE_HINT_MODES=['off','count','cells'];
-const DEFENSE_HINT_LABELS={off:'꺼짐',count:'개수만',cells:'개수 + 칸(3회 실패 후)'};
+const DEFENSE_HINT_LABELS=new Proxy({},{
+  get:(_,mode)=>t('hint.'+String(mode))
+});
 let defenseHint=(()=>{
   try{
     const saved=localStorage.getItem(DEFENSE_HINT_KEY);
@@ -3473,7 +3501,7 @@ $('tutorialExit').onclick=leaveTutorial;
 $('tutorialStartAi').onclick=()=>{$('tutorialCompleteScreen').style.display='none';newMatch('ai',selectedAiLevel);};
 $('tutorialMenu').onclick=leaveTutorial;
 function renderDefenseHintButton(){
-  $('helpToggleHint').textContent=`코어 방어 힌트 · ${DEFENSE_HINT_LABELS[defenseHint]}`;
+  $('helpToggleHint').textContent=t('hint.button',{mode:DEFENSE_HINT_LABELS[defenseHint]});
 }
 $('helpToggleHint').onclick=()=>{
   const next=(DEFENSE_HINT_MODES.indexOf(defenseHint)+1)%DEFENSE_HINT_MODES.length;

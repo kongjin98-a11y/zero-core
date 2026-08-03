@@ -22,18 +22,39 @@ const lines = src.split("\n");
 const KO = /[가-힣]/;
 const scriptStart = lines.findIndex((l) => l.includes('<script type="module"'));
 
-const isComment = (l) => /^\s*(\/\/|\*|<!--)/.test(l.trim());
 // 이미 처리된 표시: data-i18n 속성이 있거나 t('...') 호출이 있는 줄
 const isHandled = (l) => /data-i18n(-title|-aria|-html)?=/.test(l) || /\bt\('[\w.]+'/.test(l);
 
+// 주석은 설계 기록이라 번역 대상이 아니다. 한 줄 주석뿐 아니라
+// CSS/JS 블록 주석(/* … */)도 상태를 따라가며 걸러야 한다 — 안 그러면
+// 진행률이 주석 때문에 부풀어 무엇이 남았는지 못 믿게 된다.
+// 번역 '원본'인 STRINGS·RULES 정의부도 대상에서 뺀다(거기 한글은 값이다).
 const html = [];
 const js = [];
 const done = [];
+let inBlockComment = false;
+let inTable = false;
 
 lines.forEach((line, index) => {
-  if (!KO.test(line)) return;
-  if (isComment(line)) return;
-  const entry = { line: index + 1, text: line.trim() };
+  const trimmed = line.trim();
+  const wasInComment = inBlockComment;
+  if (inBlockComment) {
+    if (trimmed.includes("*/")) inBlockComment = false;
+  } else if (/\/\*/.test(trimmed) && !/\*\//.test(trimmed)) {
+    inBlockComment = true;
+  }
+  if (/^const (RULES_KO|RULES_EN|STRINGS)\s*=/.test(trimmed)) inTable = true;
+  const leavingTable = inTable && /^\};?$/.test(trimmed);
+
+  if (!KO.test(line)) { if (leavingTable) inTable = false; return; }
+  const skip = wasInComment || inBlockComment
+    || /^(\/\/|\*|<!--)/.test(trimmed)
+    || (/\/\*/.test(trimmed) && /\*\//.test(trimmed) && !/content:/.test(trimmed))
+    || inTable;
+  if (leavingTable) inTable = false;
+  if (skip) return;
+
+  const entry = { line: index + 1, text: trimmed };
   if (isHandled(line)) { done.push(entry); return; }
   (index < scriptStart ? html : js).push(entry);
 });
