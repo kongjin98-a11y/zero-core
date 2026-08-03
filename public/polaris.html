@@ -623,7 +623,7 @@
     <div class="stock"><span class="chip p">+</span><span id="sp0">5</span></div>
     <div class="stock"><span class="chip m">−</span><span id="sm0">5</span></div>
     <div class="control-label"><span data-i18n="ui.coreHold">코어 점령</span> <span id="control0">0/2</span></div>
-    <div class="control-stage" id="controlStage0">미진입</div>
+    <div class="control-stage" id="controlStage0" data-i18n="core.notEntered">미진입</div>
     <div class="score-pips" id="pips0"></div>
     <div class="ringout-row"><span>RING OUT</span><strong id="ring0">0/4</strong></div>
   </div>
@@ -652,13 +652,13 @@
   </div>
 
   <div class="panel p-rival" id="panel1">
-    <h2 style="color:var(--silver)" id="rivalName">컴퓨터</h2>
+    <h2 style="color:var(--silver)" id="rivalName" data-i18n="ui.computer">컴퓨터</h2>
     <div class="sub" data-i18n="ui.flipLeft">남은 FLIP</div>
     <div class="flip-row"><span class="bolt">⟳</span><span class="val" id="fl1">3</span><small data-i18n="ui.times">회</small></div>
     <div class="stock"><span class="chip p">+</span><span id="sp1">5</span></div>
     <div class="stock"><span class="chip m">−</span><span id="sm1">5</span></div>
     <div class="control-label"><span data-i18n="ui.coreHold">코어 점령</span> <span id="control1">0/2</span></div>
-    <div class="control-stage" id="controlStage1">미진입</div>
+    <div class="control-stage" id="controlStage1" data-i18n="core.notEntered">미진입</div>
     <div class="score-pips" id="pips1"></div>
     <div class="ringout-row"><span>RING OUT</span><strong id="ring1">0/4</strong></div>
   </div>
@@ -667,8 +667,8 @@
 <div class="tutorial-coach" id="tutorialCoach" aria-live="polite">
   <div class="tutorial-progress" id="tutorialProgress">1 / 5</div>
   <div class="tutorial-copy">
-    <strong id="tutorialTitle">같은 극은 밀어낸다</strong>
-    <p id="tutorialText">빛나는 칸에 + 자석을 놓아보세요.</p>
+    <strong id="tutorialTitle" data-i18n="tut.s1.title">같은 극은 밀어낸다</strong>
+    <p id="tutorialText" data-i18n="tut.s1.hint">빛나는 칸에 + 자석을 놓아보세요.</p>
   </div>
   <button class="tutorial-exit" id="tutorialExit" data-i18n="ui.exit">나가기</button>
 </div>
@@ -713,8 +713,8 @@
         <button type="button" class="difficulty-option" data-level="hard" aria-pressed="false"><b data-i18n="ui.hard">어려움</b><small data-i18n="ui.hardDesc">재대응 계산</small></button>
       </div>
     </div>
-    <button class="btn btn-f" id="resumeBtn" style="display:none;">이어하기</button>
-    <button class="btn btn-p" id="startAi">VS 컴퓨터 · 쉬움</button>
+    <button class="btn btn-f" id="resumeBtn" style="display:none;" data-i18n="ui.resume">이어하기</button>
+    <button class="btn btn-p" id="startAi" data-i18n="ui.vsComputerPlain">VS 컴퓨터</button>
     <button class="btn btn-f" id="startTutorial" data-i18n="ui.tutorial">튜토리얼</button>
     <button class="btn btn-m" id="start2p">2 PLAYERS</button>
     <button class="btn btn-undo" id="langToggle" data-i18n="ui.langToggle">English</button>
@@ -748,7 +748,7 @@
       · <b class="g">키보드</b>: 방향키 = 칸 이동 · Enter/Space = 실행 · Esc = 미리보기 취소 · P 또는 1 = + 배치 · M 또는 2 = − 배치 · F 또는 3 = FLIP · U = 되돌리기 · Home/End = 행 끝, Ctrl과 함께 = A1/G7.
     </div>
     <p class="privacy-note" id="privacyNote"></p>
-    <button class="btn btn-f" id="helpToggleHint" style="margin-top:14px;">코어 방어 힌트 · 꺼짐</button>
+    <button class="btn btn-f" id="helpToggleHint" style="margin-top:14px;" data-i18n="hint.buttonIdle">코어 방어 힌트</button>
     <button class="btn btn-f" id="helpClose" style="margin-top:10px;" data-i18n="ui.close">닫기</button>
   </div>
 </div>
@@ -969,6 +969,56 @@ const STRINGS={
       +'game sends records such as difficulty, turn count, result, resource use '
       +'and whether you followed the on-board hints. Used only to decide how to '
       +'improve the game.'},
+  // 패널·시작 화면 잔여
+  'core.notEntered':{ko:'미진입',en:'Not entered'},
+  'ui.computer':{ko:'컴퓨터',en:'Computer'},
+  'ui.resume':{ko:'이어하기',en:'Resume'},
+  'ui.vsComputerPlain':{ko:'VS 컴퓨터',en:'VS COMPUTER'},
+  'hint.buttonIdle':{ko:'코어 방어 힌트',en:'Core defence hint'},
+  // 튜토리얼 6단계 — 규칙을 손으로 익히는 곳이라 문장이 곧 교재다
+  'tut.preparing':{ko:'훈련 단계를 준비 중입니다.',en:'Preparing the next step…'},
+  'tut.s1.title':{ko:'1. 같은 극은 밀어낸다',en:'1. Like poles push'},
+  'tut.s1.text':{ko:'B2에 +를 놓으세요. 같은 + 자석이 반대 방향으로 한 칸 밀립니다.',
+    en:'Place a + on B2. The other + magnet is pushed one square away.'},
+  'tut.s1.hint':{ko:'금색으로 빛나는 B2 칸에 + 자석을 놓으세요.',
+    en:'Place a + magnet on the glowing gold square B2.'},
+  'tut.s1.success':{ko:'같은 극은 서로 밀어냅니다. 기존 + 자석이 오른쪽으로 한 칸 이동했습니다.',
+    en:'Like poles repel. The existing + magnet moved one square right.'},
+  'tut.s2.title':{ko:'2. 다른 극은 끌어당긴다',en:'2. Opposite poles pull'},
+  'tut.s2.text':{ko:'B3에 −를 놓으세요. 다른 극인 + 자석이 − 쪽으로 한 칸 당겨집니다.',
+    en:'Place a − on B3. The opposite-pole + magnet is pulled one square toward it.'},
+  'tut.s2.hint':{ko:'금색으로 빛나는 B3 칸에 − 자석을 놓으세요.',
+    en:'Place a − magnet on the glowing gold square B3.'},
+  'tut.s2.success':{ko:'다른 극은 서로 끌어당깁니다. 상대 + 자석이 왼쪽으로 한 칸 이동했습니다.',
+    en:'Opposite poles attract. The enemy + magnet moved one square left.'},
+  'tut.s3.title':{ko:'3. 가장자리에서 RING OUT',en:'3. RING OUT at the edge'},
+  'tut.s3.text':{ko:'F1에 +를 놓으세요. 같은 극의 상대 자석을 보드 밖으로 밀어냅니다.',
+    en:'Place a + on F1. It pushes the like-pole enemy magnet off the board.'},
+  'tut.s3.hint':{ko:'금색으로 빛나는 F1 칸에 + 자석을 놓으세요.',
+    en:'Place a + magnet on the glowing gold square F1.'},
+  'tut.s3.success':{ko:'상대 자석을 보드 밖으로 밀어 RING OUT 1점을 얻었습니다.',
+    en:'You pushed an enemy magnet off the board and scored 1 RING OUT point.'},
+  'tut.s4.title':{ko:'4. 제로 코어 점령',en:'4. Taking the Zero Core'},
+  'tut.s4.text':{ko:'G4에 +를 놓으세요. 내 + 자석이 중앙 코어로 밀려 들어갑니다.',
+    en:'Place a + on G4. Your own + magnet is pushed into the centre Core.'},
+  'tut.s4.hint':{ko:'금색으로 빛나는 G4 칸에 + 자석을 놓으세요.',
+    en:'Place a + magnet on the glowing gold square G4.'},
+  'tut.s4.success':{ko:'코어 점령 1/2입니다. 실전에서는 상대 행동 후에도 남아 있으면 승리합니다.',
+    en:'Core hold 1/2. In a real match you win if it survives the opponent\'s next action.'},
+  'tut.s5.title':{ko:'5. FLIP으로 관계를 뒤집는다',en:'5. FLIP reverses a relationship'},
+  'tut.s5.text':{ko:'D2의 내 + 자석을 FLIP하세요. −로 바뀌며 상대 +를 끌어당깁니다.',
+    en:'FLIP your + magnet on D2. It becomes −, and now pulls the enemy +.'},
+  'tut.s5.hint':{ko:'금색으로 빛나는 D2의 내 자석을 FLIP하세요.',
+    en:'FLIP your magnet on the glowing gold square D2.'},
+  'tut.s5.success':{ko:'FLIP은 극성을 바꾸고 즉시 새로운 자력을 발생시킵니다.',
+    en:'FLIP switches polarity and immediately exerts the new force.'},
+  'tut.s6.title':{ko:'6. 놓아둔 자석이 다시 일한다',en:'6. An old magnet goes back to work'},
+  'tut.s6.text':{ko:'A2에 +를 놓으세요. C2의 +가 밀리고, 빈 칸을 건너 있는 F2의 +까지 한 칸 더 밀립니다.',
+    en:'Place a + on A2. The + on C2 is pushed, and the + on F2 across the gap is pushed one square too.'},
+  'tut.s6.hint':{ko:'금색으로 빛나는 A2 칸에 + 자석을 놓으세요.',
+    en:'Place a + magnet on the glowing gold square A2.'},
+  'tut.s6.success':{ko:'연쇄 재활성화입니다. 빈 칸을 건너 있는 같은 극 자석도 한 칸 밀립니다. 재활성화는 방향마다 한 번뿐이라 여기서 멈춥니다.',
+    en:'That is chain reactivation: a like pole across an empty square is pushed as well. Reactivation happens once per direction, so it stops here.'},
   'privacy.never':{
     ko:'· 보내지 않는 것: 이름·이메일·계정·IP 등 신원 정보, 키 입력 자체. '
       +'판을 잇는 식별자는 매 판 새로 만들고 저장하지 않아 다음 판과 '
@@ -1144,42 +1194,27 @@ let tutorialStep=-1;
 let tutorialTimer=null;
 const TUTORIAL_STEPS=[
   {
-    title:'1. 같은 극은 밀어낸다',
-    text:'B2에 +를 놓으세요. 같은 + 자석이 반대 방향으로 한 칸 밀립니다.',
-    hint:'금색으로 빛나는 B2 칸에 + 자석을 놓으세요.',
-    success:'같은 극은 서로 밀어냅니다. 기존 + 자석이 오른쪽으로 한 칸 이동했습니다.',
+    key:'tut.s1',
     action:{t:'place',pol:'p',r:1,c:1},
     pieces:[{pol:'p',owner:1,r:1,c:3}]
   },
   {
-    title:'2. 다른 극은 끌어당긴다',
-    text:'B3에 −를 놓으세요. 다른 극인 + 자석이 − 쪽으로 한 칸 당겨집니다.',
-    hint:'금색으로 빛나는 B3 칸에 − 자석을 놓으세요.',
-    success:'다른 극은 서로 끌어당깁니다. 상대 + 자석이 왼쪽으로 한 칸 이동했습니다.',
+    key:'tut.s2',
     action:{t:'place',pol:'m',r:2,c:1},
     pieces:[{pol:'p',owner:1,r:2,c:4}]
   },
   {
-    title:'3. 가장자리에서 RING OUT',
-    text:'F1에 +를 놓으세요. 같은 극의 상대 자석을 보드 밖으로 밀어냅니다.',
-    hint:'금색으로 빛나는 F1 칸에 + 자석을 놓으세요.',
-    success:'상대 자석을 보드 밖으로 밀어 RING OUT 1점을 얻었습니다.',
+    key:'tut.s3',
     action:{t:'place',pol:'p',r:0,c:5},
     pieces:[{pol:'p',owner:1,r:0,c:6}]
   },
   {
-    title:'4. 제로 코어 점령',
-    text:'G4에 +를 놓으세요. 내 + 자석이 중앙 코어로 밀려 들어갑니다.',
-    hint:'금색으로 빛나는 G4 칸에 + 자석을 놓으세요.',
-    success:'코어 점령 1/2입니다. 실전에서는 상대 행동 후에도 남아 있으면 승리합니다.',
+    key:'tut.s4',
     action:{t:'place',pol:'p',r:3,c:6},
     pieces:[{pol:'p',owner:0,r:3,c:4}]
   },
   {
-    title:'5. FLIP으로 관계를 뒤집는다',
-    text:'D2의 내 + 자석을 FLIP하세요. −로 바뀌며 상대 +를 끌어당깁니다.',
-    hint:'금색으로 빛나는 D2의 내 자석을 FLIP하세요.',
-    success:'FLIP은 극성을 바꾸고 즉시 새로운 자력을 발생시킵니다.',
+    key:'tut.s5',
     action:{t:'flip',r:1,c:3},
     pieces:[
       {pol:'p',owner:0,r:1,c:3},
@@ -1187,10 +1222,7 @@ const TUTORIAL_STEPS=[
     ]
   },
   {
-    title:'6. 놓아둔 자석이 다시 일한다',
-    text:'A2에 +를 놓으세요. C2의 +가 밀리고, 빈 칸을 건너 있는 F2의 +까지 한 칸 더 밀립니다.',
-    hint:'금색으로 빛나는 A2 칸에 + 자석을 놓으세요.',
-    success:'연쇄 재활성화입니다. 빈 칸을 건너 있는 같은 극 자석도 한 칸 밀립니다. 재활성화는 방향마다 한 번뿐이라 여기서 멈춥니다.',
+    key:'tut.s6',
     action:{t:'place',pol:'p',r:1,c:0},
     pieces:[
       {pol:'p',owner:1,r:1,c:2},
@@ -1550,7 +1582,7 @@ function loadTutorialStep(){
   uiMode=step.action.t==='flip'?'f':step.action.pol;
   $('tutorialCoach').classList.add('active');
   renderAll();
-  setMsg(step.hint);
+  setMsg(t(step.key+'.hint'));
 }
 function tutorialExpectedMode(){
   const action=currentTutorialStep()?.action;
@@ -1577,8 +1609,8 @@ function renderTutorial(){
   }
   coach.classList.add('active');
   $('tutorialProgress').textContent=`${tutorialStep+1} / ${TUTORIAL_STEPS.length}`;
-  $('tutorialTitle').textContent=step.title;
-  $('tutorialText').textContent=step.text;
+  $('tutorialTitle').textContent=t(step.key+'.title');
+  $('tutorialText').textContent=t(step.key+'.text');
   document.querySelector(`.cell[data-i="${step.action.r*N+step.action.c}"]`)?.classList.add('tutorial-target');
   const mode=tutorialExpectedMode();
   $(mode==='p'?'btnP':mode==='m'?'btnM':'btnF').classList.add('tutorial-required');
@@ -1587,7 +1619,7 @@ function completeTutorialStep(){
   const step=currentTutorialStep();
   if(!step) return;
   busy=true;
-  setMsg(step.success);
+  setMsg(t(step.key+'.success'));
   showBanner('성공!', 'var(--gold)');
   tutorialTimer=setTimeout(()=>{
     tutorialTimer=null;
@@ -1798,7 +1830,7 @@ function setMsg(t){$('msg').textContent=t;}
 function defaultModeMessage(){
   if(!S) return '';
   if(busy) return S.mode==='ai'&&S.cur===1?'컴퓨터가 다음 수를 계산하고 있습니다.':'자기장 반응을 처리하고 있습니다.';
-  if(S.mode==='tutorial') return currentTutorialStep()?.hint??'훈련 단계를 준비 중입니다.';
+  if(S.mode==='tutorial') return (currentTutorialStep()?.key?t(currentTutorialStep().key+'.hint'):t('tut.preparing'));
   if(uiMode==='p') return '+ 배치 모드 · 칸에 마우스를 올려 이동을 미리 보고 클릭해 실행하세요.';
   if(uiMode==='m') return '− 배치 모드 · 칸에 마우스를 올려 이동을 미리 보고 클릭해 실행하세요.';
   if(uiMode==='f') return `FLIP 모드 · 코어 밖의 내 말을 선택하세요. (남은 ${S.flips[S.cur]}회)`;
@@ -2652,7 +2684,7 @@ function onCellClick(i){
     return;
   }
   if(S.mode==='tutorial'&&!tutorialActionMatches(action)){
-    setMsg(currentTutorialStep()?.hint??'훈련 단계를 준비 중입니다.');
+    setMsg((currentTutorialStep()?.key?t(currentTutorialStep().key+'.hint'):t('tut.preparing')));
     return;
   }
   if(coarsePointer&&pendingCell!==i){

@@ -673,7 +673,9 @@ test("튜토리얼 종료와 연속 입력은 없는 단계의 hint를 읽지 �
     "utf8",
   );
   assert.match(html, /function currentTutorialStep\(\)/);
-  assert.match(html, /currentTutorialStep\(\)\?\.hint\?\?'훈련 단계를 준비 중입니다\.'/);
+  // r64: 문구가 i18n 키로 옮겨졌다. 계약은 그대로 — 단계가 없으면
+  // 없는 hint를 읽지 않고 준비 중 문구로 떨어진다.
+  assert.match(html, /currentTutorialStep\(\)\?\.key\?t\(currentTutorialStep\(\)\.key\+'\.hint'\):t\('tut\.preparing'\)/);
   assert.match(html, /function chooseMode\(mode\)\{\s*if\(!humanTurn\(\)\) return;/);
   assert.doesNotMatch(html, /TUTORIAL_STEPS\[tutorialStep\]\.hint/);
   assert.match(html, /function doAction\(act\)\{\s*if\(!S\|\|S\.over\|\|busy\) return;/);

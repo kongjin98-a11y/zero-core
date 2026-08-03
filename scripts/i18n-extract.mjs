@@ -35,6 +35,10 @@ const done = [];
 let inBlockComment = false;
 let inTable = false;
 
+// data-i18n-html 블록은 여러 줄이다 — 여는 줄에만 속성이 있고 안쪽
+// 본문은 런타임에 통째로 교체된다. 닫는 태그까지 '처리됨'으로 본다.
+let inI18nBlock = false;
+
 lines.forEach((line, index) => {
   const trimmed = line.trim();
   const wasInComment = inBlockComment;
@@ -43,14 +47,22 @@ lines.forEach((line, index) => {
   } else if (/\/\*/.test(trimmed) && !/\*\//.test(trimmed)) {
     inBlockComment = true;
   }
-  if (/^const (RULES_KO|RULES_EN|STRINGS)\s*=/.test(trimmed)) inTable = true;
-  const leavingTable = inTable && /^\};?$/.test(trimmed);
+  // 번역 '원본' 정의부(값이 한글인 게 정상)
+  if (/^const (RULES_KO|RULES_EN|STRINGS|AI_LEVEL_LABELS_BY_LANG)\s*=/.test(trimmed)) inTable = true;
+  const leavingTable = inTable && /^\}[,;)]?$/.test(trimmed);
 
-  if (!KO.test(line)) { if (leavingTable) inTable = false; return; }
+  const wasInI18nBlock = inI18nBlock;
+  if (/data-i18n-html=/.test(trimmed)) inI18nBlock = true;
+  else if (inI18nBlock && /<\/(p|div|span)>/.test(trimmed)) inI18nBlock = false;
+
+  // 줄 끝 주석(// …)의 한글은 코드가 아니라 기록이다. 떼고 판정한다.
+  const code = trimmed.replace(/\/\/.*$/, "");
+  if (!KO.test(code)) { if (leavingTable) inTable = false; return; }
+
   const skip = wasInComment || inBlockComment
     || /^(\/\/|\*|<!--)/.test(trimmed)
     || (/\/\*/.test(trimmed) && /\*\//.test(trimmed) && !/content:/.test(trimmed))
-    || inTable;
+    || inTable || wasInI18nBlock;
   if (leavingTable) inTable = false;
   if (skip) return;
 
