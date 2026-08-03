@@ -2895,5 +2895,10 @@ test("r57 방어 사슬 관찰성 — 모드 전환 재렌더와 성공 배너",
   assert.match(html, /updateButtons\(\); updateActionHud\(\);[\s\S]{0,400}?renderRingSafeCells\(\);\n\s*setMsg\(defaultModeMessage\(\)\);/);
   // r56 평가 Q1: 실행 직후 성공 문구가 ~1초 뒤 턴 종료 문구로 덮여
   // 8판 내내 포착 불가였다. 배너 채널로 승격한다(문구는 유지).
-  assert.match(html, /if\(defendedNow\) showBanner\('✓ 코어 방어 성공','var\(--gold\)'\);/);
+  // r57 재검증에서 배너 작동은 재현으로 확인 — 기본 수명 1.05초가
+  // 목측에 짧아 성공 확인만 길게 띄운다(배너별 duration 지원).
+  assert.match(html, /if\(defendedNow\) showBanner\('✓ 코어 방어 성공','var\(--gold\)',2400\);/);
+  assert.match(html, /function showBanner\(text,color,duration=1050\)\{/);
+  assert.match(html, /const \{text,color,duration=1050\}=bannerQueue\.shift\(\);/);
+  assert.match(html, /\},duration\);/);
 });
