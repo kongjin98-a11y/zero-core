@@ -2357,6 +2357,35 @@ test("보드에 A1~G7 좌표 표기가 있고 cellName과 같은 매핑이다", 
   assert.match(html, /\.coord-layer\{position:absolute; inset:0; pointer-events:none; z-index:2;\}/);
 });
 
+test("r59 키보드 보드 조작 — 마우스와 같은 경로·계약을 탄다", () => {
+  const html = readFileSync(
+    new URL("../public/polaris.html", import.meta.url),
+    "utf8",
+  );
+  // 접근성 ①(재채점 8.9의 최우선 축). 별도 실행 경로를 만들면 경고
+  // 우선 계약·2탭 흐름·탐색 계측이 갈라진다 — 미리보기는 onCellHover,
+  // 실행은 onCellClick을 그대로 탄다.
+  assert.match(html, /const previewText=humanTurn\(\)&&uiMode\?onCellHover\(kbFocus\):null;/);
+  assert.match(html, /onCellClick\(kbFocus\);/);
+  // 좌표를 상태줄에 병기한다.
+  assert.match(html, /setMsg\(`\$\{cellName\(r,c\)\} · \$\{previewText\|\|defaultModeMessage\(\)\}`\);/);
+  // 방향키는 보드를 벗어나지 않고, 첫 누름은 중앙(D4)에서 시작한다.
+  assert.match(html, /let r=kbFocus===null\?TARGET_R:\(kbFocus\/N\)\|0;/);
+  assert.match(html, /r=Math\.max\(0,r-1\);/);
+  assert.match(html, /c=Math\.min\(N-1,c\+1\);/);
+  // 모드 단축키는 버튼 활성 상태를 존중한다(비활성 모드로 못 들어감).
+  assert.match(html, /lower==='p'&&!\$\('btnP'\)\.disabled\) setUiMode\('p'\);/);
+  assert.match(html, /lower==='u'&&!\$\('btnUndo'\)\.disabled\) \$\('btnUndo'\)\.click\(\);/);
+  // 오버레이(시작/도움말/종료/리플레이)가 열려 있으면 키를 무시한다.
+  assert.match(html, /if\(!S\|\|overlayOpen\(\)\) return;/);
+  // 포커스는 칸 클래스가 아니라 오버레이 요소 — 표시 로직과 무간섭.
+  assert.match(html, /kbFocusEl\.className='kb-focus';/);
+  // 상태 복원·새 판에서는 포커스가 이월되지 않는다.
+  assert.match(html, /kbFocus=null; renderKbFocus\(\);/);
+  // 도움말에 키 안내가 있다.
+  assert.match(html, /방향키 = 칸 이동 · Enter\/Space = 실행 · P\/M\/F = 모드 · U = 되돌리기/);
+});
+
 test("극성 불일치 분류는 순수 함수로 분리돼 시나리오를 직접 실행할 수 있다", () => {
   const html = readFileSync(
     new URL("../public/polaris.html", import.meta.url),
