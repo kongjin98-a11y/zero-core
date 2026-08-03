@@ -790,7 +790,7 @@ import {
   coreApplyForceMoves, coreCooldownViolation, scoreRingOutMoves,
   coreLegal, coreApply, corePreviewAction, coreResolveControl,
   aiPickAction, exhaustionResult, normalDeclineEvents
-} from './polaris-core.mjs?release=61';
+} from './polaris-core.mjs?release=62';
 'use strict';
 const $=id=>document.getElementById(id);
 const AI_LEVEL_LABELS={easy:'쉬움',normal:'보통',hard:'어려움'};
@@ -801,7 +801,78 @@ const AI_THINK_DELAY={easy:400,normal:700,hard:900};
 // 빌드 식별자. 외부 리뷰가 매번 '어느 버전을 테스트했는지 리포트에 못 쓴다'고
 // 지적했다. 화면에 노출한다.
 // 아래 import의 ?release= 값과 반드시 같아야 하며 자동검사가 그걸 강제한다.
-const RELEASE='61';
+const RELEASE='62';
+// ── 텔레메트리 (실플레이어 데이터) ──
+// 비어 있으면 완전히 꺼진다. 아티팩트(claude.ai) 게시본은 CSP가 외부
+// 요청을 막으므로 항상 꺼진 상태이고, 정적 빌드(itch.io 등)에만 URL을
+// 넣는다. 수집 실패는 게임에 영향을 주지 않으며(fire-and-forget),
+// 게임 RNG를 건드리지 않는다(읽기 전용 + crypto 난수).
+const TELEMETRY_URL='';
+let telemetryKey=null;      // 판마다 새로 만드는 비영속 난수(비식별)
+let telemetrySent=false;    // 판당 1건 — 종료 후 이탈 이벤트 중복 방지
+let matchStartedAt=0;
+let matchIsRematch=false;
+let inputDevice='pointer';  // 마지막 입력 장치(포인터/키보드)
+function newTelemetryKey(){
+  try{
+    return crypto.randomUUID();
+  }catch{
+    // 게임 RNG(coreRandom)는 시드 재현성을 위해 절대 쓰지 않는다.
+    return `k${Date.now().toString(36)}`;
+  }
+}
+function telemetrySnapshot(){
+  const used=side=>({
+    p:STOCK-S.stock[side].p,m:STOCK-S.stock[side].m,f:FLIP_LIMIT-S.flips[side]
+  });
+  return {
+    mode:S.mode,
+    difficulty:S.mode==='ai'?(S.aiLevel??'unknown'):'n/a',
+    persona:'classic',            // 캐릭터 AI 도입 시 여기만 바뀐다
+    firstPlayer:0,
+    turns:S.turn,
+    stockUsed:used(0),
+    flipsUsed:FLIP_LIMIT-S.flips[0],
+    ringScore:{me:S.ringScore[0],rival:S.ringScore[1]},
+    coreStage:{me:S.control[0],rival:S.control[1]},
+    crisisCount,crisisBlocked,conversions,
+    attackTurns,tacticalRealized,winContrib,
+    markerTurns,markerFollowed,markerIgnored,
+    coreHold:markerCoreHold,coreLost:markerCoreLost,
+    ringBackfire:markerRingBackfire,
+    ringExposedTurns,ringAvoidableTurns,ringSafeChoices,
+    ringRiskyChoices,ringRiskyFell,
+    mismatchMarker:markerExecFail,
+    mismatchSafe:safePredictMismatch,
+    mismatchDefense:compoundDefenseMismatch,
+    inputDevice,
+    rematch:matchIsRematch,
+    durationSec:matchStartedAt?Math.round((Date.now()-matchStartedAt)/1000):null
+  };
+}
+function sendTelemetry(kind,extra){
+  if(!TELEMETRY_URL||!S||S.mode==='tutorial') return;
+  if(telemetrySent&&kind==='abandon') return;
+  if(kind==='end') telemetrySent=true;
+  try{
+    const body=JSON.stringify({
+      build:`r${RELEASE}`,kind,matchKey:telemetryKey,
+      ...telemetrySnapshot(),...extra
+    });
+    // sendBeacon은 탭을 닫아도 전송된다 — 이탈 이벤트의 핵심.
+    if(navigator.sendBeacon){
+      navigator.sendBeacon(TELEMETRY_URL,new Blob([body],{type:'application/json'}));
+    }else{
+      fetch(TELEMETRY_URL,{method:'POST',body,keepalive:true,
+        headers:{'content-type':'application/json'}}).catch(()=>{});
+    }
+  }catch{ /* 수집 실패가 게임을 멈추지 않는다 */ }
+}
+addEventListener('pagehide',()=>{
+  if(S&&!S.over&&!telemetrySent){
+    sendTelemetry('abandon',{result:'abandon',abandonTurn:S.turn});
+  }
+});
 const GAME_RULES={
   controlTurns:CONTROL_TURNS,
   ringOutTarget:RING_OUT_TARGET,
@@ -1151,6 +1222,12 @@ function setAiLevel(level){
   $('startAi').textContent=`VS 컴퓨터 · ${AI_LEVEL_LABELS[level]}`;
 }
 function newMatch(mode,aiLevel=selectedAiLevel){
+  // 이전 판을 끝까지 안 보고 새 판을 시작하면 그것도 이탈이다.
+  if(S&&!S.over&&!telemetrySent) sendTelemetry('abandon',{result:'abandon',abandonTurn:S.turn});
+  matchIsRematch=!!S;
+  telemetryKey=newTelemetryKey();
+  telemetrySent=false;
+  matchStartedAt=Date.now();
   invalidateAsyncActions();
   clearBanners();
   clearTimeout(tutorialTimer);
@@ -1321,6 +1398,8 @@ function rebuildBoardDom(){
       cell.setAttribute('aria-label',cellName(r,c));
       cell.tabIndex=i===(kbFocus??TI)?0:-1;
       cell.addEventListener('click',()=>onCellClick(i));
+      // 입력 장치는 '무엇으로 두는가'만 센다(원시 키 입력은 수집 금지).
+      cell.addEventListener('pointerdown',()=>{inputDevice='pointer';});
       cell.addEventListener('mouseenter',()=>onCellHover(i));
       cell.addEventListener('mouseleave',()=>{clearArrows(); removeGhost(); setMsg(defaultModeMessage());});
       row.appendChild(cell);
@@ -2935,6 +3014,7 @@ function finishMatch(w,reason='제로 코어 점령 성공',overlayDelay=420){
   renderAll();
   clearSavedMatch();
   completeFirstAiMatch();
+  sendTelemetry('end',{result:w===0?'win':'loss',reason});
   const finishToken=actionGeneration;
   const ringOutWin=reason.includes('RING OUT');
   showBanner(
@@ -2980,6 +3060,7 @@ function finishDraw(reason='NO LEGAL MOVES'){
   renderAll();
   clearSavedMatch();
   completeFirstAiMatch();
+  sendTelemetry('end',{result:'draw',reason});
   const finishToken=actionGeneration;
   showBanner('DRAW','#cfd8ef');
   setTimeout(()=>{
@@ -3132,6 +3213,7 @@ document.addEventListener('keydown',e=>{
     e.preventDefault();
     // AI 계산·자력 애니메이션 중 중복 입력 차단(평가자 계약).
     if(busy||!humanTurn()||!uiMode) return;
+    inputDevice='keyboard';
     onCellClick(kbFocus);
     // 실행 후 논리 포커스는 실행 좌표에 유지된다.
     renderKbFocus();

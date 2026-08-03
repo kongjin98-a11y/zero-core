@@ -2471,6 +2471,54 @@ test("r61 포커스 복원 — 되돌리기와 모달이 키보드 흐름을 끊
   assert.match(html, /\$\('helpBtn'\)\.addEventListener\('click',\(\)=>enterModal\('helpClose'\)\);/);
 });
 
+test("r62 텔레메트리 — 기본 꺼짐·게임 무영향·수집 경계 준수", () => {
+  const html = readFileSync(
+    new URL("../public/polaris.html", import.meta.url),
+    "utf8",
+  );
+  // URL이 비어 있으면 완전히 꺼진다(아티팩트 게시본은 CSP로 어차피 차단).
+  assert.match(html, /const TELEMETRY_URL='';/);
+  assert.match(html, /if\(!TELEMETRY_URL\|\|!S\|\|S\.mode==='tutorial'\) return;/);
+  // 수집 실패가 게임을 멈추지 않는다(fire-and-forget).
+  assert.match(html, /\}catch\{ \/\* 수집 실패가 게임을 멈추지 않는다 \*\/ \}/);
+  // 탭을 닫아도 이탈이 전송된다.
+  assert.match(html, /navigator\.sendBeacon\(TELEMETRY_URL/);
+  assert.match(html, /addEventListener\('pagehide'/);
+  // 판 종료·무승부·이탈 3경로가 모두 배선돼 있고, 판당 1건이다.
+  assert.match(html, /sendTelemetry\('end',\{result:w===0\?'win':'loss',reason\}\);/);
+  assert.match(html, /sendTelemetry\('end',\{result:'draw',reason\}\);/);
+  assert.match(html, /sendTelemetry\('abandon',\{result:'abandon',abandonTurn:S\.turn\}\)/);
+  assert.match(html, /if\(telemetrySent&&kind==='abandon'\) return;/);
+  // 게임 RNG(시드 재현성)를 건드리지 않는다 — crypto만 쓰고 Math.random
+  // /coreRandom은 쓰지 않는다.
+  const telemetryBlock = html.slice(
+    html.indexOf("function newTelemetryKey"),
+    html.indexOf("addEventListener('pagehide'"),
+  );
+  assert.match(telemetryBlock, /crypto\.randomUUID\(\)/);
+  // 호출을 본다 — 주석에 이름이 나오는 것은 무방하다.
+  assert.doesNotMatch(telemetryBlock, /Math\.random\(|coreRandom\(/);
+  // 개인 식별자·원시 키 입력은 수집하지 않는다 — 장치 종류만.
+  assert.match(html, /inputDevice='keyboard';/);
+  assert.match(html, /cell\.addEventListener\('pointerdown',\(\)=>\{inputDevice='pointer';\}\);/);
+  assert.doesNotMatch(telemetryBlock, /localStorage|e\.key|keyCode/);
+});
+
+test("r62 수집 서버 — 화이트리스트·CORS 기본 차단·크기 제한", () => {
+  const server = readFileSync(
+    new URL("../telemetry/server.mjs", import.meta.url),
+    "utf8",
+  );
+  // 정의에 없는 필드는 저장되지 않는다(클라이언트 실수 방어).
+  assert.match(server, /if \(!PAYLOAD_KEYS\.has\(key\)\) continue;/);
+  // ALLOW_ORIGINS 미설정이면 어떤 오리진도 허용하지 않는다.
+  assert.match(server, /if \(origin && ALLOW\.includes\(origin\)\)/);
+  // 본문 크기 상한.
+  assert.match(server, /if \(raw\.length > MAX_BODY\)/);
+  // 개인 식별자를 저장하는 컬럼이 없다(IP·유저 ID 없음).
+  assert.doesNotMatch(server, /remoteAddress|x-forwarded-for|user_id/i);
+});
+
 test("극성 불일치 분류는 순수 함수로 분리돼 시나리오를 직접 실행할 수 있다", () => {
   const html = readFileSync(
     new URL("../public/polaris.html", import.meta.url),
