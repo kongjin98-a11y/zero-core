@@ -2532,6 +2532,52 @@ test("r62 수집 서버 — 화이트리스트·CORS 기본 차단·크기 제�
   assert.doesNotMatch(server, /remoteAddress|x-forwarded-for|user_id/i);
 });
 
+test("r64 i18n 기제 — 언어 판별·문자열 테이블 계약", () => {
+  const html = readFileSync(
+    new URL("../public/polaris.html", import.meta.url),
+    "utf8",
+  );
+  // 레딧 공개를 위한 영어판. 빌드 2벌이 아니라 런타임 전환 —
+  // itch 업로드가 하나로 끝나고, 영어권 사용자가 스스로 바꿀 수 있다.
+  assert.match(html, /function detectLang\(\)\{/);
+  assert.match(html, /return nav\.startsWith\('ko'\)\?'ko':'en';/);
+  assert.match(html, /function t\(key,vars\)\{/);
+  // 없는 키는 조용히 사라지지 않고 키 자체가 화면에 뜬다(누락 발견용).
+  assert.match(html, /if\(!entry\) return key;/);
+  assert.match(html, /function applyStaticI18n\(\)\{/);
+
+  // 문자열 테이블 계약: 모든 키가 ko·en을 갖고, en에 한글이 없고,
+  // 자리표시자 집합이 양쪽에서 같다.
+  const table = html.match(/const STRINGS=\{[\s\S]*?\n\};/)?.[0];
+  assert.ok(table, "STRINGS 테이블을 찾을 수 없다");
+  const entries = [...table.matchAll(
+    /'([\w.]+)':\{ko:'((?:[^'\\]|\\.)*)',en:'((?:[^'\\]|\\.)*)'\}/g,
+  )];
+  assert.ok(entries.length > 0, "STRINGS 항목을 파싱하지 못했다");
+  const placeholders = (s) => (s.match(/\{\w+\}/g) ?? []).sort().join(",");
+  // 언어 토글만 예외다: 전환 버튼은 늘 '바꿔 갈 언어'의 이름으로 적어야
+  // 그 언어 사용자가 찾을 수 있다(영어 화면에서 '한국어'로 보이는 게 맞다).
+  const LANG_LABEL_KEYS = new Set(["ui.langToggle"]);
+  for (const [, key, ko, en] of entries) {
+    assert.ok(ko.length > 0, `${key}: ko가 비었다`);
+    assert.ok(en.length > 0, `${key}: en이 비었다`);
+    if (!LANG_LABEL_KEYS.has(key)) {
+      assert.doesNotMatch(en, /[가-힣]/, `${key}: en에 한글이 남았다 — 번역 누락`);
+    }
+    assert.equal(
+      placeholders(ko), placeholders(en),
+      `${key}: 자리표시자가 ko/en에서 다르다`,
+    );
+  }
+  // 테이블에 없는 data-i18n 키를 쓰면 화면에 키가 그대로 뜬다 — 미리 잡는다.
+  const usedKeys = [...html.matchAll(/data-i18n(?:-title|-aria)?="([\w.]+)"/g)]
+    .map((m) => m[1]);
+  const known = new Set(entries.map(([, key]) => key));
+  for (const key of usedKeys) {
+    assert.ok(known.has(key), `data-i18n="${key}" 가 STRINGS에 없다`);
+  }
+});
+
 test("극성 불일치 분류는 순수 함수로 분리돼 시나리오를 직접 실행할 수 있다", () => {
   const html = readFileSync(
     new URL("../public/polaris.html", import.meta.url),

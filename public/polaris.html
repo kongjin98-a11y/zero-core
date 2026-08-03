@@ -612,17 +612,17 @@
   <button class="help-btn" id="helpBtn">?</button>
   <h1>ZERO CORE</h1>
   <div class="round-chip" id="roundChip">ROUND 1</div>
-  <div class="build-chip" id="buildChip" title="빌드 식별자"></div>
+  <div class="build-chip" id="buildChip" data-i18n-title="ui.buildId"></div>
 </header>
 
 <div class="stage">
   <div class="panel p-you" id="panel0">
     <h2 style="color:var(--gold)">YOU</h2>
-    <div class="sub">남은 FLIP</div>
-    <div class="flip-row"><span class="bolt">⟳</span><span class="val" id="fl0">3</span><small>회</small></div>
+    <div class="sub" data-i18n="ui.flipLeft">남은 FLIP</div>
+    <div class="flip-row"><span class="bolt">⟳</span><span class="val" id="fl0">3</span><small data-i18n="ui.times">회</small></div>
     <div class="stock"><span class="chip p">+</span><span id="sp0">5</span></div>
     <div class="stock"><span class="chip m">−</span><span id="sm0">5</span></div>
-    <div class="control-label">코어 점령 <span id="control0">0/2</span></div>
+    <div class="control-label"><span data-i18n="ui.coreHold">코어 점령</span> <span id="control0">0/2</span></div>
     <div class="control-stage" id="controlStage0">미진입</div>
     <div class="score-pips" id="pips0"></div>
     <div class="ringout-row"><span>RING OUT</span><strong id="ring0">0/4</strong></div>
@@ -802,7 +802,71 @@ import {
 } from './polaris-core.mjs?release=63';
 'use strict';
 const $=id=>document.getElementById(id);
-const AI_LEVEL_LABELS={easy:'쉬움',normal:'보통',hard:'어려움'};
+// ── 언어 (i18n · r64) ──
+// 레딧 등 영어권 공개를 위해 영어판을 만든다. 빌드를 두 벌로 나누지
+// 않고 런타임 전환으로 간다 — itch 업로드가 하나로 끝나고, 영어권
+// 사용자가 한국어 화면을 만나도 스스로 바꿀 수 있다.
+// 보간 문자열은 조각 치환이 불가능하다(어순이 뒤집힌다). 그래서
+// 자리표시자 {name}을 쓰는 문자열 테이블로 간다.
+const LANG_KEY='zerocore-lang';
+function detectLang(){
+  try{
+    const saved=localStorage.getItem(LANG_KEY);
+    if(saved==='ko'||saved==='en') return saved;
+  }catch{ /* 저장소 차단 환경 */ }
+  const nav=(navigator.languages?.[0]||navigator.language||'en').toLowerCase();
+  return nav.startsWith('ko')?'ko':'en';
+}
+let LANG=detectLang();
+function setLang(next){
+  LANG=next;
+  try{ localStorage.setItem(LANG_KEY,next); }catch{ /* 무시 */ }
+  document.documentElement.lang=next;
+}
+document.documentElement.lang=LANG;
+// t('key') 또는 t('key',{turn:5}) — 없는 키는 키 자체를 돌려줘
+// 화면에서 즉시 눈에 띈다(조용히 빈 문자열이 되지 않게).
+function t(key,vars){
+  const entry=STRINGS[key];
+  if(!entry) return key;
+  let out=entry[LANG]??entry.ko??key;
+  if(vars){
+    for(const [name,value] of Object.entries(vars)){
+      out=out.split('{'+name+'}').join(String(value));
+    }
+  }
+  return out;
+}
+// 문자열 테이블. 키를 추가할 때 en을 빼먹으면 검사가 잡는다.
+// (자리표시자는 {name} 형태 — ko/en의 자리표시자 집합도 검사가 대조한다)
+const STRINGS={
+  'ui.buildId':{ko:'빌드 식별자',en:'Build identifier'},
+  'ui.flipLeft':{ko:'남은 FLIP',en:'FLIP left'},
+  'ui.times':{ko:'회',en:'x'},
+  'ui.coreHold':{ko:'코어 점령',en:'Core hold'},
+  'ui.langToggle':{ko:'English',en:'한국어'}
+};
+// data-i18n(본문) · data-i18n-title(툴팁) · data-i18n-aria(레이블)를
+// 훑어 현재 언어로 채운다. 언어를 바꾸면 다시 부른다.
+function applyStaticI18n(){
+  document.querySelectorAll('[data-i18n]').forEach(el=>{
+    el.textContent=t(el.dataset.i18n);
+  });
+  document.querySelectorAll('[data-i18n-title]').forEach(el=>{
+    el.title=t(el.dataset.i18nTitle);
+  });
+  document.querySelectorAll('[data-i18n-aria]').forEach(el=>{
+    el.setAttribute('aria-label',t(el.dataset.i18nAria));
+  });
+}
+const AI_LEVEL_LABELS_BY_LANG={
+  ko:{easy:'쉬움',normal:'보통',hard:'어려움'},
+  en:{easy:'Easy',normal:'Normal',hard:'Hard'}
+};
+const AI_LEVEL_LABELS=new Proxy({},{
+  get:(_,level)=>AI_LEVEL_LABELS_BY_LANG[LANG]?.[level]
+    ??AI_LEVEL_LABELS_BY_LANG.ko[level]
+});
 // 연출용 대기시간(ms). 어려움은 실제 탐색이 길어 추가 지연을 두지 않는다.
 // 어려움이 0.26초로 가장 짧아 '이름과 체감이 반대'라는 지적을 받았다.
 // 실제 탐색 시간과 별개로 최소 표시 시간을 난이도 순서대로 둔다.
@@ -896,6 +960,7 @@ function renderPrivacyNote(){
     +'판을 잇는 식별자는 매 판 새로 만들고 저장하지 않아 다음 판과 이어지지 않습니다.';
   note.style.whiteSpace='pre-line';
 }
+applyStaticI18n();
 renderPrivacyNote();
 addEventListener('pagehide',()=>{
   if(S&&!S.over&&!telemetrySent){
