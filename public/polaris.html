@@ -816,7 +816,7 @@ const RELEASE='63';
 // 요청을 막으므로 항상 꺼진 상태이고, 정적 빌드(itch.io 등)에만 URL을
 // 넣는다. 수집 실패는 게임에 영향을 주지 않으며(fire-and-forget),
 // 게임 RNG를 건드리지 않는다(읽기 전용 + crypto 난수).
-const TELEMETRY_URL='';
+const TELEMETRY_URL='https://zero-core-production.up.railway.app/e';
 let telemetryKey=null;      // 판마다 새로 만드는 비영속 난수(비식별)
 let telemetrySent=false;    // 판당 1건 — 종료 후 이탈 이벤트 중복 방지
 let matchStartedAt=0;

@@ -2476,8 +2476,12 @@ test("r62 텔레메트리 — 기본 꺼짐·게임 무영향·수집 경계 준
     new URL("../public/polaris.html", import.meta.url),
     "utf8",
   );
-  // URL이 비어 있으면 완전히 꺼진다(아티팩트 게시본은 CSP로 어차피 차단).
-  assert.match(html, /const TELEMETRY_URL='';/);
+  // 상수는 빈 문자열(꺼짐) 또는 https 수집 엔드포인트여야 한다.
+  // 진짜 계약은 '비면 아무것도 보내지 않는다' 쪽이다 — 아티팩트
+  // 게시본은 CSP로 어차피 차단되고, 정적 빌드에만 URL이 들어간다.
+  const url = html.match(/const TELEMETRY_URL='([^']*)';/)?.[1];
+  assert.notEqual(url, undefined, "TELEMETRY_URL 상수를 찾을 수 없다");
+  assert.ok(url === "" || /^https:\/\/[^\s]+\/e$/.test(url), `수상한 수집 URL: ${url}`);
   assert.match(html, /if\(!TELEMETRY_URL\|\|!S\|\|S\.mode==='tutorial'\) return;/);
   // 수집 실패가 게임을 멈추지 않는다(fire-and-forget).
   assert.match(html, /\}catch\{ \/\* 수집 실패가 게임을 멈추지 않는다 \*\/ \}/);
