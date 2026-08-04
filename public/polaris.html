@@ -808,7 +808,7 @@ import {
   coreApplyForceMoves, coreCooldownViolation, scoreRingOutMoves,
   coreLegal, coreApply, corePreviewAction, coreResolveControl,
   aiPickAction, exhaustionResult, normalDeclineEvents
-} from './polaris-core.mjs?release=63';
+} from './polaris-core.mjs?release=64';
 'use strict';
 const $=id=>document.getElementById(id);
 // ── 언어 (i18n · r64) ──
@@ -1240,7 +1240,7 @@ const AI_THINK_DELAY={easy:400,normal:700,hard:900};
 // 빌드 식별자. 외부 리뷰가 매번 '어느 버전을 테스트했는지 리포트에 못 쓴다'고
 // 지적했다. 화면에 노출한다.
 // 아래 import의 ?release= 값과 반드시 같아야 하며 자동검사가 그걸 강제한다.
-const RELEASE='63';
+const RELEASE='64';
 // ── 텔레메트리 (실플레이어 데이터) ──
 // 비어 있으면 완전히 꺼진다. 아티팩트(claude.ai) 게시본은 CSP가 외부
 // 요청을 막으므로 항상 꺼진 상태이고, 정적 빌드(itch.io 등)에만 URL을
