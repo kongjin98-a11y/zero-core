@@ -808,7 +808,7 @@ import {
   coreApplyForceMoves, coreCooldownViolation, scoreRingOutMoves,
   coreLegal, coreApply, corePreviewAction, coreResolveControl,
   aiPickAction, exhaustionResult, normalDeclineEvents
-} from './polaris-core.mjs?release=64';
+} from './polaris-core.mjs?release=65';
 'use strict';
 const $=id=>document.getElementById(id);
 // ── 언어 (i18n · r64) ──
@@ -873,8 +873,8 @@ const RULES_KO=
 const RULES_EN=
   '· On your turn, do one of: <b class="r">place +</b>, <b class="b">place −</b>, or <b style="color:var(--purple)">FLIP</b> one of your own magnets.<br>'
  +'· The magnet you just placed or flipped exerts force on the <b>nearest magnet</b> in each of the four directions.<br>'
- +'· <b class="b">Opposite pole</b> → pulled one square toward you (no move if already adjacent).<br>'
- +'· <b class="r">Like pole</b> → pushed one square away (no move if blocked).<br>'
+ +'· <b class="b">Opposite pole</b> → is pulled one square toward you (no move if already adjacent).<br>'
+ +'· <b class="r">Like pole</b> → is pushed one square away (no move if blocked).<br>'
  +'· <b class="r">Chain reactivation</b>: if another <b>like pole</b> sits beyond the pushed magnet across an empty square, it is pushed one square in the same direction too. A magnet you placed long ago goes back to work.<br>'
  +'· <b class="g">Push limit</b>: in one direction, ① a contiguous line shifts one square as a whole, and ② one <b>like pole</b> beyond it, across a gap, is pushed one more square. Reactivation happens <b>once</b> per direction and stops there.<br>'
  +'· <b class="b">Pulling has no chaining or reactivation.</b> Only the single nearest opposite pole moves one square.<br>'
@@ -883,10 +883,10 @@ const RULES_EN=
  +'· Taking the Core gives you <b class="g">Core hold 1/2</b>. If your piece is still on the Core after the opponent\'s next action, you <b class="g">win at 2/2</b>.<br>'
  +'· A piece on the Core gets no shield. The opponent can push it off with magnetism as usual.<br>'
  +'· A player pushed off the Core <b class="g">cannot re-enter it on any axis</b> during their next turn. Pushing the opponent off the Core is still allowed.<br>'
- +'· Every time an enemy magnet leaves the board your RING OUT score rises — including when they knock themselves off. <b class="g">4 points wins immediately</b>.<br>'
+ +'· Every time an enemy magnet leaves the board your RING OUT score rises — including when they knock themselves off. <b class="g">Reach 4 points to win immediately</b>.<br>'
  +'· Scoring goes by <b>the owner of the fallen piece, no matter who pushed it</b>. Knock off your own piece and your <b>opponent</b> scores.<br>'
  +'· Pieces moved by chain reactivation are marked <b>RELAY</b> in the move log, and their arrows are drawn as fine dashed lines.<br>'
- +'· Both sides start with +5 / −5. Easy avoids obvious self-destruction and defends your Core 1/2 first, but leaves openings on attack. Each player has 3 FLIPs. A piece on the Core cannot be flipped.<br>'
+ +'· Both sides start with five + magnets and five − magnets. Easy avoids obvious self-destruction and defends your Core 1/2 first, but leaves openings on attack. Each player has 3 FLIPs. A piece on the Core cannot be flipped.<br>'
  +'· If both sides run out of actions, the Core owner wins. If the Core is empty, it is a draw.<br>'
  +'· <b>Colour is polarity</b>: red + / blue −. <b>Shape is ownership</b>: filled disc with a double ring = yours / hollow disc with a dashed ring = computer.<br>'
  +'· <b class="b">Blue arrow ATTRACT</b>: pulls an opposite pole.<br>'
@@ -896,7 +896,7 @@ const RULES_EN=
 // (자리표시자는 {name} 형태 — ko/en의 자리표시자 집합도 검사가 대조한다)
 const STRINGS={
   'ui.buildId':{ko:'빌드 식별자',en:'Build identifier'},
-  'ui.flipLeft':{ko:'남은 FLIP',en:'FLIP left'},
+  'ui.flipLeft':{ko:'남은 FLIP',en:'FLIPs remaining'},
   'ui.times':{ko:'회',en:'x'},
   'ui.coreHold':{ko:'코어 점령',en:'Core hold'},
   'ui.langToggle':{ko:'English',en:'한국어'},
@@ -925,7 +925,7 @@ const STRINGS={
   'ui.easy':{ko:'쉬움',en:'Easy'},
   'ui.normal':{ko:'보통',en:'Normal'},
   'ui.hard':{ko:'어려움',en:'Hard'},
-  'ui.easyDesc':{ko:'같은 자원 · 안전한 실수',en:'Same resources · safe mistakes'},
+  'ui.easyDesc':{ko:'같은 자원 · 안전한 실수',en:'Same resources · room for mistakes'},
   'ui.normalDesc':{ko:'상대 응수 예측',en:'Reads your replies'},
   'ui.hardDesc':{ko:'재대응 계산',en:'Plans counter-replies'},
   'ui.legendAttract':{ko:'ATTRACT (다른 극)',en:'ATTRACT (opposite poles)'},
@@ -944,14 +944,14 @@ const STRINGS={
     en:'Place magnets: like poles push, opposite poles pull.<br>'
       +'You cannot place directly on the centre <b style="color:var(--gold)">Zero Core</b> — magnetism must carry a piece there.<br>'
       +'Reach the Core for <b>1/2</b>; survive one opponent action to win at <b>2/2</b>.<br>'
-      +'Or win by pushing <b>4 enemy magnets RING OUT</b>.<br>'
+      +'Or win by scoring <b>4 RING OUTs</b>.<br>'
       +'Pushed off the Core? You cannot re-enter it on your <b class="g">next turn only</b> (CORE LOCK).<br>'
       +'No energy costs. Each player gets just 3 FLIPs.'},
   'tut.doneTitle':{ko:'훈련 완료',en:'Training complete'},
   'tut.doneBody':{
     ko:'밀기, 당기기, 링아웃, 코어 점령, FLIP, 연쇄 재활성화를 모두 직접 실행했습니다.<br>'
       +'이제 컴퓨터와 실제 대전을 시작할 수 있습니다.',
-    en:'You have performed every core mechanic yourself: push, pull, ring out, Core capture, FLIP and chain reactivation.<br>'
+    en:'You have performed all the core mechanics yourself: push, pull, ring out, Core capture, FLIP and chain reactivation.<br>'
       +'You are ready to play the computer for real.'},
   'rules.body':{
     ko:RULES_KO,
@@ -984,7 +984,7 @@ const STRINGS={
   'm.004':{ko:"이동 없음",en:"no movement"},
   'm.005':{ko:"<span class=\"replay-tag\">결정적 수</span>",en:"<span class=\"replay-tag\">Decisive</span>"},
   'm.006':{ko:"<br><span class=\"replay-hint\">마지막 방어 기회 · 가능했던 예시 ",en:"<br><span class=\"replay-hint\">Last chance to defend · options you had "},
-  'm.007':{ko:"내 말 낙하 {a}",en:"{a} of yours fell"},
+  'm.007':{ko:"내 말 낙하 {a}",en:"Your pieces lost: {a}"},
   'm.008':{ko:"코어 진입",en:"entered the Core"},
   'm.009':{ko:"내 말 밀어냄",en:"pushed my piece"},
   'm.010':{ko:"<br><span class=\"replay-hint\">⚡ 재대응 — {a}턴 내 공격에 대한 응수 · {b}</span>",en:"<br><span class=\"replay-hint\">⚡ Counter — their reply to your turn-{a} attack · {b}</span>"},
@@ -993,7 +993,7 @@ const STRINGS={
   'm.013':{ko:"빈 칸을 골라 자석을 놓아라.",en:"Pick an empty square and place a magnet."},
   'm.014':{ko:"플레이어 1(금색) 턴부터 시작.",en:"Player 1 (gold) moves first."},
   'm.015':{ko:"{a} {b} 자석",en:"{a} {b} magnet"},
-  'm.016':{ko:"점령 완료",en:"Held"},
+  'm.016':{ko:"점령 완료",en:"Core secured"},
   'm.017':{ko:"진입 완료 · 한 번 더 버티면 승리",en:"Entered · survive once more to win"},
   'm.018':{ko:"남은 + 자석이 없습니다.",en:"You have no + magnets left."},
   'm.019':{ko:"행동을 선택하세요.",en:"Choose an action."},
@@ -1019,7 +1019,7 @@ const STRINGS={
   'm.039':{ko:"미리보기 · 같은 칸을 한 번 더 탭하면 실행됩니다.",en:"Preview · tap the same square again to play it."},
   'm.040':{ko:"CORE LOCK · 코어 재진입 수는 실행할 수 없습니다. 턴과 자석은 그대로입니다.",en:"CORE LOCK · that re-entry cannot be played. Your turn and magnet are untouched."},
   'm.041':{ko:"{a} {b} 자석",en:"{a} {b} magnet"},
-  'm.042':{ko:"{a} · 자기장 계산 중",en:"{a} · resolving the field"},
+  'm.042':{ko:"{a} · 자기장 계산 중",en:"{a} · resolving the magnetic field"},
   'm.043':{ko:"{a} · {b}{c}",en:"{a} · {b}{c}"},
   'm.044':{ko:" · 점수 {a} {b}/{c} · {d} {e}/{f}",en:" · score {a} {b}/{c} · {d} {e}/{f}"},
   'm.045':{ko:"상대 자석 {a}개 RING OUT",en:"{a} enemy magnets RING OUT"},
@@ -1031,22 +1031,22 @@ const STRINGS={
   'm.051':{ko:"{a}턴 종료 · RING OUT {b} {c}/{d}",en:"Ended on turn {a} · RING OUT {b} {c}/{d}"},
   'm.052':{ko:" · 사용 자원 {a} +{b}/−{c}/FLIP {d}",en:" · resources used {a} +{b}/−{c}/FLIP {d}"},
   'm.053':{ko:"\n코어 위기 {a}회 · 막아낸 위기 {b}회",en:"\nCore crises {a} · blocked {b}"},
-  'm.054':{ko:" · 방어 탐색 성공 {a}",en:" · defence search, blocked {a}"},
+  'm.054':{ko:" · 방어 탐색 성공 {a}",en:" · successful defence searches {a}"},
   'm.055':{ko:" / 전체 {a}",en:" / all {a}"},
-  'm.056':{ko:" · 최장 {a}칸 · 방어 후 공격 전환 {b}/{c}회",en:" · longest {a} squares · defence→attack conversions {b}/{c}"},
+  'm.056':{ko:" · 최장 {a}칸 · 방어 후 공격 전환 {b}/{c}회",en:" · longest span {a} squares · defence→attack conversions {b}/{c}"},
   'm.057':{ko:" (3턴 기준 {a}회)",en:" ({a} within 3 turns)"},
   'm.058':{ko:" · 마지막 방어 기회 {a}턴",en:" · last defensive chance on turn {a}"},
   'm.059':{ko:"\n공격 턴 {a}회 중 전술 실현 {b} · 승리 기여 {c}",en:"\nAttack turns {a} · tactic landed {b} · win contribution {c}"},
   'm.060':{ko:"\n공개 단계 개수 {a} · 축 {b} · 칸 {c}",en:"\nReveal stage — count {a} · axis {b} · squares {c}"},
   'm.061':{ko:" · 마커 공개 {a}/{b}턴 (미스 {c} · 호버 {d})",en:" · markers shown {a}/{b} turns (miss {c} · hover {d})"},
-  'm.062':{ko:"\n추종 {a}턴 · 표시 중 비추종 {b} · 잠깐 표시 {c} · 실행 실패 {d} · 극성 불일치 {e} · 안전 예고 불일치 {f} · 방어 라벨 불일치 {g}",en:"\nFollowed {a} turns · shown-not-followed {b} · flashed {c} · exec failures {d} · polarity mismatch {e} · safety-forecast mismatch {f} · defence-label mismatch {g}"},
+  'm.062':{ko:"\n추종 {a}턴 · 표시 중 비추종 {b} · 잠깐 표시 {c} · 실행 실패 {d} · 극성 불일치 {e} · 안전 예고 불일치 {f} · 방어 라벨 불일치 {g}",en:"\nFollowed {a} turns · shown-not-followed {b} · flashed {c} · failed attempts {d} · polarity mismatch {e} · safety-forecast mismatch {f} · defence-label mismatch {g}"},
   'm.063':{ko:"\n◎ 기여 {a}/{b} · 유지 {c}/{d} (안전표시 {e}/{f} · 위험표시 {g}/{h})",en:"\n◎ contribution {a}/{b} · held {c}/{d} (marked safe {e}/{f} · marked risky {g}/{h})"},
   'm.064':{ko:"\n▸ 기여 {a}/{b} · 역풍 {c}",en:"\n▸ contribution {a}/{b} · backfire {c}"},
-  'm.065':{ko:"\n링아웃 위험 {a}턴 · 회피 {b}/{c} · 위험 추종 후 낙하 {d}/{e}",en:"\nRing-out risk {a} turns · avoided {b}/{c} · fell after risky choice {d}/{e}"},
+  'm.065':{ko:"\n링아웃 위험 {a}턴 · 회피 {b}/{c} · 위험 추종 후 낙하 {d}/{e}",en:"\nRing-out risk {a} turns · avoided {b}/{c} · fell after following a risk marker {d}/{e}"},
   'm.066':{ko:"\n재대응 {a}곳 — 리플레이의 ⚡가 내 공격 직후 응수를 짚는다",en:"\nCounters {a} — the ⚡ in the replay marks their answers to your attacks"},
-  'm.067':{ko:"\n완결 거절 {a}회 (링 {b} · 코어 {c})",en:"\nDeclined finishes {a} (ring {b} · core {c})"},
+  'm.067':{ko:"\n완결 거절 {a}회 (링 {b} · 코어 {c})",en:"\nFinishing moves declined {a} (RING OUT {b} · Core {c})"},
   'm.068':{ko:" · 턴 {a}",en:" · turns {a}"},
-  'm.069':{ko:" · 창 남김 {a}회 · 거절 후 공격 기회 {b}/{c}턴 · 실현 {d}회",en:" · windows left {a} · attack chances after declining {b}/{c} turns · realised {d}"},
+  'm.069':{ko:" · 창 남김 {a}회 · 거절 후 공격 기회 {b}/{c}턴 · 실현 {d}회",en:" · windows left open {a} · attack chances after declining {b}/{c} turns · realised {d}"},
   'm.070':{ko:"\n방어 힌트 {a}",en:"\nCore defence hint {a}"},
   'm.071':{ko:"{a}턴에 가능했던 방어 예시 · ",en:"Defences you could have played on turn {a} · "},
   'm.072':{ko:"가장자리의 내 말부터 확인하세요. 배치 미리보기에서 보드 밖 화살표가 보이면 그 줄을 먼저 끊는 편이 안전합니다.",en:"Check your pieces near the edge first. If the placement preview shows an arrow leaving the board, break that line before anything else."},
@@ -1059,8 +1059,12 @@ const STRINGS={
   'actor.p2':{ko:'플레이어 2',en:'Player 2'},
   'act.place':{ko:'{actor}: {pos}에 {sym} 배치',en:'{actor}: place {sym} on {pos}'},
   'act.flip':{ko:'{actor}: {pos} 자석을 {sym}로 FLIP',en:'{actor}: FLIP {pos} to {sym}'},
+  'unit.squares':{ko:'칸',en:' squares'},
+  'stat.instantPick':{ko:'즉시 선택',en:'instant pick'},
+  'warn.lockBlockedSuffix':{ko:' · 코어 잠금이 이번 턴 재진입 차단',
+    en:' · Core Lock blocked re-entry this turn'},
   'chip.aiThinking':{ko:'컴퓨터 계산 중',en:'Computer thinking'},
-  'chip.resolving':{ko:'자기장 작동 중',en:'Force resolving'},
+  'chip.resolving':{ko:'자기장 작동 중',en:'Resolving forces'},
   'banner.coreHold':{ko:'{who} 코어 점령 {n}/{total}',en:'{who} CORE HOLD {n}/{total}'},
   // 칸 접근성 라벨 · 코어 단계 · 되돌리기 · 처리 중
   'core.zeroCore':{ko:'제로 코어',en:'Zero Core'},
@@ -1096,9 +1100,9 @@ const STRINGS={
   'warn.selfOut':{ko:'⚠ 내 자석 {n}개 RING OUT · 상대 +{n}점',
     en:'⚠ {n} of your magnets RING OUT · opponent +{n}'},
   'warn.nextRisk':{ko:'⚠ 다음 상대 수 링아웃 위험 · 응수 {n}개',
-    en:'⚠ Ring-out risk on their next move · {n} replies do it'},
+    en:'⚠ Ring-out risk on their next move · {n} replies cause a RING OUT'},
   'warn.safe':{ko:'✓ 링아웃 안전 — 상대 응수 {n}개 중 내 말을 떨어뜨리는 수 0개',
-    en:'✓ Ring-out safe — of {n} enemy replies, 0 knock a piece of yours off'},
+    en:'✓ Ring-out safe — none of the opponent\'s {n} replies knocks any of your pieces off'},
   'warn.losesCore':{ko:'⚠ 이 수를 두면 코어를 잃습니다',en:'⚠ This move gives up the Core'},
   'warn.enemyOut':{ko:'상대 자석 {n}개 RING OUT',en:'{n} enemy magnets RING OUT'},
   'warn.takesCore':{ko:'제로 코어 점령',en:'Takes the Zero Core'},
@@ -1107,9 +1111,9 @@ const STRINGS={
   'warn.enemyCoreReplies':{ko:'⚠ 다음 턴 상대 코어 진입 수 {n}개',
     en:'⚠ Next turn they have {n} ways into the Core'},
   // 자력 결과 요약
-  'force.none':{ko:'자력이 닿는 말이 없습니다.',en:'No magnet is within reach.'},
+  'force.none':{ko:'자력이 닿는 말이 없습니다.',en:'No magnet is within magnetic range.'},
   'force.ringOut':{ko:'RING OUT! {n}개의 말이 보드 밖으로 밀려났습니다.',
-    en:'RING OUT! {n} piece(s) pushed off the board.'},
+    en:'RING OUT! Magnets pushed off the board: {n}.'},
   'force.pull':{ko:'끌어당김 {n}',en:'pulled {n}'},
   'force.push':{ko:'밀어냄 {n}',en:'pushed {n}'},
   'force.applied':{ko:'자력 작동',en:'Force applied'},
@@ -1204,8 +1208,8 @@ const STRINGS={
       +'판을 잇는 식별자는 매 판 새로 만들고 저장하지 않아 다음 판과 '
       +'이어지지 않습니다.',
     en:'· Never sent: identity of any kind (name, email, account, IP) or your '
-      +'raw keystrokes. The identifier that links one match together is created '
-      +'fresh each game and never stored, so it cannot follow you to the next.'}
+      +'raw keystrokes. The identifier used within a match is created fresh for '
+      +'each game and never stored, so it cannot follow you into the next one.'}
 };
 // data-i18n(본문) · data-i18n-title(툴팁) · data-i18n-aria(레이블)를
 // 훑어 현재 언어로 채운다. 언어를 바꾸면 다시 부른다.
@@ -1240,7 +1244,7 @@ const AI_THINK_DELAY={easy:400,normal:700,hard:900};
 // 빌드 식별자. 외부 리뷰가 매번 '어느 버전을 테스트했는지 리포트에 못 쓴다'고
 // 지적했다. 화면에 노출한다.
 // 아래 import의 ?release= 값과 반드시 같아야 하며 자동검사가 그걸 강제한다.
-const RELEASE='64';
+const RELEASE='65';
 // ── 텔레메트리 (실플레이어 데이터) ──
 // 비어 있으면 완전히 꺼진다. 아티팩트(claude.ai) 게시본은 CSP가 외부
 // 요청을 막으므로 항상 꺼진 상태이고, 정적 빌드(itch.io 등)에만 URL을
@@ -3014,7 +3018,7 @@ function doAction(act){
       groupAnchor:!!GAME_RULES.groupAnchor
     });
     drawArrows(preview);
-    setMsg(t('m.043',{a:actionText,b:forceMessage(preview,true),c:previewResult.blockedMoves.length?' · 코어 잠금이 이번 턴 재진입 차단':''}));
+    setMsg(t('m.043',{a:actionText,b:forceMessage(preview,true),c:previewResult.blockedMoves.length?t('warn.lockBlockedSuffix'):''}));
     setTimeout(()=>{
       if(actionToken!==actionGeneration) return;
       const forceResult=coreApplyForceMoves(S,rawPreview,p,GAME_RULES);
@@ -3432,8 +3436,8 @@ function matchSummaryText(){
     +` · ${label(1)} +${rival.p}/−${rival.m}/FLIP ${rival.f}`
     +(S.mode==='ai'
       ?t('m.053',{a:crisisCount,b:crisisBlocked})
-      +t('m.054',{a:crisisBlocked?(probeTotal?(probeTotal/crisisBlocked).toFixed(1)+'칸':'즉시 선택'):'—'})
-      +t('m.055',{a:crisisEnded?(probeTotalAll?(probeTotalAll/crisisEnded).toFixed(1)+'칸':'즉시 선택'):'—'})
+      +t('m.054',{a:crisisBlocked?(probeTotal?(probeTotal/crisisBlocked).toFixed(1)+t('unit.squares'):t('stat.instantPick')):'—'})
+      +t('m.055',{a:crisisEnded?(probeTotalAll?(probeTotalAll/crisisEnded).toFixed(1)+t('unit.squares'):t('stat.instantPick')):'—'})
       +t('m.056',{a:probeMax,b:conversions,c:crisisBlocked})
       +t('m.057',{a:conversions3})
       +(coreDefenseChance?.defenses?.length
