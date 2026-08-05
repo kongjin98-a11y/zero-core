@@ -1,0 +1,77 @@
+<!DOCTYPE html><html><head><meta charset="UTF-8"><style>
+  :root{--bg:#050a16;--gold:#f5b93c;--red:#e5334d;--red-glow:#ff5570;
+    --blue:#2b7bf3;--blue-glow:#5da0ff;--text:#dfe8ff;}
+  *{margin:0;padding:0;box-sizing:border-box}
+  body{width:100vw;height:100vh;overflow:hidden;
+    background:radial-gradient(140vmax 100vmax at 50% 30%,#0d1836 0%,#050a16 55%,#020409 100%);
+    font-family:'Avenir Next','Segoe UI',sans-serif;display:flex;
+    align-items:center;justify-content:center;position:relative}
+  .stars{position:absolute;inset:0}
+  .star{position:absolute;border-radius:50%;background:#cfd8ef}
+  .field{position:absolute;left:50%;top:44%;transform:translate(-50%,-50%);
+    width:120vmin;height:120vmin;pointer-events:none}
+  .ring{position:absolute;inset:0;border-radius:50%;
+    border:1px solid rgba(93,160,255,.14)}
+  .ring.r2{inset:12%;border-color:rgba(245,185,60,.16)}
+  .ring.r3{inset:24%;border-color:rgba(93,160,255,.1)}
+  .core{position:absolute;left:50%;top:44%;transform:translate(-50%,-50%);
+    width:17vmin;height:17vmin;border-radius:50%;
+    background:radial-gradient(circle at 38% 32%,#ffe9a8,var(--gold) 55%,#8a5c00 100%);
+    box-shadow:0 0 12vmin rgba(245,185,60,.55),0 0 4vmin rgba(245,185,60,.9),
+      inset -1vmin -2vmin 4vmin rgba(90,50,0,.5)}
+  .core::after{content:'';position:absolute;inset:-3.2vmin;border-radius:50%;
+    border:.55vmin solid rgba(245,185,60,.7);
+    box-shadow:0 0 3vmin rgba(245,185,60,.6)}
+  .mag{position:absolute;width:10vmin;height:10vmin;border-radius:50%;
+    display:flex;align-items:center;justify-content:center;
+    font-weight:900;font-size:6vmin;color:#fff}
+  .mag.p{background:radial-gradient(circle at 35% 30%,#ff7186,var(--red) 70%);
+    box-shadow:0 0 5vmin rgba(229,51,77,.75)}
+  .mag.m{background:radial-gradient(circle at 35% 30%,#6fa9ff,var(--blue) 70%);
+    box-shadow:0 0 5vmin rgba(43,123,243,.75)}
+  .arrow{position:absolute;height:.65vmin;border-radius:.4vmin;transform-origin:left center}
+  .arrow::after{content:'';position:absolute;right:-1.6vmin;top:-1.35vmin;
+    border-left:2vmin solid;border-top:1.7vmin solid transparent;
+    border-bottom:1.7vmin solid transparent;border-left-color:inherit}
+  .arrow.att{background:var(--blue-glow);border-left-color:var(--blue-glow);
+    box-shadow:0 0 1.6vmin rgba(93,160,255,.8)}
+  .arrow.rep{background:var(--red-glow);border-left-color:var(--red-glow);
+    box-shadow:0 0 1.6vmin rgba(255,85,112,.8)}
+  .title{position:absolute;left:50%;transform:translateX(-50%);
+    text-align:center;color:var(--text);white-space:nowrap}
+  .title h1{font-weight:800;letter-spacing:.42em;text-indent:.42em;
+    color:#f4f7ff;text-shadow:0 0 4vmin rgba(120,160,255,.6),
+      0 0 1.2vmin rgba(244,247,255,.8)}
+  /* 배치 변형은 쿼리스트링 클래스로 */
+  body.wide .title{bottom:9%}   body.wide .title h1{font-size:9.5vmin}
+  body.tall .title{bottom:7%}   body.tall .title h1{font-size:8.6vmin}
+  body.square .title{bottom:6.5%} body.square .title h1{font-size:8.8vmin}
+  body.tall .field,body.tall .core{top:38%}
+</style></head><body>
+<div class="stars" id="stars"></div>
+<div class="field">
+  <div class="ring"></div><div class="ring r2"></div><div class="ring r3"></div>
+</div>
+<div class="core"></div>
+<div class="mag p" style="left:24%;top:30%">+</div>
+<div class="mag m" style="right:22%;top:26%">−</div>
+<div class="mag m" style="left:30%;top:62%">−</div>
+<div class="mag p" style="right:26%;top:60%">+</div>
+<div class="arrow rep" style="left:33%;top:36%;width:9vmin;transform:rotate(18deg)"></div>
+<div class="arrow att" style="right:31%;top:33%;width:9vmin;transform:rotate(160deg)"></div>
+<div class="arrow att" style="left:39%;top:64%;width:8vmin;transform:rotate(-26deg)"></div>
+<div class="arrow rep" style="right:35%;top:65%;width:8vmin;transform:rotate(206deg)"></div>
+<div class="title"><h1>ZERO CORE</h1></div>
+<script>
+  const cls=location.search.replace('?','')||'wide';
+  document.body.className=cls;
+  const stars=document.getElementById('stars');
+  let seed=42; const rnd=()=>((seed=seed*16807%2147483647)/2147483647);
+  for(let i=0;i<140;i++){
+    const s=document.createElement('div');s.className='star';
+    const size=rnd()*2.2+0.4;
+    s.style.cssText=`left:${rnd()*100}%;top:${rnd()*100}%;width:${size}px;height:${size}px;opacity:${rnd()*.7+.15}`;
+    stars.appendChild(s);
+  }
+</script>
+</body></html>

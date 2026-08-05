@@ -3139,3 +3139,26 @@ test("r57 방어 사슬 관찰성 — 모드 전환 재렌더와 성공 배너",
   assert.match(html, /const \{text,color,duration=1050\}=bannerQueue\.shift\(\);/);
   assert.match(html, /\},duration\);/);
 });
+
+test("r66 CrazyGames 준비 — 훅·touch-action·빌드 분기", () => {
+  const html = readFileSync(
+    new URL("../public/polaris.html", import.meta.url),
+    "utf8",
+  );
+  // SDK 훅은 게임 코드에 상주하되 SDK 없으면 no-op — itch·아티팩트 무영향.
+  assert.match(html, /function cgGameplayStart\(\)\{\n\s*try\{window\.CrazyGames\?\.SDK\?\.game\?\.gameplayStart\(\);\}catch\{\}/);
+  assert.match(html, /cgGameplayStart\(\);/);
+  // 종료 이벤트는 승패·무승부 양쪽(Full Launch 요건).
+  const stops = (html.match(/cgGameplayStop\(\);/g) ?? []).length;
+  assert.equal(stops >= 2, true, `gameplayStop 호출 ${stops}곳 — 승패·무승부 2곳 이상`);
+  // 기술 요건: 조작 표면 touch-action.
+  assert.match(html, /\.cell,\.btn,\.difficulty-option,\.tutorial-exit,\.help-btn\{touch-action:manipulation;\}/);
+
+  const build = readFileSync(
+    new URL("../scripts/build-static.mjs", import.meta.url),
+    "utf8",
+  );
+  // crazygames 빌드에서만 SDK 주입 + 자체 텔레메트리 제거.
+  assert.match(build, /sdk\.crazygames\.com\/crazygames-sdk-v3\.js/);
+  assert.match(build, /const TELEMETRY_URL='';/);
+});

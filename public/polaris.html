@@ -29,6 +29,8 @@
     --txt-selected:'SELECTED';
   }
   *{box-sizing:border-box; margin:0; padding:0; -webkit-tap-highlight-color:transparent;}
+  /* CrazyGames 기술 요건: 더블탭 확대·제스처 흡수 방지. 조작 표면에만. */
+  .cell,.btn,.difficulty-option,.tutorial-exit,.help-btn{touch-action:manipulation;}
   html,body{height:100%;}
   body{
     background:radial-gradient(1200px 800px at 50% 20%, #0a1430 0%, var(--bg) 60%);
@@ -808,7 +810,7 @@ import {
   coreApplyForceMoves, coreCooldownViolation, scoreRingOutMoves,
   coreLegal, coreApply, corePreviewAction, coreResolveControl,
   aiPickAction, exhaustionResult, normalDeclineEvents
-} from './polaris-core.mjs?release=65';
+} from './polaris-core.mjs?release=66';
 'use strict';
 const $=id=>document.getElementById(id);
 // ── 언어 (i18n · r64) ──
@@ -1244,13 +1246,23 @@ const AI_THINK_DELAY={easy:400,normal:700,hard:900};
 // 빌드 식별자. 외부 리뷰가 매번 '어느 버전을 테스트했는지 리포트에 못 쓴다'고
 // 지적했다. 화면에 노출한다.
 // 아래 import의 ?release= 값과 반드시 같아야 하며 자동검사가 그걸 강제한다.
-const RELEASE='65';
+const RELEASE='66';
 // ── 텔레메트리 (실플레이어 데이터) ──
 // 비어 있으면 완전히 꺼진다. 아티팩트(claude.ai) 게시본은 CSP가 외부
 // 요청을 막으므로 항상 꺼진 상태이고, 정적 빌드(itch.io 등)에만 URL을
 // 넣는다. 수집 실패는 게임에 영향을 주지 않으며(fire-and-forget),
 // 게임 RNG를 건드리지 않는다(읽기 전용 + crypto 난수).
 const TELEMETRY_URL='https://zero-core-production.up.railway.app/e';
+// CrazyGames SDK 훅. SDK 스크립트는 crazygames 전용 빌드에서만 주입되고
+// (build-static.mjs --crazygames), 여기 훅은 SDK가 없으면 전부 no-op이라
+// itch·아티팩트 게시본에는 아무 영향이 없다.
+// Basic Launch 요건 = gameplayStart, Full Launch 요건 = +gameplayStop.
+function cgGameplayStart(){
+  try{window.CrazyGames?.SDK?.game?.gameplayStart();}catch{}
+}
+function cgGameplayStop(){
+  try{window.CrazyGames?.SDK?.game?.gameplayStop();}catch{}
+}
 let telemetryKey=null;      // 판마다 새로 만드는 비영속 난수(비식별)
 let telemetrySent=false;    // 판당 1건 — 종료 후 이탈 이벤트 중복 방지
 let matchStartedAt=0;
@@ -1678,6 +1690,7 @@ function setAiLevel(level){
 function newMatch(mode,aiLevel=selectedAiLevel){
   // 이전 판을 끝까지 안 보고 새 판을 시작하면 그것도 이탈이다.
   if(S&&!S.over&&!telemetrySent) sendTelemetry('abandon',{result:'abandon',abandonTurn:S.turn});
+  cgGameplayStart();
   matchIsRematch=!!S;
   telemetryKey=newTelemetryKey();
   telemetrySent=false;
@@ -3463,6 +3476,7 @@ function matchSummaryText(){
     +t('m.070',{a:DEFENSE_HINT_LABELS[defenseHint]});
 }
 function finishMatch(w,reason=t('end.coreTaken'),overlayDelay=420){
+  cgGameplayStop();
   S.over=true; busy=true;
   // r53 평가: '게임 종료' 분기를 넣고도 종료 시점에 렌더를 다시 부르지
   // 않아 배너·모드 칩이 0/8 적용이었다. 상태를 바꿨으면 그 자리에서
@@ -3512,6 +3526,7 @@ function finishMatch(w,reason=t('end.coreTaken'),overlayDelay=420){
   },overlayDelay);
 }
 function finishDraw(reason='NO LEGAL MOVES'){
+  cgGameplayStop();
   S.over=true; busy=true;
   renderAll();
   clearSavedMatch();

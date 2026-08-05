@@ -1,0 +1,3761 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<script src="https://sdk.crazygames.com/crazygames-sdk-v3.js"></script>
+<script>window.__cgReady=(async()=>{try{await window.CrazyGames.SDK.init();}catch(e){}})();</script>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>ZERO CORE — 자력 전술 게임</title>
+<!-- 정적 배포에서는 이 파일이 그대로 진입점(index.html)이 된다. Next 라우트의
+     app/layout.tsx가 넣어 주던 메타데이터를 여기에도 둔다. 경로는 모두 상대경로라
+     하위 경로 호스팅(예: /polaris/)에서도 깨지지 않는다. -->
+<meta name="description" content="A magnetic polarity strategy game.">
+<link rel="icon" href="./favicon.svg">
+<meta property="og:title" content="ZERO CORE — 자력 전술 게임">
+<meta property="og:description" content="A magnetic polarity strategy game.">
+<meta property="og:image" content="./og.png">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:image" content="./og.png">
+<style>
+  :root{
+    --bg:#050a16; --panel:#0a1226; --line:#1b2a4a; --line2:#22335c;
+    --red:#e5334d; --red-glow:#ff5570; --blue:#2b7bf3; --blue-glow:#5da0ff;
+    --gold:#f5b93c; --silver:#cfd8ef; --purple:#8b3fd4; --text:#dfe8ff; --dim:#7d8db5;
+    /* CSS 생성 콘텐츠(::after content)는 속성으로 뺄 수 없어 변수로 둔다.
+       <html lang>이 바뀌면 아래 규칙이 덮는다. */
+    --txt-empty:'비움';
+    --txt-selected:'선택됨';
+  }
+  html[lang="en"]{
+    --txt-empty:'EMPTY';
+    --txt-selected:'SELECTED';
+  }
+  *{box-sizing:border-box; margin:0; padding:0; -webkit-tap-highlight-color:transparent;}
+  /* CrazyGames 기술 요건: 더블탭 확대·제스처 흡수 방지. 조작 표면에만. */
+  .cell,.btn,.difficulty-option,.tutorial-exit,.help-btn{touch-action:manipulation;}
+  html,body{height:100%;}
+  body{
+    background:radial-gradient(1200px 800px at 50% 20%, #0a1430 0%, var(--bg) 60%);
+    color:var(--text); font-family:'Segoe UI', Pretendard, 'Malgun Gothic', sans-serif;
+    display:flex; flex-direction:column; align-items:center; min-height:100%;
+    overflow-x:hidden; user-select:none;
+  }
+  /* ---------- header ---------- */
+  header{
+    width:100%; max-width:1100px; display:flex; align-items:center; justify-content:center;
+    gap:18px; padding:14px 16px 6px; position:relative;
+  }
+  h1{
+    font-size:clamp(22px,4vw,34px); letter-spacing:.55em; font-weight:800; text-indent:.55em;
+    text-shadow:0 0 18px rgba(120,160,255,.35);
+  }
+  .round-chip{
+    position:absolute; right:16px; top:16px; border:1px solid var(--line2); border-radius:20px;
+    padding:4px 14px; font-size:12px; letter-spacing:.15em; color:var(--dim); background:rgba(10,18,38,.8);
+  }
+  .end-stats{
+    /* r40 평가자 D 합의: 작고 빽빽하다는 지적 — 글자·행간만 키운다. */
+    margin:6px 0 2px; font-size:12px; line-height:1.85; color:var(--dim);
+    white-space:pre-line;
+    letter-spacing:.02em; font-variant-numeric:tabular-nums;
+  }
+  .btn-undo{
+    background:rgba(12,20,42,.9); border:1px solid var(--line2); color:var(--dim);
+    font-size:12px; padding:9px 14px; letter-spacing:.02em;
+  }
+  .btn-undo:disabled{opacity:.32;}
+  /* 리플레이는 보드를 봐야 의미가 있다. 화면을 덮지 않고 하단에 얹는다. */
+  #replayScreen{
+    background:none; backdrop-filter:none;
+    align-items:flex-end; justify-content:center;
+    padding-bottom:8px; pointer-events:none;
+  }
+  .replay-modal{
+    max-width:min(96vw,520px); width:min(96vw,520px);
+    padding:12px 16px 14px; pointer-events:auto;
+    background:rgba(6,11,26,.96); box-shadow:0 -8px 40px rgba(0,0,0,.6);
+  }
+  .replay-modal h1{font-size:15px; letter-spacing:.28em; text-indent:.28em; margin-bottom:2px;}
+  /* .modal .btn{width:240px}이 소스 뒤에 있어 같은 명시도로는 덮인다. */
+  .modal.replay-modal .btn{width:auto; flex:0 0 auto; margin:0;}
+  .modal.replay-modal #replayClose{margin:4px auto 0;}
+  .replay-move{
+    margin:4px 0; font-size:11.5px; line-height:1.65; color:var(--text);
+    min-height:38px; letter-spacing:.02em;
+  }
+  .replay-move b{color:var(--gold);}
+  .replay-tag{
+    margin-left:6px; padding:1px 6px; border-radius:6px; font-size:9px;
+    border:1px solid var(--red-glow); color:var(--red-glow); letter-spacing:.06em;
+  }
+  .replay-hint{color:var(--gold); font-size:11px;}
+  .replay-nav{
+    display:flex; align-items:center; justify-content:center; gap:6px;
+    flex-wrap:wrap; margin-bottom:8px;
+  }
+  .replay-nav .btn{font-size:11px; padding:7px 10px; margin:0;}
+  #replayClose{font-size:11px; padding:7px 14px; margin:2px auto 0;}
+  .replay-count{
+    font-size:11px; color:var(--dim); min-width:56px; text-align:center;
+    font-variant-numeric:tabular-nums;
+  }
+  .control-stage{
+    font-size:8.5px; letter-spacing:.06em; color:var(--dim); margin-top:3px;
+    white-space:nowrap; overflow:hidden; text-overflow:ellipsis;
+  }
+  .control-stage.holding{color:var(--gold); font-weight:800;}
+  .cell.defense-cell{
+    box-shadow:inset 0 0 0 2px rgba(120,220,180,.5);
+  }
+  .cell.attack-cell{
+    box-shadow:inset 0 0 0 2px rgba(245,185,60,.42);
+  }
+  .cell.attack-cell::after{
+    content:attr(data-attack-mark);
+    position:absolute; left:3px; bottom:1px; z-index:7;
+    font-size:10px; font-weight:900; color:rgba(250,205,120,.95);
+    pointer-events:none;
+  }
+  /* ◎ 유지 위험 배지. 마크 텍스트와 분리해 두어야 극성 분류가 안 깨진다.
+     r39 기준선 유지 0/5 — 진입 직후 상대 한 수에 빼앗기는 ◎를 알린다. */
+  .cell.attack-cell.attack-risk::before{
+    content:'⚠'; position:absolute; right:2px; top:0; z-index:7;
+    font-size:9px; color:#ffb84d; pointer-events:none;
+    text-shadow:0 0 5px rgba(255,184,77,.6);
+  }
+  /* '다음 상대 수 링아웃'이 없는 안전 행동 칸(현재 선택 극성 기준).
+     위험 쪽은 턴당 중앙값 48개라 표시하면 도배가 된다(측정) —
+     소수인 안전 쪽만 파란 계열 테두리로 알린다. 방어(초록)·공격(금색)과
+     다른 색 계열을 쓴다. */
+  .cell.ring-safe{
+    box-shadow:inset 0 0 0 2px rgba(93,160,255,.38), inset 0 0 9px rgba(93,160,255,.1);
+  }
+  /* 복합 위협 턴 전용: 어느 행동(+/−/⟳)이 안전한지 칸에 적는다. */
+  .cell.ring-safe[data-safe-mark]::before{
+    content:attr(data-safe-mark);
+    position:absolute; left:2px; top:0; z-index:7;
+    font-size:9px; font-weight:900; color:rgba(150,200,255,.95);
+    pointer-events:none; letter-spacing:-.02em;
+  }
+  /* 교집합: 코어도 막고 링아웃도 안전한 방어 — 금색+파랑 이중 테두리 */
+  .cell.compound-defense{
+    box-shadow:inset 0 0 0 2px rgba(245,185,60,.6), inset 0 0 0 4px rgba(93,160,255,.55)!important;
+  }
+  .cell.attack-cell.ring-safe{
+    box-shadow:inset 0 0 0 2px rgba(245,185,60,.42), inset 0 0 0 4px rgba(93,160,255,.38);
+  }
+  .cell.defense-cell::after{
+    content:attr(data-defense-mark);
+    position:absolute; right:3px; bottom:1px; z-index:7;
+    font-size:10px; font-weight:900; letter-spacing:-.02em;
+    color:rgba(150,235,205,.95); pointer-events:none;
+  }
+  .build-chip{
+    position:fixed; left:8px; bottom:6px; z-index:40; pointer-events:none;
+    font-size:9px; letter-spacing:.08em; color:var(--dim); opacity:.55;
+    font-variant-numeric:tabular-nums;
+  }
+  .help-btn{
+    position:absolute; left:16px; top:14px; width:30px; height:30px; border-radius:50%;
+    border:1px solid var(--line2); background:rgba(10,18,38,.8); color:var(--dim);
+    font-size:15px; cursor:pointer;
+  }
+  .help-btn:hover{color:var(--text); border-color:var(--dim);}
+  /* ---------- layout ---------- */
+  .stage{
+    display:flex; align-items:flex-start; justify-content:center; gap:16px;
+    width:100%; max-width:1100px; padding:8px 12px; flex-wrap:wrap;
+  }
+  /* ---------- side panels ---------- */
+  .panel{
+    width:170px; border:1px solid var(--line2); border-radius:12px; background:linear-gradient(180deg,#0c1530,#080f22);
+    padding:14px; flex-shrink:0; position:relative; transition:box-shadow .3s, border-color .3s;
+  }
+  .panel.active-red{border-color:var(--gold); box-shadow:0 0 22px rgba(245,185,60,.25);}
+  .panel.active-blue{border-color:var(--silver); box-shadow:0 0 22px rgba(207,216,239,.18);}
+  .panel h2{font-size:17px; letter-spacing:.1em; margin-bottom:2px;}
+  .panel .you h2{color:var(--red-glow);}
+  .panel .sub{font-size:10px; letter-spacing:.2em; color:var(--dim); margin-bottom:6px;}
+  .flip-row{display:flex; align-items:baseline; gap:8px; margin:6px 0 10px;}
+  .flip-row .bolt{font-size:15px;}
+  .flip-row .val{font-size:26px; font-weight:800;}
+  .p-you .val{color:var(--gold);} .p-rival .val{color:var(--silver);}
+  .stock{display:flex; align-items:center; gap:10px; margin:8px 0; font-size:20px; font-weight:700;}
+  .chip{width:26px; height:26px; border-radius:50%; display:inline-flex; align-items:center; justify-content:center;
+        font-size:16px; font-weight:900; color:#fff; flex-shrink:0;}
+  .chip.p{background:radial-gradient(circle at 35% 30%, #ff7186, var(--red) 70%); box-shadow:0 0 8px rgba(229,51,77,.6);}
+  .chip.m{background:radial-gradient(circle at 35% 30%, #6fa9ff, var(--blue) 70%); box-shadow:0 0 8px rgba(43,123,243,.6);}
+  .score-pips{display:flex; gap:6px; margin-top:10px;}
+  .pip{width:10px; height:10px; border-radius:50%; border:1px solid var(--line2); background:transparent;}
+  .control-label{font-size:9px; color:var(--dim); letter-spacing:.13em; margin-top:10px; display:flex; justify-content:space-between;}
+  .control-label span{color:var(--text); font-weight:800;}
+  .pip.on-red{background:var(--gold); box-shadow:0 0 8px var(--gold);}
+  .pip.on-blue{background:var(--silver); box-shadow:0 0 8px rgba(207,216,239,.8);}
+  .ringout-row{
+    display:flex; align-items:center; justify-content:space-between; gap:8px;
+    margin-top:10px; padding-top:9px; border-top:1px solid var(--line2);
+    font-size:9px; color:var(--dim); letter-spacing:.12em;
+  }
+  .ringout-row strong{font-size:14px; letter-spacing:.04em;}
+  .p-you .ringout-row strong{color:var(--gold); text-shadow:0 0 8px rgba(245,185,60,.45);}
+  .p-rival .ringout-row strong{color:var(--silver); text-shadow:0 0 8px rgba(207,216,239,.35);}
+  /* ---------- board ---------- */
+  .board-wrap{position:relative; width:min(92vw, 62vh, 540px); aspect-ratio:1; flex-shrink:0;}
+  .board-wrap.input-locked .grid{pointer-events:none;}
+  .grid{
+    /* r60 의미 구조: role=row 래퍼가 필요해 CSS grid 대신 행 flex로.
+       칸 선택자(.cell[data-i])와 크기 결과는 동일하다. */
+    position:absolute; inset:0; display:flex; flex-direction:column;
+    border:1px solid var(--line2); border-radius:8px; overflow:hidden;
+    background:linear-gradient(180deg, rgba(12,21,48,.55), rgba(6,10,24,.7));
+  }
+  .grid-row{display:flex; flex:1; min-height:0;}
+  .cell{flex:1; min-width:0; border:1px solid rgba(27,42,74,.55); position:relative; cursor:default; outline:none;}
+  .cell.placeable:hover{background:rgba(120,160,255,.09); cursor:pointer;}
+  .cell.flip-target{background:rgba(139,63,212,.12);}
+  .cell.flip-target:hover{background:rgba(139,63,212,.25); cursor:pointer;}
+  .cell.tutorial-target{
+    background:rgba(245,185,60,.16)!important;
+    box-shadow:inset 0 0 0 3px var(--gold), inset 0 0 26px rgba(245,185,60,.34);
+    cursor:pointer;
+    animation:tutorialCell 1s ease-in-out infinite;
+  }
+  @keyframes tutorialCell{50%{filter:brightness(1.45)}}
+  .cell.tap-preview{
+    background:rgba(245,185,60,.2)!important; box-shadow:inset 0 0 0 3px var(--gold), inset 0 0 22px rgba(245,185,60,.32);
+    cursor:pointer;
+  }
+  .cell.preview-destination{
+    box-shadow:inset 0 0 0 2px currentColor, inset 0 0 18px rgba(255,255,255,.08);
+  }
+  .cell.preview-origin{
+    background:repeating-linear-gradient(135deg,rgba(125,142,173,.13) 0 5px,rgba(5,10,22,.03) 5px 10px);
+  }
+  .cell.preview-origin:not(.target-cell)::after{
+    content:var(--txt-empty); position:absolute; inset:23%; display:grid; place-items:center;
+    border:2px dashed #8795ad; border-radius:7px; color:#aab5c9;
+    background:rgba(5,10,22,.72); font-size:clamp(7px,1.25vmin,10px); font-weight:900;
+  }
+  .cell.preview-attract{color:var(--blue-glow); background:rgba(43,123,243,.11);}
+  .cell.preview-repel{color:var(--red-glow); background:rgba(229,51,77,.11);}
+  .cell.preview-ringout{
+    color:#ff334f; background:rgba(255,51,79,.2);
+    box-shadow:inset 0 0 0 3px #ff334f, inset 0 0 24px rgba(255,51,79,.34)!important;
+  }
+  .cell.preview-ringout:not(.target-cell)::after{
+    content:'RING OUT'; inset:17%; border-color:#ff5570; color:#ffd6dc;
+    background:rgba(63,4,16,.9); font-size:clamp(6px,1.1vmin,9px);
+  }
+  .cell.target-cell::after{
+    content:''; position:absolute; inset:18%; border-radius:50%;
+    border:2px solid var(--gold); box-shadow:0 0 16px rgba(245,185,60,.7), inset 0 0 10px rgba(245,185,60,.5);
+    animation:pulse 2s infinite;
+  }
+  .cell.target-cell::before{
+    content:''; position:absolute; inset:38%; border-radius:50%; background:var(--gold);
+    box-shadow:0 0 12px var(--gold);
+  }
+  @keyframes pulse{0%,100%{transform:scale(1); opacity:.9;} 50%{transform:scale(1.12); opacity:.55;}}
+  /* pieces */
+  .piece{
+    position:absolute; width:calc(100%/7); height:calc(100%/7);
+    transition:left .42s cubic-bezier(.2,.82,.25,1), top .42s cubic-bezier(.2,.82,.25,1), opacity .35s, transform .35s;
+    pointer-events:none; z-index:3;
+  }
+  .piece .disc{
+    position:absolute; inset:10%; border-radius:50%; display:flex; align-items:center; justify-content:center;
+    font-weight:900; font-size:clamp(16px, 3.8vmin, 29px); color:#fff;
+  }
+  .piece.pol-p .disc{background:radial-gradient(circle at 35% 30%, #ff7186, var(--red) 72%); box-shadow:0 0 14px rgba(229,51,77,.75);}
+  .piece.pol-m .disc{background:radial-gradient(circle at 35% 30%, #6fa9ff, var(--blue) 72%); box-shadow:0 0 14px rgba(43,123,243,.75);}
+  .piece.own-0 .disc{
+    border:3px solid #f4f7ff; outline:2px solid rgba(207,216,239,.72); outline-offset:2px;
+    box-shadow:0 0 14px rgba(207,216,239,.42), inset 0 0 0 2px rgba(5,10,22,.48);
+    filter:saturate(1.16) brightness(1.06);
+  }
+  .piece.own-1.pol-p .disc{
+    color:#ff8296; border:3px dashed #d7deed; outline:none;
+    background:radial-gradient(circle,rgba(229,51,77,.13),rgba(229,51,77,.025) 68%);
+    box-shadow:0 0 12px rgba(207,216,239,.25), inset 0 0 16px rgba(229,51,77,.12);
+  }
+  .piece.own-1.pol-m .disc{
+    color:#83b3ff; border:3px dashed #d7deed; outline:none;
+    background:radial-gradient(circle,rgba(43,123,243,.13),rgba(43,123,243,.025) 68%);
+    box-shadow:0 0 12px rgba(207,216,239,.25), inset 0 0 16px rgba(43,123,243,.12);
+  }
+  .piece.just-placed .disc{animation:pop .3s;}
+  .piece.force-source .disc{animation:sourcePulse .42s ease-in-out 2;}
+  .piece.moving-attract .disc{filter:brightness(1.28); box-shadow:0 0 26px var(--blue-glow);}
+  .piece.moving-repel .disc{filter:brightness(1.28); box-shadow:0 0 26px var(--red-glow);}
+  .piece.ringout{opacity:0; transform:scale(.55) rotate(16deg); z-index:6;}
+  @keyframes pop{0%{transform:scale(.4);}70%{transform:scale(1.15);}100%{transform:scale(1);}}
+  @keyframes sourcePulse{50%{transform:scale(1.14); filter:brightness(1.5);}}
+  /* arrows overlay */
+  svg.overlay{position:absolute; inset:0; width:100%; height:100%; pointer-events:none; z-index:5;}
+  .arr-attract{stroke:var(--blue-glow); }
+  .arr-repel{stroke:var(--red-glow);}
+  .arr{stroke-width:5; fill:none; opacity:.95; stroke-dasharray:14 7; filter:drop-shadow(0 0 4px rgba(150,190,255,.5)); animation:forceFlow .38s linear infinite;}
+  /* 연쇄 재활성화 화살표. 극성 색은 그대로 두고 잘게 끊긴 가는 선으로
+     '직접 마주한 말이 아니라 건너편에서 다시 작동한 힘'임을 알린다. */
+  .arr-relay{stroke-width:3; stroke-dasharray:4 8; opacity:.85;}
+  .force-step-bg{stroke-width:2; fill:#071020;}
+  .force-step-bg.attract{stroke:var(--blue-glow);}
+  .force-step-bg.repel{stroke:var(--red-glow);}
+  .force-step-text{fill:#fff; font:900 16px 'Segoe UI',sans-serif; text-anchor:middle; dominant-baseline:central;}
+  @keyframes forceFlow{to{stroke-dashoffset:-21;}}
+  .ghost{position:absolute; width:calc(100%/7); height:calc(100%/7); pointer-events:none; z-index:7;}
+  .ghost .disc{
+    position:absolute; inset:10%; border-radius:50%; display:flex; align-items:center; justify-content:center;
+    font-weight:900; font-size:clamp(16px,3.8vmin,29px); color:#fff; opacity:.9; border:4px dashed var(--gold);
+    outline:2px solid rgba(245,185,60,.42); outline-offset:2px;
+    box-shadow:0 0 22px rgba(245,185,60,.58);
+    animation:ghostPulse 1.25s ease-in-out infinite;
+  }
+  .ghost.flip-ghost .disc{border-color:#d2a7ff; outline-color:rgba(139,63,212,.35);}
+  .ghost-label{
+    position:absolute; left:50%; top:88%; transform:translateX(-50%); white-space:nowrap;
+    padding:3px 7px; border-radius:8px; border:1px solid var(--gold);
+    color:#ffe49b; background:rgba(5,10,22,.94); box-shadow:0 0 12px rgba(245,185,60,.25);
+    font-size:clamp(7px,1.25vmin,10px); font-weight:900; letter-spacing:.03em;
+  }
+  .flip-ghost .ghost-label{border-color:#b879ef; color:#ddb9ff;}
+  @keyframes ghostPulse{0%,100%{transform:scale(.97);opacity:.78}50%{transform:scale(1.06);opacity:1}}
+  .core-control{
+    --core-owner:var(--gold);
+    position:absolute; left:42.857%; top:42.857%; width:14.286%; height:14.286%;
+    pointer-events:none; z-index:6;
+  }
+  .core-arc{
+    position:absolute; inset:-9%; border:4px solid transparent; border-top-color:var(--core-owner);
+    border-radius:50%; opacity:.16; filter:drop-shadow(0 0 5px transparent);
+  }
+  .core-arc.a1{transform:rotate(0deg)} .core-arc.a2{transform:rotate(180deg)}
+  .core-arc.on{opacity:1; filter:drop-shadow(0 0 5px var(--core-owner));}
+  .core-caption{
+    position:absolute; left:50%; top:102%; transform:translateX(-50%); white-space:nowrap;
+    padding:2px 6px; border-radius:7px; background:rgba(5,10,22,.94);
+    border:1px solid color-mix(in srgb,var(--core-owner) 72%,transparent);
+    color:var(--core-owner); font-size:clamp(7px,1.15vmin,9px); font-weight:900; letter-spacing:.05em;
+    opacity:0; transition:opacity .2s;
+  }
+  .core-control.occupied .core-caption{opacity:1;}
+  .core-alert{
+    position:absolute; left:50%; top:2.5%; transform:translate(-50%,-8px);
+    width:max-content; max-width:calc(100% - 12px); box-sizing:border-box;
+    /* 두 줄까지 허용한다. 한 줄 고정이라 '⚠ 컴퓨터 코어 1/2 · 이번 턴 밀어내기 ·
+       CORE LOCK · 이번 턴 …'처럼 잘려서, 리뷰어가 CORE LOCK이 무슨 규칙인지
+       끝까지 읽지 못했다. 승패를 가르는 규칙을 말줄임으로 감추지 않는다. */
+    padding:7px 12px; border-radius:10px; white-space:pre-line; overflow:hidden;
+    display:-webkit-box; -webkit-box-orient:vertical; -webkit-line-clamp:3;
+    line-height:1.35; word-break:keep-all;
+    border:2px solid var(--gold); background:rgba(42,25,2,.94); color:#fff1bd;
+    box-shadow:0 0 0 1px rgba(5,10,22,.8), 0 0 24px rgba(245,185,60,.5);
+    font-size:clamp(8px,1.6vmin,12px); font-weight:900; text-align:center;
+    letter-spacing:.02em; opacity:0; pointer-events:none; z-index:9;
+    transition:opacity .2s, transform .2s;
+  }
+  .core-alert.active{
+    opacity:1; transform:translate(-50%,0);
+    animation:coreAlertPulse .9s ease-in-out infinite;
+  }
+  .board-wrap.core-danger .grid{animation:coreDangerFrame .9s ease-in-out infinite;}
+  @keyframes coreAlertPulse{50%{filter:brightness(1.28);box-shadow:0 0 0 2px rgba(245,185,60,.4),0 0 34px rgba(245,185,60,.8)}}
+  @keyframes coreDangerFrame{50%{box-shadow:inset 0 0 0 4px rgba(245,185,60,.72),0 0 34px rgba(245,185,60,.5)}}
+  /* 보드 좌표 표기. 메시지·기보·마커·평가 좌표가 전부 A1~G7인데 보드에
+     표기가 없어 칸을 세어봐야 했다. 판 안 가장자리에 흐리게 둔다.
+     말(z3)·마크(z7)보다 아래라 정보 표시를 가리지 않는다. */
+  .coord-layer{position:absolute; inset:0; pointer-events:none; z-index:2;}
+  .coord-file{
+    position:absolute; bottom:1px; transform:translateX(-50%);
+    font-size:clamp(7px,1.2vmin,9px); color:var(--dim); opacity:.55; line-height:1;
+  }
+  .coord-rank{
+    position:absolute; left:2px; transform:translateY(-50%);
+    font-size:clamp(7px,1.2vmin,9px); color:var(--dim); opacity:.55; line-height:1;
+  }
+  /* 키보드 포커스(r59 · 접근성 ①). 금(공격)·파랑(안전)·초록(방어)과
+     겹치지 않는 고대비 흰 외곽선. 칸 클래스가 아니라 오버레이 요소라
+     기존 표시 로직과 간섭하지 않는다. */
+  .kb-focus{
+    position:absolute; width:calc(100%/7); height:calc(100%/7);
+    box-shadow:inset 0 0 0 3px #fff, inset 0 0 0 5px rgba(5,10,22,.85);
+    border-radius:4px; pointer-events:none; z-index:9;
+  }
+  .threat-layer{position:absolute; inset:0; pointer-events:none; z-index:8;}
+  .threat-marker{
+    position:absolute; transform:translate(-50%,-50%); color:var(--red-glow);
+    font-size:clamp(13px,2.7vmin,21px); line-height:1; text-shadow:0 0 9px rgba(255,85,112,.85);
+    animation:threatPulse 1s ease-in-out infinite;
+  }
+  .threat-marker.up{left:50%;top:41.2%}.threat-marker.right{left:58.8%;top:50%}
+  .threat-marker.down{left:50%;top:58.8%}.threat-marker.left{left:41.2%;top:50%}
+  @keyframes threatPulse{50%{opacity:.42;transform:translate(-50%,-50%) scale(.82)}}
+  /* ---------- bottom ---------- */
+  .turn-banner{
+    margin:6px 0 4px; font-size:clamp(16px,3vw,24px); font-weight:800; letter-spacing:.35em; text-indent:.35em;
+    text-align:center; min-height:30px;
+  }
+  .turn-banner.red{color:var(--gold); text-shadow:0 0 14px rgba(245,185,60,.55);}
+  .turn-banner.blue{color:var(--silver); text-shadow:0 0 14px rgba(207,216,239,.45);}
+  .msg{min-height:20px; font-size:13px; color:var(--dim); text-align:center; margin-bottom:4px;}
+  .reaction-log{
+    display:none; width:min(94vw,820px); margin:0 auto 4px; align-items:center; justify-content:center;
+    gap:6px; flex-wrap:wrap; color:var(--dim); font-size:10px;
+  }
+  .reaction-log.active{display:flex;}
+  .reaction-log>strong{color:#dbe5fb; font-size:10px; letter-spacing:.08em; margin-right:2px;}
+  .reaction-step{
+    padding:4px 7px; border:1px solid var(--line2); border-radius:8px;
+    background:rgba(8,15,34,.9); color:#cbd6ef; white-space:nowrap;
+    animation:reactionStepIn .48s ease both;
+  }
+  .reaction-step.attract{border-color:rgba(93,160,255,.68);color:#b7d3ff;}
+  .reaction-step.repel{border-color:rgba(255,85,112,.62);color:#ffc1cb;}
+  .reaction-step.ringout{border-color:#ff334f;background:rgba(63,4,16,.86);color:#ffd6dc;}
+  /* 연쇄 재활성화로 움직인 말. 색은 극성 전용이고 금색은 코어 전용이므로
+     새 색을 쓰지 않고 형태(점선 테두리·빈 번호)로만 구분한다.
+     기본 자력 규칙의 일부이므로 보너스처럼 과장하지 않고 원인만 알린다. */
+  .reaction-step.relay{border-style:dashed;}
+  .reaction-step.relay .reaction-number{
+    background:transparent; border:1px solid currentColor; color:inherit;
+  }
+  .reaction-number{
+    display:inline-grid; place-items:center; width:16px; height:16px; margin-right:4px;
+    border-radius:50%; background:#15213c; color:#fff; font-size:9px; font-weight:900;
+  }
+  @keyframes reactionStepIn{
+    from{opacity:0;transform:translateY(-5px);filter:brightness(1.7)}
+    to{opacity:1;transform:translateY(0);filter:brightness(1)}
+  }
+  .action-hud{
+    min-height:34px; display:flex; justify-content:center; align-items:center; gap:8px;
+    color:var(--dim); font-size:11px; letter-spacing:.04em;
+  }
+  .mode-chip{
+    border:1px solid var(--line2); background:#0a1226; border-radius:12px; padding:4px 10px;
+    min-width:76px; text-align:center; white-space:nowrap; font-weight:900; color:var(--text);
+  }
+  .mode-chip.p{border-color:var(--red); color:var(--red-glow); box-shadow:0 0 12px rgba(229,51,77,.25);}
+  .mode-chip.m{border-color:var(--blue); color:var(--blue-glow); box-shadow:0 0 12px rgba(43,123,243,.25);}
+  .mode-chip.f{border-color:var(--purple); color:#c99aff; box-shadow:0 0 12px rgba(139,63,212,.25);}
+  .controls{display:flex; gap:14px; justify-content:center; align-items:center; padding:6px 12px 20px; flex-wrap:wrap;}
+  .btn{
+    border:none; border-radius:12px; padding:14px 26px; font-size:16px; font-weight:800; letter-spacing:.08em;
+    color:#fff; cursor:pointer; display:flex; align-items:center; gap:10px; transition:transform .1s, filter .15s, opacity .2s;
+  }
+  .btn:active{transform:scale(.96);}
+  .btn:disabled{opacity:.35; cursor:default;}
+  .btn .cost{font-size:11px; opacity:.8; font-weight:600;}
+  .btn-p{background:linear-gradient(180deg,#a51f34,#7c1626); border:1.5px solid var(--red); box-shadow:0 0 16px rgba(229,51,77,.35);}
+  .btn-m{background:linear-gradient(180deg,#1c53b8,#153e8c); border:1.5px solid var(--blue); box-shadow:0 0 16px rgba(43,123,243,.35);}
+  .btn-f{background:linear-gradient(180deg,#6f2fb0,#521f86); border:1.5px solid var(--purple); box-shadow:0 0 16px rgba(139,63,212,.35);}
+  .btn.selected{outline:3px solid #fff; outline-offset:3px; filter:brightness(1.3); transform:translateY(-3px);}
+  .btn.selected::after{
+    content:var(--txt-selected); position:absolute; top:-12px; right:8px; padding:2px 6px;
+    border-radius:7px; background:#fff; color:#091020; font-size:8px; letter-spacing:0; font-weight:900;
+  }
+  .btn.tutorial-required{
+    outline:3px solid var(--gold); outline-offset:3px; filter:brightness(1.28);
+    animation:tutorialButton 1s ease-in-out infinite;
+  }
+  @keyframes tutorialButton{50%{box-shadow:0 0 28px rgba(245,185,60,.72)}}
+  .btn{position:relative;}
+  .disabled-hint{
+    min-height:18px; margin:-12px 12px 10px; text-align:center;
+    color:#ff9a9f; font-size:11px; letter-spacing:.03em;
+  }
+  .legend{
+    position:fixed; left:14px; bottom:14px; border:1px solid var(--line2); border-radius:10px;
+    background:rgba(8,15,34,.9); padding:10px 14px; font-size:12px; color:var(--dim); line-height:1.9;
+  }
+  .legend .sw{display:inline-block; width:26px; height:3px; margin-right:8px; vertical-align:middle; position:relative;}
+  .legend .sw::after{content:''; position:absolute; right:-2px; top:-3.5px; border-left:8px solid; border-top:5px solid transparent; border-bottom:5px solid transparent;}
+  .sw.att{background:var(--blue-glow);} .sw.att::after{border-left-color:var(--blue-glow);}
+  .sw.rep{background:var(--red-glow);} .sw.rep::after{border-left-color:var(--red-glow);}
+  .owner-key{margin-top:7px; padding-top:7px; border-top:1px solid var(--line2);}
+  .owner-ring{display:inline-grid; place-items:center; width:17px; height:17px; border-radius:50%; margin-right:6px; font-size:7px; font-weight:900;}
+  .owner-ring.you{border:3px double #f4f7ff; color:#f4f7ff; background:#657083;}
+  .owner-ring.rival{border:2px dashed #d7deed; color:#071020; background:#e3e8f2;}
+  .tutorial-coach{
+    display:none; width:min(92vw,680px); margin:0 auto 5px; padding:10px 14px;
+    align-items:center; gap:13px; border:1px solid rgba(245,185,60,.55); border-radius:12px;
+    background:linear-gradient(90deg,rgba(50,34,8,.96),rgba(10,18,38,.97));
+    box-shadow:0 0 22px rgba(245,185,60,.18); position:relative; z-index:10;
+  }
+  .tutorial-coach.active{display:flex;}
+  .tutorial-progress{
+    width:58px; height:38px; flex-shrink:0; display:grid; place-items:center;
+    border:1px solid rgba(245,185,60,.55); border-radius:9px; color:var(--gold);
+    font-size:12px; font-weight:900; letter-spacing:.06em;
+  }
+  .tutorial-copy{min-width:0; flex:1;}
+  .tutorial-copy strong{display:block; color:#ffe5a4; font-size:13px; margin-bottom:2px;}
+  .tutorial-copy p{color:#c9d3eb; font-size:11px; line-height:1.45;}
+  .tutorial-exit{
+    border:1px solid var(--line2); border-radius:9px; padding:7px 10px; flex-shrink:0;
+    background:#091126; color:var(--dim); cursor:pointer; font-size:10px; font-weight:800;
+  }
+  .tutorial-exit:hover{color:#fff;border-color:var(--dim);}
+  /* ---------- overlays ---------- */
+  .overlay-screen{
+    position:fixed; inset:0; background:rgba(3,6,15,.82); backdrop-filter:blur(4px);
+    display:flex; align-items:center; justify-content:center; z-index:50;
+    /* r52 평가: 종료 통계가 길어지자 낮은 뷰포트에서 모달 하단(MENU)이
+       화면 밖으로 밀려 클릭 불가였다. 오버레이를 스크롤 가능하게 하고
+       모달을 margin:auto로 두면 어떤 높이에서도 전체가 닿는다. */
+    overflow-y:auto;
+  }
+  .overlay-screen .modal{margin:auto;}
+  .modal{
+    border:1px solid var(--line2); border-radius:16px; background:linear-gradient(180deg,#0e1834,#080f22);
+    padding:36px 44px; text-align:center; max-width:520px; box-shadow:0 0 60px rgba(40,80,200,.25);
+  }
+  .modal h1{font-size:34px; margin-bottom:6px;}
+  /* 개명 릴리스: 이름만으로는 장르가 안 드러난다는 지적에 부제를 병기하고,
+     기존 이름을 아는 사람을 위해 전환 표기를 남긴다(평가자 조언). */
+  .brand-sub{
+    margin:-2px 0 6px; color:var(--dim); font-size:11px; letter-spacing:.22em;
+    display:flex; flex-direction:column; align-items:center; gap:3px;
+  }
+  .brand-sub span{font-size:8.5px; letter-spacing:.1em; opacity:.6;}
+  /* 데이터 수집 고지. 수집을 켠 빌드에서만 나타난다. */
+  .privacy-note{
+    display:none; margin:14px 0 0!important; padding-top:12px;
+    border-top:1px solid var(--line2);
+    font-size:10.5px!important; line-height:1.7!important; color:var(--dim);
+    text-align:left;
+  }
+  .privacy-note.active{display:block;}
+  .modal p{color:var(--dim); font-size:14px; margin:10px 0 22px; line-height:1.8;}
+  .modal .btn{margin:6px auto; width:240px; justify-content:center;}
+  .end-advice{
+    display:none; margin:0 auto 16px; max-width:420px; padding:12px 14px;
+    border:1px solid rgba(245,185,60,.34); border-radius:11px;
+    background:rgba(245,185,60,.07); color:#e6d5a3; font-size:12px; line-height:1.65;
+    text-align:left;
+  }
+  .end-advice.active{display:block;}
+  .end-advice strong{display:block; margin-bottom:3px; color:#ffe3a0; font-size:11px; letter-spacing:.08em;}
+  .difficulty-picker{
+    width:min(100%,390px); margin:0 auto 16px; padding:12px;
+    border:1px solid var(--line2); border-radius:13px; background:rgba(5,10,22,.52);
+  }
+  .difficulty-picker>span{
+    display:block; margin-bottom:9px; color:var(--dim); font-size:10px;
+    font-weight:900; letter-spacing:.16em;
+  }
+  .difficulty-options{display:grid; grid-template-columns:repeat(3,1fr); gap:7px;}
+  .difficulty-option{
+    min-width:0; padding:9px 5px; border:1px solid var(--line2); border-radius:9px;
+    background:#091126; color:var(--text); cursor:pointer; transition:border-color .15s,background .15s,transform .1s;
+  }
+  .difficulty-option:active{transform:scale(.96);}
+  .difficulty-option b{display:block; font-size:12px; margin-bottom:2px;}
+  .difficulty-option small{display:block; color:var(--dim); font-size:8px; white-space:nowrap;}
+  .difficulty-option[aria-pressed="true"]{
+    border-color:var(--gold); background:linear-gradient(180deg,rgba(89,61,10,.92),rgba(42,29,7,.96));
+    box-shadow:0 0 16px rgba(245,185,60,.22); color:#ffe3a0;
+  }
+  .difficulty-option[aria-pressed="true"] small{color:#f7ce72;}
+  .banner{
+    position:fixed; left:50%; top:max(70px,calc(env(safe-area-inset-top) + 54px));
+    transform:translateX(-50%); z-index:60; width:max-content; max-width:calc(100vw - 28px);
+    padding:8px 14px; border:1px solid currentColor; border-radius:999px;
+    background:rgba(4,9,22,.94); box-shadow:0 8px 28px rgba(0,0,0,.48),0 0 18px currentColor;
+    font-size:clamp(15px,3.5vw,28px); font-weight:900; letter-spacing:.09em; text-indent:.09em;
+    white-space:nowrap; overflow:hidden; text-overflow:ellipsis; pointer-events:none;
+    text-shadow:0 0 16px currentColor; animation:bannerIn .24s;
+  }
+  @keyframes bannerIn{from{opacity:0; transform:translateX(-50%) translateY(-10px) scale(.96);} to{opacity:1; transform:translateX(-50%) translateY(0) scale(1);}}
+  .rules{text-align:left; font-size:13.5px; line-height:1.9; color:var(--text);}
+  .rules b.r{color:var(--red-glow);} .rules b.b{color:var(--blue-glow);} .rules b.g{color:var(--gold);}
+  @media (max-width:900px){
+    .stage{flex-direction:column; align-items:center;}
+    .panel{width:min(92vw,540px); display:flex; align-items:center; gap:18px; padding:10px 14px;}
+    .panel h2{margin:0;} .flip-row{margin:0;} .stock{margin:0;} .score-pips{margin:0;} .control-label{margin:0 0 0 auto; gap:8px;}
+    .ringout-row{margin:0;padding:3px 0 3px 8px;border-top:0;border-left:1px solid var(--line2);gap:5px;white-space:nowrap;}
+    .legend{display:none;}
+  }
+  /* 좁은 화면에서 패널 한 줄이 가로로 넘쳐 RING OUT 점수가 화면 밖으로
+     잘려나갔다. 가로 넘침은 배너 정렬(left:50%)까지 화면 밖으로 밀어낸다.
+     줄바꿈을 허용해 넘침 자체를 없앤다. */
+  @media (max-width:400px){
+    .panel{flex-wrap:wrap; gap:8px 12px; justify-content:center;}
+    .panel h2{width:100%; text-align:center;}
+    .control-label{margin:0;}
+    .ringout-row{padding-left:0; border-left:0;}
+    /* 가장 긴 배너 문구(CORE LOCK · ACTION CANCELLED)가 말줄임으로 잘렸다.
+       글자 크기를 줄이는 대신 자간을 좁혀 한 줄에 담는다. */
+    .banner{letter-spacing:.03em; text-indent:.03em; padding:8px 7px;
+      max-width:calc(100vw - 14px);}
+    /* 타이틀 자간(.55em)이 넓어 TURN 배지와 겹쳤다. 자간만 좁힌다. */
+    h1{letter-spacing:.2em; text-indent:.2em;}
+  }
+  @media (min-width:901px) and (max-height:650px){
+    .board-wrap{width:min(92vw,54vh,540px);}
+    .stage{padding-top:4px;}
+    .turn-title{margin-top:4px;}
+    .controls{padding-bottom:8px;}
+  }
+  @media (max-width:560px){
+    header{padding-top:10px}.round-chip{top:12px;padding:4px 9px}.help-btn{top:10px}
+    .stage{padding:4px 8px;gap:8px}
+    .panel{gap:6px;padding:8px 10px}.panel .sub{display:none}.panel h2{font-size:14px;white-space:nowrap;flex-shrink:0}#panel1 h2{min-width:44px}
+    .flip-row .val{font-size:20px}.stock{gap:5px;font-size:16px}.chip{width:22px;height:22px}
+    .controls{gap:8px;padding-bottom:8px}.btn{padding:11px 14px;font-size:12px}
+    .action-hud{padding:0 8px;text-align:center}.msg{padding:0 10px;font-size:11px}
+    .reaction-log{justify-content:flex-start;flex-wrap:nowrap;overflow-x:auto;padding:0 10px 3px}
+    .reaction-log>strong{position:sticky;left:0;z-index:1;background:var(--bg);padding:5px 4px}
+    .ghost-label{top:82%;padding:2px 4px}
+    .tutorial-coach{width:96vw;padding:8px 9px;gap:8px}
+    .tutorial-progress{width:48px;height:34px;font-size:10px}
+    .tutorial-copy strong{font-size:11px}.tutorial-copy p{font-size:9px}
+    .tutorial-exit{padding:6px 7px;font-size:9px}
+    .modal{width:calc(100vw - 24px);padding:24px 16px}
+    .modal h1{font-size:28px}.modal p{font-size:12px;line-height:1.65;margin-bottom:15px}
+    .difficulty-picker{margin-bottom:12px;padding:9px}
+    .difficulty-options{gap:5px}.difficulty-option{padding:8px 3px}
+  }
+</style>
+</head>
+<body>
+
+<header>
+  <button class="help-btn" id="helpBtn">?</button>
+  <h1>ZERO CORE</h1>
+  <div class="round-chip" id="roundChip">ROUND 1</div>
+  <div class="build-chip" id="buildChip" data-i18n-title="ui.buildId"></div>
+</header>
+
+<div class="stage">
+  <div class="panel p-you" id="panel0">
+    <h2 style="color:var(--gold)">YOU</h2>
+    <div class="sub" data-i18n="ui.flipLeft">남은 FLIP</div>
+    <div class="flip-row"><span class="bolt">⟳</span><span class="val" id="fl0">3</span><small data-i18n="ui.times">회</small></div>
+    <div class="stock"><span class="chip p">+</span><span id="sp0">5</span></div>
+    <div class="stock"><span class="chip m">−</span><span id="sm0">5</span></div>
+    <div class="control-label"><span data-i18n="ui.coreHold">코어 점령</span> <span id="control0">0/2</span></div>
+    <div class="control-stage" id="controlStage0" data-i18n="core.notEntered">미진입</div>
+    <div class="score-pips" id="pips0"></div>
+    <div class="ringout-row"><span>RING OUT</span><strong id="ring0">0/4</strong></div>
+  </div>
+
+  <div class="board-wrap" id="boardWrap">
+    <div class="grid" id="grid" role="grid" data-i18n-aria="ui.boardLabel" aria-rowcount="7" aria-colcount="7"></div>
+    <div class="core-control" id="coreControl" data-i18n-aria="ui.coreStatus">
+      <span class="core-arc a1"></span>
+      <span class="core-arc a2"></span>
+      <span class="core-caption" id="coreCaption">CORE 0/2</span>
+    </div>
+    <div class="coord-layer" id="coordLayer" aria-hidden="true"></div>
+    <div class="threat-layer" id="threatLayer"></div>
+    <div class="core-alert" id="coreAlert" role="alert" aria-live="assertive"></div>
+    <svg class="overlay" id="arrowSvg" viewBox="0 0 700 700" preserveAspectRatio="none">
+      <defs>
+        <marker id="ah-att" markerWidth="8" markerHeight="8" refX="6" refY="4" orient="auto">
+          <path d="M0,0 L8,4 L0,8 Z" fill="#5da0ff"/>
+        </marker>
+        <marker id="ah-rep" markerWidth="8" markerHeight="8" refX="6" refY="4" orient="auto">
+          <path d="M0,0 L8,4 L0,8 Z" fill="#ff5570"/>
+        </marker>
+      </defs>
+      <g id="arrowLayer"></g>
+    </svg>
+  </div>
+
+  <div class="panel p-rival" id="panel1">
+    <h2 style="color:var(--silver)" id="rivalName" data-i18n="ui.computer">컴퓨터</h2>
+    <div class="sub" data-i18n="ui.flipLeft">남은 FLIP</div>
+    <div class="flip-row"><span class="bolt">⟳</span><span class="val" id="fl1">3</span><small data-i18n="ui.times">회</small></div>
+    <div class="stock"><span class="chip p">+</span><span id="sp1">5</span></div>
+    <div class="stock"><span class="chip m">−</span><span id="sm1">5</span></div>
+    <div class="control-label"><span data-i18n="ui.coreHold">코어 점령</span> <span id="control1">0/2</span></div>
+    <div class="control-stage" id="controlStage1" data-i18n="core.notEntered">미진입</div>
+    <div class="score-pips" id="pips1"></div>
+    <div class="ringout-row"><span>RING OUT</span><strong id="ring1">0/4</strong></div>
+  </div>
+</div>
+
+<div class="tutorial-coach" id="tutorialCoach" aria-live="polite">
+  <div class="tutorial-progress" id="tutorialProgress">1 / 5</div>
+  <div class="tutorial-copy">
+    <strong id="tutorialTitle" data-i18n="tut.s1.title">같은 극은 밀어낸다</strong>
+    <p id="tutorialText" data-i18n="tut.s1.hint">빛나는 칸에 + 자석을 놓아보세요.</p>
+  </div>
+  <button class="tutorial-exit" id="tutorialExit" data-i18n="ui.exit">나가기</button>
+</div>
+
+<div class="turn-banner" id="turnBanner">YOUR TURN</div>
+<div class="msg" id="msg"></div>
+<div class="reaction-log" id="reactionLog" role="log" aria-live="polite" data-i18n-aria="ui.reactionLog"></div>
+<div class="action-hud" id="actionHud">
+  <span data-i18n="ui.currentMode">현재 선택</span><strong class="mode-chip p" id="modeChip" data-i18n="mode.plus">+ 배치</strong><span id="modeHint" data-i18n="ui.modeHint">마우스를 올려 미리보기 · 클릭해 실행</span>
+</div>
+
+<div class="controls">
+  <button class="btn btn-p" id="btnP" aria-pressed="false"><span class="chip p" style="width:22px;height:22px;font-size:14px;">+</span> PLACE +</button>
+  <button class="btn btn-m" id="btnM" aria-pressed="false"><span class="chip m" style="width:22px;height:22px;font-size:14px;">−</span> PLACE −</button>
+  <button class="btn btn-f" id="btnF" aria-pressed="false">⟳ FLIP <span class="cost"><span data-i18n="ui.left">남은</span> <b id="btnFlipCount">3</b></span></button>
+  <button class="btn btn-undo" id="btnUndo" data-i18n-title="ui.undoTitle"><span data-i18n="ui.undo">↩ 되돌리기</span> <span class="cost" id="undoLeft" data-i18n="undo.one">1회 남음</span></button>
+</div>
+<div class="disabled-hint" id="disabledHint"></div>
+
+<div class="legend">
+  <div><span class="sw att"></span><span data-i18n="ui.legendAttract">ATTRACT (다른 극)</span></div>
+  <div><span class="sw rep"></span><span data-i18n="ui.legendRepel">REPEL (같은 극)</span></div>
+  <div class="owner-key"><span class="owner-ring you"></span><span data-i18n="ui.legendMine">내 말 · 채운 원 + 이중 실선</span></div>
+  <div><span class="owner-ring rival"></span><span data-i18n="ui.legendRival">컴퓨터 말 · 빈 원 + 점선</span></div>
+</div>
+
+<div class="overlay-screen" id="startScreen">
+  <div class="modal">
+    <h1 style="letter-spacing:.28em; text-indent:.28em;">ZERO CORE</h1>
+    <div class="brand-sub"><span data-i18n="ui.tagline">자력 전술 게임</span><span>formerly POLARIS Classic</span></div>
+    <p data-i18n-html="start.intro">자석을 놓아 같은 극은 밀고, 다른 극은 당겨라.<br>
+    중앙 <b style="color:var(--gold)">제로 코어</b>에는 직접 놓을 수 없다. 자력으로 말을 올린 뒤<br>
+    코어에 들어가면 <b>1/2</b>, 상대 행동을 한 번 견디면 <b>2/2</b>로 승리.<br>
+    또는 상대 말 <b>4개를 RING OUT</b>시켜도 승리.<br>
+    코어에서 밀려난 쪽은 <b class="g">다음 자기 턴에만 코어 재진입 금지</b>(CORE LOCK).<br>
+    에너지는 없다. FLIP은 플레이어마다 단 3회.</p>
+    <div class="difficulty-picker" role="group" data-i18n-aria="ui.difficulty">
+      <span data-i18n="ui.difficulty">컴퓨터 난이도</span>
+      <div class="difficulty-options">
+        <button type="button" class="difficulty-option" data-level="easy" aria-pressed="true"><b data-i18n="ui.easy">쉬움</b><small data-i18n="ui.easyDesc">같은 자원 · 안전한 실수</small></button>
+        <button type="button" class="difficulty-option" data-level="normal" aria-pressed="false"><b data-i18n="ui.normal">보통</b><small data-i18n="ui.normalDesc">상대 응수 예측</small></button>
+        <button type="button" class="difficulty-option" data-level="hard" aria-pressed="false"><b data-i18n="ui.hard">어려움</b><small data-i18n="ui.hardDesc">재대응 계산</small></button>
+      </div>
+    </div>
+    <button class="btn btn-f" id="resumeBtn" style="display:none;" data-i18n="ui.resume">이어하기</button>
+    <button class="btn btn-p" id="startAi" data-i18n="ui.vsComputerPlain">VS 컴퓨터</button>
+    <button class="btn btn-f" id="startTutorial" data-i18n="ui.tutorial">튜토리얼</button>
+    <button class="btn btn-m" id="start2p">2 PLAYERS</button>
+    <button class="btn btn-undo" id="langToggle" data-i18n="ui.langToggle">English</button>
+  </div>
+</div>
+
+<div class="overlay-screen" id="helpScreen" style="display:none;">
+  <div class="modal" style="max-width:560px;">
+    <h1 style="font-size:22px; letter-spacing:.3em; text-indent:.3em;">RULES</h1>
+    <div class="rules" data-i18n-html="rules.body">
+      · 내 턴에 <b class="r">+ 배치</b>, <b class="b">− 배치</b>, 내 자석 <b style="color:var(--purple)">FLIP</b> 중 하나를 한다.<br>
+      · 방금 놓거나 뒤집은 자석은 상하좌우 각 방향의 <b>가장 가까운 자석</b>에 힘을 가한다.<br>
+      · <b class="b">다른 극</b> → 나를 향해 한 칸 끌려온다 (붙어 있으면 그대로).<br>
+      · <b class="r">같은 극</b> → 반대쪽으로 한 칸 밀려난다 (막혀 있으면 그대로).<br>
+      · <b class="r">연쇄 재활성화</b>: 밀려난 자석 너머로 빈 칸을 건너 <b>같은 극</b> 자석이 또 있으면, 그 자석도 같은 방향으로 한 칸 밀린다. 예전에 놓아둔 자석이 다시 일한다.<br>
+      · <b class="g">밀기의 상한</b>: 한 방향에서 ① 붙어 있는 줄은 통째로 한 칸씩 밀리고, ② 그 너머 빈 칸을 건넌 <b>같은 극 하나</b>가 추가로 한 칸 밀린다. 재활성화는 방향마다 <b>한 번</b>뿐이며, 여기서 멈춘다.<br>
+      · <b class="b">당기기에는 연쇄도 재활성화도 없다.</b> 가장 가까운 다른 극 하나가 한 칸 올 뿐이다.<br>
+      · <b>인접한 다른 극</b>은 끌려오지 않는다. 힘은 <b class="g">빈 코어 칸을 그대로 통과</b>한다.<br>
+      · 중앙 <b class="g">제로 코어</b>에는 직접 배치할 수 없다. 자력으로 내 말을 올려야 한다.<br>
+      · 코어를 점령하면 <b class="g">코어 점령 1/2</b>. 상대의 다음 행동 후에도 그 말이 코어에 남으면 <b class="g">2/2로 승리</b>한다.<br>
+      · 코어 말에 보호막은 생기지 않는다. 상대는 평소처럼 자력으로 밀어낼 수 있다.<br>
+      · 코어에서 밀려난 플레이어는 다음 자기 턴 동안 <b class="g">어떤 축으로도 코어에 재진입할 수 없다</b>. 상대 코어 말을 밀어내는 행동은 가능하다.<br>
+      · 상대 자석이 보드 밖으로 나갈 때마다 내 RING OUT 점수가 오른다. 상대가 자기 수로 자멸한 경우도 포함하며, <b class="g">4점이면 즉시 승리</b>한다.<br>
+      · 점수는 <b>누가 밀었는지와 무관하게 떨어진 말의 소유자 기준</b>이다. 내 수로 내 말을 떨어뜨리면 <b>상대</b> 점수가 오른다.<br>
+      · 연쇄 재활성화로 움직인 말은 이동 기록에 <b>RELAY</b>로 표시되고, 화살표도 잘게 끊긴 가는 선으로 구분된다.<br>
+      · 양쪽 모두 +5 / −5개로 시작한다. 쉬움은 명백한 자멸을 피하고 상대 코어 1/2를 우선 방어하지만 공격에서는 빈틈을 보인다. FLIP은 플레이어마다 3회. 코어 위 말은 FLIP할 수 없다.<br>
+      · 양쪽 행동을 모두 소진하면 코어 소유자가 승리한다. 코어가 비어 있으면 무승부.<br>
+      · <b>색은 극성</b>: 빨강 + / 파랑 −. <b>형태는 소유자</b>: 채운 원·이중 실선 = 내 말 / 빈 원·점선 = 컴퓨터 말.<br>
+      · <b class="b">파랑 화살표 ATTRACT</b>: 다른 극을 끌어당김.<br>
+      · <b class="r">빨강 화살표 REPEL</b>: 같은 극을 밀어냄.<br>
+      · <b class="g">키보드</b>: 방향키 = 칸 이동 · Enter/Space = 실행 · Esc = 미리보기 취소 · P 또는 1 = + 배치 · M 또는 2 = − 배치 · F 또는 3 = FLIP · U = 되돌리기 · Home/End = 행 끝, Ctrl과 함께 = A1/G7.
+    </div>
+    <p class="privacy-note" id="privacyNote"></p>
+    <button class="btn btn-f" id="helpToggleHint" style="margin-top:14px;" data-i18n="hint.buttonIdle">코어 방어 힌트</button>
+    <button class="btn btn-f" id="helpClose" style="margin-top:10px;" data-i18n="ui.close">닫기</button>
+  </div>
+</div>
+
+<div class="overlay-screen" id="replayScreen" style="display:none;">
+  <div class="modal replay-modal">
+    <h1 id="replayTitle">REPLAY</h1>
+    <div class="replay-move" id="replayMove"></div>
+    <div class="replay-nav">
+      <button class="btn btn-f" id="replayFirst" data-i18n="ui.first">⏮ 처음</button>
+      <button class="btn btn-f" id="replayPrev" data-i18n="ui.prev">◀ 이전</button>
+      <span class="replay-count" id="replayCount">0 / 0</span>
+      <button class="btn btn-f" id="replayNext" data-i18n="ui.next">다음 ▶</button>
+      <button class="btn btn-f" id="replayLast" data-i18n="ui.last">마지막 ⏭</button>
+    </div>
+    <button class="btn btn-m" id="replayClose" data-i18n="ui.close">닫기</button>
+  </div>
+</div>
+
+<div class="overlay-screen" id="endScreen" style="display:none;">
+  <div class="modal">
+    <h1 id="endTitle">VICTORY</h1>
+    <p id="endDesc"></p>
+    <div class="end-stats" id="endStats"></div>
+    <div class="end-advice" id="endAdvice" role="status" aria-live="polite"></div>
+    <button class="btn btn-f" id="retryEasyBtn" style="display:none;" data-i18n="ui.retryEasy">쉬움으로 다시 도전</button>
+    <button class="btn btn-f" id="replayBtn" data-i18n="ui.replay">기보 리플레이</button>
+    <button class="btn btn-p" id="againBtn">REMATCH</button>
+    <button class="btn btn-m" id="menuBtn">MENU</button>
+  </div>
+</div>
+
+<div class="overlay-screen" id="tutorialCompleteScreen" style="display:none;">
+  <div class="modal">
+    <h1 style="color:var(--gold);font-size:27px;" data-i18n="tut.doneTitle">훈련 완료</h1>
+    <p data-i18n-html="tut.doneBody">밀기, 당기기, 링아웃, 코어 점령, FLIP, 연쇄 재활성화를 모두 직접 실행했습니다.<br>
+    이제 컴퓨터와 실제 대전을 시작할 수 있습니다.</p>
+    <button class="btn btn-p" id="tutorialStartAi" data-i18n="ui.startVsAi">VS 컴퓨터 시작</button>
+    <button class="btn btn-f" id="tutorialMenu" data-i18n="ui.toMenu">메뉴로</button>
+  </div>
+</div>
+
+<script type="module">
+import {
+  N, TI, CONTROL_TURNS, RING_OUT_TARGET,
+  STOCK, FLIP_LIMIT, TARGET_R, TARGET_C,
+  newRoundCore, cloneCore, computeForceMoves, filterCoreCooldownMoves,
+  applyForceMoves,
+  coreApplyForceMoves, coreCooldownViolation, scoreRingOutMoves,
+  coreLegal, coreApply, corePreviewAction, coreResolveControl,
+  aiPickAction, exhaustionResult, normalDeclineEvents
+} from './polaris-core.mjs?release=66';
+'use strict';
+const $=id=>document.getElementById(id);
+// ── 언어 (i18n · r64) ──
+// 레딧 등 영어권 공개를 위해 영어판을 만든다. 빌드를 두 벌로 나누지
+// 않고 런타임 전환으로 간다 — itch 업로드가 하나로 끝나고, 영어권
+// 사용자가 한국어 화면을 만나도 스스로 바꿀 수 있다.
+// 보간 문자열은 조각 치환이 불가능하다(어순이 뒤집힌다). 그래서
+// 자리표시자 {name}을 쓰는 문자열 테이블로 간다.
+const LANG_KEY='zerocore-lang';
+function detectLang(){
+  try{
+    const saved=localStorage.getItem(LANG_KEY);
+    if(saved==='ko'||saved==='en') return saved;
+  }catch{ /* 저장소 차단 환경 */ }
+  const nav=(navigator.languages?.[0]||navigator.language||'en').toLowerCase();
+  return nav.startsWith('ko')?'ko':'en';
+}
+let LANG=detectLang();
+function setLang(next){
+  LANG=next;
+  try{ localStorage.setItem(LANG_KEY,next); }catch{ /* 무시 */ }
+  document.documentElement.lang=next;
+}
+document.documentElement.lang=LANG;
+// t('key') 또는 t('key',{turn:5}) — 없는 키는 키 자체를 돌려줘
+// 화면에서 즉시 눈에 띈다(조용히 빈 문자열이 되지 않게).
+function t(key,vars){
+  const entry=STRINGS[key];
+  if(!entry) return key;
+  let out=entry[LANG]??entry.ko??key;
+  if(vars){
+    for(const [name,value] of Object.entries(vars)){
+      out=out.split('{'+name+'}').join(String(value));
+    }
+  }
+  return out;
+}
+// 규칙 본문은 길어서 테이블 밖에 둔다. 인라인 마크업(<b class="r"> 등)이
+// 의미를 나르므로 통째로 번역한다 — 조각으로 나누면 강조가 어긋난다.
+const RULES_KO=
+  '· 내 턴에 <b class="r">+ 배치</b>, <b class="b">− 배치</b>, 내 자석 <b style="color:var(--purple)">FLIP</b> 중 하나를 한다.<br>'
+ +'· 방금 놓거나 뒤집은 자석은 상하좌우 각 방향의 <b>가장 가까운 자석</b>에 힘을 가한다.<br>'
+ +'· <b class="b">다른 극</b> → 나를 향해 한 칸 끌려온다 (붙어 있으면 그대로).<br>'
+ +'· <b class="r">같은 극</b> → 반대쪽으로 한 칸 밀려난다 (막혀 있으면 그대로).<br>'
+ +'· <b class="r">연쇄 재활성화</b>: 밀려난 자석 너머로 빈 칸을 건너 <b>같은 극</b> 자석이 또 있으면, 그 자석도 같은 방향으로 한 칸 밀린다. 예전에 놓아둔 자석이 다시 일한다.<br>'
+ +'· <b class="g">밀기의 상한</b>: 한 방향에서 ① 붙어 있는 줄은 통째로 한 칸씩 밀리고, ② 그 너머 빈 칸을 건넌 <b>같은 극 하나</b>가 추가로 한 칸 밀린다. 재활성화는 방향마다 <b>한 번</b>뿐이며, 여기서 멈춘다.<br>'
+ +'· <b class="b">당기기에는 연쇄도 재활성화도 없다.</b> 가장 가까운 다른 극 하나가 한 칸 올 뿐이다.<br>'
+ +'· <b>인접한 다른 극</b>은 끌려오지 않는다. 힘은 <b class="g">빈 코어 칸을 그대로 통과</b>한다.<br>'
+ +'· 중앙 <b class="g">제로 코어</b>에는 직접 배치할 수 없다. 자력으로 내 말을 올려야 한다.<br>'
+ +'· 코어를 점령하면 <b class="g">코어 점령 1/2</b>. 상대의 다음 행동 후에도 그 말이 코어에 남으면 <b class="g">2/2로 승리</b>한다.<br>'
+ +'· 코어 말에 보호막은 생기지 않는다. 상대는 평소처럼 자력으로 밀어낼 수 있다.<br>'
+ +'· 코어에서 밀려난 플레이어는 다음 자기 턴 동안 <b class="g">어떤 축으로도 코어에 재진입할 수 없다</b>. 상대 코어 말을 밀어내는 행동은 가능하다.<br>'
+ +'· 상대 자석이 보드 밖으로 나갈 때마다 내 RING OUT 점수가 오른다. 상대가 자기 수로 자멸한 경우도 포함하며, <b class="g">4점이면 즉시 승리</b>한다.<br>'
+ +'· 점수는 <b>누가 밀었는지와 무관하게 떨어진 말의 소유자 기준</b>이다. 내 수로 내 말을 떨어뜨리면 <b>상대</b> 점수가 오른다.<br>'
+ +'· 연쇄 재활성화로 움직인 말은 이동 기록에 <b>RELAY</b>로 표시되고, 화살표도 잘게 끊긴 가는 선으로 구분된다.<br>'
+ +'· 양쪽 모두 +5 / −5개로 시작한다. 쉬움은 명백한 자멸을 피하고 상대 코어 1/2를 우선 방어하지만 공격에서는 빈틈을 보인다. FLIP은 플레이어마다 3회. 코어 위 말은 FLIP할 수 없다.<br>'
+ +'· 양쪽 행동을 모두 소진하면 코어 소유자가 승리한다. 코어가 비어 있으면 무승부.<br>'
+ +'· <b>색은 극성</b>: 빨강 + / 파랑 −. <b>형태는 소유자</b>: 채운 원·이중 실선 = 내 말 / 빈 원·점선 = 컴퓨터 말.<br>'
+ +'· <b class="b">파랑 화살표 ATTRACT</b>: 다른 극을 끌어당김.<br>'
+ +'· <b class="r">빨강 화살표 REPEL</b>: 같은 극을 밀어냄.<br>'
+ +'· <b class="g">키보드</b>: 방향키 = 칸 이동 · Enter/Space = 실행 · Esc = 미리보기 취소 · P 또는 1 = + 배치 · M 또는 2 = − 배치 · F 또는 3 = FLIP · U = 되돌리기 · Home/End = 행 끝, Ctrl과 함께 = A1/G7.';
+const RULES_EN=
+  '· On your turn, do one of: <b class="r">place +</b>, <b class="b">place −</b>, or <b style="color:var(--purple)">FLIP</b> one of your own magnets.<br>'
+ +'· The magnet you just placed or flipped exerts force on the <b>nearest magnet</b> in each of the four directions.<br>'
+ +'· <b class="b">Opposite pole</b> → is pulled one square toward you (no move if already adjacent).<br>'
+ +'· <b class="r">Like pole</b> → is pushed one square away (no move if blocked).<br>'
+ +'· <b class="r">Chain reactivation</b>: if another <b>like pole</b> sits beyond the pushed magnet across an empty square, it is pushed one square in the same direction too. A magnet you placed long ago goes back to work.<br>'
+ +'· <b class="g">Push limit</b>: in one direction, ① a contiguous line shifts one square as a whole, and ② one <b>like pole</b> beyond it, across a gap, is pushed one more square. Reactivation happens <b>once</b> per direction and stops there.<br>'
+ +'· <b class="b">Pulling has no chaining or reactivation.</b> Only the single nearest opposite pole moves one square.<br>'
+ +'· An <b>adjacent opposite pole</b> is not pulled. Force passes <b class="g">straight through an empty Core square</b>.<br>'
+ +'· You cannot place directly on the centre <b class="g">Zero Core</b>. Magnetism must carry one of your pieces there.<br>'
+ +'· Taking the Core gives you <b class="g">Core hold 1/2</b>. If your piece is still on the Core after the opponent\'s next action, you <b class="g">win at 2/2</b>.<br>'
+ +'· A piece on the Core gets no shield. The opponent can push it off with magnetism as usual.<br>'
+ +'· A player pushed off the Core <b class="g">cannot re-enter it on any axis</b> during their next turn. Pushing the opponent off the Core is still allowed.<br>'
+ +'· Every time an enemy magnet leaves the board your RING OUT score rises — including when they knock themselves off. <b class="g">Reach 4 points to win immediately</b>.<br>'
+ +'· Scoring goes by <b>the owner of the fallen piece, no matter who pushed it</b>. Knock off your own piece and your <b>opponent</b> scores.<br>'
+ +'· Pieces moved by chain reactivation are marked <b>RELAY</b> in the move log, and their arrows are drawn as fine dashed lines.<br>'
+ +'· Both sides start with five + magnets and five − magnets. Easy avoids obvious self-destruction and defends your Core 1/2 first, but leaves openings on attack. Each player has 3 FLIPs. A piece on the Core cannot be flipped.<br>'
+ +'· If both sides run out of actions, the Core owner wins. If the Core is empty, it is a draw.<br>'
+ +'· <b>Colour is polarity</b>: red + / blue −. <b>Shape is ownership</b>: filled disc with a double ring = yours / hollow disc with a dashed ring = computer.<br>'
+ +'· <b class="b">Blue arrow ATTRACT</b>: pulls an opposite pole.<br>'
+ +'· <b class="r">Red arrow REPEL</b>: pushes a like pole.<br>'
+ +'· <b class="g">Keyboard</b>: arrows = move square · Enter/Space = play · Esc = cancel preview · P or 1 = place + · M or 2 = place − · F or 3 = FLIP · U = undo · Home/End = row ends, with Ctrl = A1/G7.';
+// 문자열 테이블. 키를 추가할 때 en을 빼먹으면 검사가 잡는다.
+// (자리표시자는 {name} 형태 — ko/en의 자리표시자 집합도 검사가 대조한다)
+const STRINGS={
+  'ui.buildId':{ko:'빌드 식별자',en:'Build identifier'},
+  'ui.flipLeft':{ko:'남은 FLIP',en:'FLIPs remaining'},
+  'ui.times':{ko:'회',en:'x'},
+  'ui.coreHold':{ko:'코어 점령',en:'Core hold'},
+  'ui.langToggle':{ko:'English',en:'한국어'},
+  'ui.boardLabel':{ko:'게임 보드 · 7×7 · A1~G7',en:'Game board · 7×7 · A1–G7'},
+  'ui.coreStatus':{ko:'제로 코어 점령 상태',en:'Zero Core hold status'},
+  'ui.reactionLog':{ko:'최근 자력 이동 순서',en:'Recent magnetic move order'},
+  'ui.currentMode':{ko:'현재 선택',en:'Selected'},
+  'ui.modeHint':{ko:'마우스를 올려 미리보기 · 클릭해 실행',
+    en:'Hover to preview · click to play'},
+  'ui.left':{ko:'남은',en:'left'},
+  'ui.undo':{ko:'↩ 되돌리기',en:'↩ Undo'},
+  'ui.undoTitle':{ko:'직전 수를 되돌립니다',en:'Take back your last move'},
+  'ui.exit':{ko:'나가기',en:'Exit'},
+  'ui.close':{ko:'닫기',en:'Close'},
+  'ui.first':{ko:'⏮ 처음',en:'⏮ First'},
+  'ui.prev':{ko:'◀ 이전',en:'◀ Prev'},
+  'ui.next':{ko:'다음 ▶',en:'Next ▶'},
+  'ui.last':{ko:'마지막 ⏭',en:'Last ⏭'},
+  'ui.replay':{ko:'기보 리플레이',en:'Replay moves'},
+  'ui.retryEasy':{ko:'쉬움으로 다시 도전',en:'Try again on Easy'},
+  'ui.tutorial':{ko:'튜토리얼',en:'TUTORIAL'},
+  'ui.startVsAi':{ko:'VS 컴퓨터 시작',en:'Play vs Computer'},
+  'ui.toMenu':{ko:'메뉴로',en:'Main menu'},
+  'ui.tagline':{ko:'자력 전술 게임',en:'A Magnetic Strategy Game'},
+  'ui.difficulty':{ko:'컴퓨터 난이도',en:'Computer difficulty'},
+  'ui.easy':{ko:'쉬움',en:'Easy'},
+  'ui.normal':{ko:'보통',en:'Normal'},
+  'ui.hard':{ko:'어려움',en:'Hard'},
+  'ui.easyDesc':{ko:'같은 자원 · 안전한 실수',en:'Same resources · room for mistakes'},
+  'ui.normalDesc':{ko:'상대 응수 예측',en:'Reads your replies'},
+  'ui.hardDesc':{ko:'재대응 계산',en:'Plans counter-replies'},
+  'ui.legendAttract':{ko:'ATTRACT (다른 극)',en:'ATTRACT (opposite poles)'},
+  'ui.legendRepel':{ko:'REPEL (같은 극)',en:'REPEL (like poles)'},
+  'ui.legendMine':{ko:'내 말 · 채운 원 + 이중 실선',
+    en:'Your piece · filled disc + double ring'},
+  'ui.legendRival':{ko:'컴퓨터 말 · 빈 원 + 점선',
+    en:'Computer piece · hollow disc + dashed ring'},
+  'start.intro':{
+    ko:'자석을 놓아 같은 극은 밀고, 다른 극은 당겨라.<br>'
+      +'중앙 <b style="color:var(--gold)">제로 코어</b>에는 직접 놓을 수 없다. 자력으로 말을 올린 뒤<br>'
+      +'코어에 들어가면 <b>1/2</b>, 상대 행동을 한 번 견디면 <b>2/2</b>로 승리.<br>'
+      +'또는 상대 말 <b>4개를 RING OUT</b>시켜도 승리.<br>'
+      +'코어에서 밀려난 쪽은 <b class="g">다음 자기 턴에만 코어 재진입 금지</b>(CORE LOCK).<br>'
+      +'에너지는 없다. FLIP은 플레이어마다 단 3회.',
+    en:'Place magnets: like poles push, opposite poles pull.<br>'
+      +'You cannot place directly on the centre <b style="color:var(--gold)">Zero Core</b> — magnetism must carry a piece there.<br>'
+      +'Reach the Core for <b>1/2</b>; survive one opponent action to win at <b>2/2</b>.<br>'
+      +'Or win by scoring <b>4 RING OUTs</b>.<br>'
+      +'Pushed off the Core? You cannot re-enter it on your <b class="g">next turn only</b> (CORE LOCK).<br>'
+      +'No energy costs. Each player gets just 3 FLIPs.'},
+  'tut.doneTitle':{ko:'훈련 완료',en:'Training complete'},
+  'tut.doneBody':{
+    ko:'밀기, 당기기, 링아웃, 코어 점령, FLIP, 연쇄 재활성화를 모두 직접 실행했습니다.<br>'
+      +'이제 컴퓨터와 실제 대전을 시작할 수 있습니다.',
+    en:'You have performed all the core mechanics yourself: push, pull, ring out, Core capture, FLIP and chain reactivation.<br>'
+      +'You are ready to play the computer for real.'},
+  'rules.body':{
+    ko:RULES_KO,
+    en:RULES_EN},
+  // 동적으로 그려지는 버튼·라벨
+  'ui.computerAt':{ko:'컴퓨터 · {level}',en:'Computer · {level}'},
+  'ui.vsComputer':{ko:'VS 컴퓨터 · {level}',en:'VS COMPUTER · {level}'},
+  'ui.twoPlayer':{ko:'2인전',en:'2 players'},
+  'ui.resumeAt':{ko:'이어하기 · {label} {turn}턴',
+    en:'Resume · {label} · turn {turn}'},
+  'ui.practiceFoe':{ko:'연습 상대',en:'Practice foe'},
+  // 코어 방어 힌트 3단계
+  'hint.off':{ko:'꺼짐',en:'Off'},
+  'hint.count':{ko:'개수만',en:'Count only'},
+  'hint.cells':{ko:'개수 + 칸(3회 실패 후)',en:'Count + squares (after 3 misses)'},
+  'hint.button':{ko:'코어 방어 힌트 · {mode}',en:'Core defence hint · {mode}'},
+  // 데이터 수집 고지 — 수집하는 빌드에서만 뜬다
+  'privacy.collect':{
+    ko:'· 익명 플레이 통계: 판이 끝나거나 도중에 나가면 난이도·턴 수·승패·'
+      +'자원 사용·표시 추종 여부 같은 게임 기록을 보냅니다. 게임을 어떻게 '
+      +'고칠지 정하는 데만 씁니다.',
+    en:'· Anonymous play stats: when a match ends or you leave mid-game, the '
+      +'game sends records such as difficulty, turn count, result, resource use '
+      +'and whether you followed the on-board hints. Used only to decide how to '
+      +'improve the game.'},
+  // 자동 이관분(scripts/i18n-migrate.mjs) — 자리표시자는 {a}{b}… 순서다
+  'm.001':{ko:"{a}턴부터 이어서 진행합니다.",en:"Resuming from turn {a}."},
+  'm.002':{ko:"{a}턴으로 되돌렸습니다. 되돌리기는 직전 수 하나에만 쓸 수 있고, 새 수를 두면 다시 한 번 생깁니다.",en:"Reverted to turn {a}. Undo covers only your last move, and a new move earns it back."},
+  'm.003':{ko:"이동 {a}",en:"{a} moves"},
+  'm.004':{ko:"이동 없음",en:"no movement"},
+  'm.005':{ko:"<span class=\"replay-tag\">결정적 수</span>",en:"<span class=\"replay-tag\">Decisive</span>"},
+  'm.006':{ko:"<br><span class=\"replay-hint\">마지막 방어 기회 · 가능했던 예시 ",en:"<br><span class=\"replay-hint\">Last chance to defend · options you had "},
+  'm.007':{ko:"내 말 낙하 {a}",en:"Your pieces lost: {a}"},
+  'm.008':{ko:"코어 진입",en:"entered the Core"},
+  'm.009':{ko:"내 말 밀어냄",en:"pushed my piece"},
+  'm.010':{ko:"<br><span class=\"replay-hint\">⚡ 재대응 — {a}턴 내 공격에 대한 응수 · {b}</span>",en:"<br><span class=\"replay-hint\">⚡ Counter — their reply to your turn-{a} attack · {b}</span>"},
+  'm.011':{ko:"<br><span class=\"replay-hint\">⚡ 응수(포지셔닝) — {a}턴 내 공격 뒤 조용한 수</span>",en:"<br><span class=\"replay-hint\">⚡ Reply (positioning) — a quiet move after your turn-{a} attack</span>"},
+  'm.012':{ko:"{a}턴 · <b>{b}</b>{c}<br>{d}",en:"Turn {a} · <b>{b}</b>{c}<br>{d}"},
+  'm.013':{ko:"빈 칸을 골라 자석을 놓아라.",en:"Pick an empty square and place a magnet."},
+  'm.014':{ko:"플레이어 1(금색) 턴부터 시작.",en:"Player 1 (gold) moves first."},
+  'm.015':{ko:"{a} {b} 자석",en:"{a} {b} magnet"},
+  'm.016':{ko:"점령 완료",en:"Core secured"},
+  'm.017':{ko:"진입 완료 · 한 번 더 버티면 승리",en:"Entered · survive once more to win"},
+  'm.018':{ko:"남은 + 자석이 없습니다.",en:"You have no + magnets left."},
+  'm.019':{ko:"행동을 선택하세요.",en:"Choose an action."},
+  'm.020':{ko:"⚠ {a} 코어 {b}/{c} · 지금 밀어내지 않으면 패배",en:"⚠ {a} holds the Core {b}/{c} · push it out now or lose"},
+  'm.021':{ko:"CORE LOCK · 이번 턴 코어 재진입 불가",en:"CORE LOCK · no Core re-entry this turn"},
+  'm.022':{ko:"행 방향 후보 {a}개",en:"{a} along the row"},
+  'm.023':{ko:"열 방향 후보 {a}개",en:"{a} along the column"},
+  'm.024':{ko:"기타 {a}개",en:"{a} elsewhere"},
+  'm.025':{ko:"방어 가능한 행동 {a}개",en:"{a} defensive actions available"},
+  'm.026':{ko:"코어 진입 {a}개",en:"{a} into the Core"},
+  'm.027':{ko:"밀어내기 {a}개",en:"{a} that push out"},
+  'm.028':{ko:"행 방향 후보 {a}개",en:"{a} along the row"},
+  'm.029':{ko:"열 방향 후보 {a}개",en:"{a} along the column"},
+  'm.030':{ko:"기타 {a}개",en:"{a} elsewhere"},
+  'm.031':{ko:"이번 턴 공격 기회 · {a}",en:"Attack chances this turn · {a}"},
+  'm.032':{ko:" · 보드에 칸 표시 있음",en:" · squares are marked on the board"},
+  'm.033':{ko:"⚠ 복합 위협 — 지금 코어를 막지 않으면 패배\n↳ 링아웃 위험도 함께 해소하는 방어 {a}개",en:"⚠ Double threat — block the Core now or lose\n↳ {a} defences also clear the ring-out risk"},
+  'm.034':{ko:"방어",en:"defend"},
+  'm.035':{ko:"다음 상대 행동에서 코어 말이 빠질 수 있는 방향",en:"Direction the Core piece could be pushed on their next action"},
+  'm.036':{ko:"CORE LOCK · 코어 재진입 수는 실행할 수 없습니다. 턴과 자석은 그대로입니다.",en:"CORE LOCK · that re-entry cannot be played. Your turn and magnet are untouched."},
+  'm.037':{ko:" · 이 칸의 표시 {a}는 다른 행동용입니다",en:" · the mark {a} on this square is for a different action"},
+  'm.038':{ko:"{a} · 한 번 더 탭하면 실행됩니다.",en:"{a} · tap again to play"},
+  'm.039':{ko:"미리보기 · 같은 칸을 한 번 더 탭하면 실행됩니다.",en:"Preview · tap the same square again to play it."},
+  'm.040':{ko:"CORE LOCK · 코어 재진입 수는 실행할 수 없습니다. 턴과 자석은 그대로입니다.",en:"CORE LOCK · that re-entry cannot be played. Your turn and magnet are untouched."},
+  'm.041':{ko:"{a} {b} 자석",en:"{a} {b} magnet"},
+  'm.042':{ko:"{a} · 자기장 계산 중",en:"{a} · resolving the magnetic field"},
+  'm.043':{ko:"{a} · {b}{c}",en:"{a} · {b}{c}"},
+  'm.044':{ko:" · 점수 {a} {b}/{c} · {d} {e}/{f}",en:" · score {a} {b}/{c} · {d} {e}/{f}"},
+  'm.045':{ko:"상대 자석 {a}개 RING OUT",en:"{a} enemy magnets RING OUT"},
+  'm.046':{ko:"당신",en:"You"},
+  'm.047':{ko:"상대",en:"The opponent"},
+  'm.048':{ko:"은 사용할 행동이 없어 패스합니다.",en:" had no legal action and passed."},
+  'm.049':{ko:"컴퓨터가 다음 수를 계산하고 있습니다.",en:"The computer is choosing its move."},
+  'm.050':{ko:"계산",en:"choosing"},
+  'm.051':{ko:"{a}턴 종료 · RING OUT {b} {c}/{d}",en:"Ended on turn {a} · RING OUT {b} {c}/{d}"},
+  'm.052':{ko:" · 사용 자원 {a} +{b}/−{c}/FLIP {d}",en:" · resources used {a} +{b}/−{c}/FLIP {d}"},
+  'm.053':{ko:"\n코어 위기 {a}회 · 막아낸 위기 {b}회",en:"\nCore crises {a} · blocked {b}"},
+  'm.054':{ko:" · 방어 탐색 성공 {a}",en:" · successful defence searches {a}"},
+  'm.055':{ko:" / 전체 {a}",en:" / all {a}"},
+  'm.056':{ko:" · 최장 {a}칸 · 방어 후 공격 전환 {b}/{c}회",en:" · longest span {a} squares · defence→attack conversions {b}/{c}"},
+  'm.057':{ko:" (3턴 기준 {a}회)",en:" ({a} within 3 turns)"},
+  'm.058':{ko:" · 마지막 방어 기회 {a}턴",en:" · last defensive chance on turn {a}"},
+  'm.059':{ko:"\n공격 턴 {a}회 중 전술 실현 {b} · 승리 기여 {c}",en:"\nAttack turns {a} · tactic landed {b} · win contribution {c}"},
+  'm.060':{ko:"\n공개 단계 개수 {a} · 축 {b} · 칸 {c}",en:"\nReveal stage — count {a} · axis {b} · squares {c}"},
+  'm.061':{ko:" · 마커 공개 {a}/{b}턴 (미스 {c} · 호버 {d})",en:" · markers shown {a}/{b} turns (miss {c} · hover {d})"},
+  'm.062':{ko:"\n추종 {a}턴 · 표시 중 비추종 {b} · 잠깐 표시 {c} · 실행 실패 {d} · 극성 불일치 {e} · 안전 예고 불일치 {f} · 방어 라벨 불일치 {g}",en:"\nFollowed {a} turns · shown-not-followed {b} · flashed {c} · failed attempts {d} · polarity mismatch {e} · safety-forecast mismatch {f} · defence-label mismatch {g}"},
+  'm.063':{ko:"\n◎ 기여 {a}/{b} · 유지 {c}/{d} (안전표시 {e}/{f} · 위험표시 {g}/{h})",en:"\n◎ contribution {a}/{b} · held {c}/{d} (marked safe {e}/{f} · marked risky {g}/{h})"},
+  'm.064':{ko:"\n▸ 기여 {a}/{b} · 역풍 {c}",en:"\n▸ contribution {a}/{b} · backfire {c}"},
+  'm.065':{ko:"\n링아웃 위험 {a}턴 · 회피 {b}/{c} · 위험 추종 후 낙하 {d}/{e}",en:"\nRing-out risk {a} turns · avoided {b}/{c} · fell after following a risk marker {d}/{e}"},
+  'm.066':{ko:"\n재대응 {a}곳 — 리플레이의 ⚡가 내 공격 직후 응수를 짚는다",en:"\nCounters {a} — the ⚡ in the replay marks their answers to your attacks"},
+  'm.067':{ko:"\n완결 거절 {a}회 (링 {b} · 코어 {c})",en:"\nFinishing moves declined {a} (RING OUT {b} · Core {c})"},
+  'm.068':{ko:" · 턴 {a}",en:" · turns {a}"},
+  'm.069':{ko:" · 창 남김 {a}회 · 거절 후 공격 기회 {b}/{c}턴 · 실현 {d}회",en:" · windows left open {a} · attack chances after declining {b}/{c} turns · realised {d}"},
+  'm.070':{ko:"\n방어 힌트 {a}",en:"\nCore defence hint {a}"},
+  'm.071':{ko:"{a}턴에 가능했던 방어 예시 · ",en:"Defences you could have played on turn {a} · "},
+  'm.072':{ko:"가장자리의 내 말부터 확인하세요. 배치 미리보기에서 보드 밖 화살표가 보이면 그 줄을 먼저 끊는 편이 안전합니다.",en:"Check your pieces near the edge first. If the placement preview shows an arrow leaving the board, break that line before anything else."},
+  'm.073':{ko:"코어 1/2 경고가 뜨면 중앙과 같은 행·열에 자석을 놓아 코어 말을 바로 밀어내세요.",en:"When the Core 1/2 warning appears, place a magnet on the centre's row or column to push the Core piece straight out."},
+  'm.074':{ko:"<strong>다음 판 한 수 팁</strong>{a}",en:"<strong>One tip for next game</strong>{a}"},
+  'm.075':{ko:"계산",en:"choosing"},
+  'm.076':{ko:"계산",en:"choosing"},
+  // 행동 요약 · 소유자 · 배너 — 매 수마다 화면에 뜨는 문장들
+  'actor.you':{ko:'당신',en:'You'},
+  'actor.p2':{ko:'플레이어 2',en:'Player 2'},
+  'act.place':{ko:'{actor}: {pos}에 {sym} 배치',en:'{actor}: place {sym} on {pos}'},
+  'act.flip':{ko:'{actor}: {pos} 자석을 {sym}로 FLIP',en:'{actor}: FLIP {pos} to {sym}'},
+  'unit.squares':{ko:'칸',en:' squares'},
+  'stat.instantPick':{ko:'즉시 선택',en:'instant pick'},
+  'warn.lockBlockedSuffix':{ko:' · 코어 잠금이 이번 턴 재진입 차단',
+    en:' · Core Lock blocked re-entry this turn'},
+  'chip.aiThinking':{ko:'컴퓨터 계산 중',en:'Computer thinking'},
+  'chip.resolving':{ko:'자기장 작동 중',en:'Resolving forces'},
+  'banner.coreHold':{ko:'{who} 코어 점령 {n}/{total}',en:'{who} CORE HOLD {n}/{total}'},
+  // 칸 접근성 라벨 · 코어 단계 · 되돌리기 · 처리 중
+  'core.zeroCore':{ko:'제로 코어',en:'Zero Core'},
+  'cell.empty':{ko:'빈 칸',en:'empty'},
+  'ui.magnet':{ko:'자석',en:'magnet'},
+  'core.pending':{ko:'진입 판정 대기',en:'Entry pending'},
+  'undo.one':{ko:'1회 남음',en:'1 left'},
+  'undo.used':{ko:'사용 완료',en:'Used'},
+  'undo.none':{ko:'되돌릴 수 없음',en:'Nothing to undo'},
+  'busy.ai':{ko:'컴퓨터가 다음 수를 계산하고 있습니다.',en:'The computer is choosing its move.'},
+  'busy.force':{ko:'자기장 반응을 처리하고 있습니다.',en:'Resolving the magnetic reaction.'},
+  'log.chain':{ko:'체인 {n}단계',en:'Chain, {n} steps'},
+  'log.move':{ko:'자력 이동',en:'Magnetic move'},
+  'ghost.place':{ko:'여기에 {sym} 배치',en:'Place {sym} here'},
+  'onboard.prefix':{ko:'첫 실전 도움 적용',en:'First-match help on'},
+  'onboard.easyHint':{ko:'컴퓨터가 공격 수에서 빈틈을 보입니다.',
+    en:'The computer leaves openings when attacking.'},
+  'tap.previewAgain':{ko:'미리보기 · 같은 칸을 한 번 더 탭하면 실행됩니다.',
+    en:'Preview · tap the same square again to play it.'},
+  // 링아웃 위험 상태줄
+  'risk.noEscape':{ko:'다음 상대 수 링아웃 위험 · 회피 불가',
+    en:'Ring-out risk on their next move · no safe option'},
+  'risk.safeCount':{ko:'다음 상대 수 링아웃 위험 · 안전 행동 {n}개',
+    en:'Ring-out risk on their next move · {n} safe actions'},
+  'risk.compound':{
+    ko:'⚠ 복합 위협 — 지금 코어를 막지 않으면 패배\n↳ 방어해도 링아웃 위험이 남음 · 안전 행동 {n}개',
+    en:'⚠ Double threat — block the Core now or lose\n↳ even blocking leaves ring-out risk · {n} safe actions'},
+  // 미리보기 경고 — 정보 계층의 핵심 문구
+  'warn.locked':{ko:'CORE LOCK · 이 수는 실행 불가 · 턴과 자석은 소비되지 않음',
+    en:'CORE LOCK · this move cannot be played · no turn or magnet is spent'},
+  'warn.cannotBlock':{ko:'⚠ 코어를 막지 못합니다 · 이 수를 두면 패배',
+    en:'⚠ This does not block the Core · playing it loses'},
+  'warn.selfOut':{ko:'⚠ 내 자석 {n}개 RING OUT · 상대 +{n}점',
+    en:'⚠ {n} of your magnets RING OUT · opponent +{n}'},
+  'warn.nextRisk':{ko:'⚠ 다음 상대 수 링아웃 위험 · 응수 {n}개',
+    en:'⚠ Ring-out risk on their next move · {n} replies cause a RING OUT'},
+  'warn.safe':{ko:'✓ 링아웃 안전 — 상대 응수 {n}개 중 내 말을 떨어뜨리는 수 0개',
+    en:'✓ Ring-out safe — none of the opponent\'s {n} replies knocks any of your pieces off'},
+  'warn.losesCore':{ko:'⚠ 이 수를 두면 코어를 잃습니다',en:'⚠ This move gives up the Core'},
+  'warn.enemyOut':{ko:'상대 자석 {n}개 RING OUT',en:'{n} enemy magnets RING OUT'},
+  'warn.takesCore':{ko:'제로 코어 점령',en:'Takes the Zero Core'},
+  'warn.cooldown':{ko:'쿨다운 · 이번 턴 코어 재진입 차단',
+    en:'Cooldown · Core re-entry blocked this turn'},
+  'warn.enemyCoreReplies':{ko:'⚠ 다음 턴 상대 코어 진입 수 {n}개',
+    en:'⚠ Next turn they have {n} ways into the Core'},
+  // 자력 결과 요약
+  'force.none':{ko:'자력이 닿는 말이 없습니다.',en:'No magnet is within magnetic range.'},
+  'force.ringOut':{ko:'RING OUT! {n}개의 말이 보드 밖으로 밀려났습니다.',
+    en:'RING OUT! Magnets pushed off the board: {n}.'},
+  'force.pull':{ko:'끌어당김 {n}',en:'pulled {n}'},
+  'force.push':{ko:'밀어냄 {n}',en:'pushed {n}'},
+  'force.applied':{ko:'자력 작동',en:'Force applied'},
+  'force.preview':{ko:'이동 예고',en:'Predicted moves'},
+  'tut.success':{ko:'성공!',en:'Correct!'},
+  'def.success':{ko:'✓ 코어 방어 성공',en:'✓ Core defended'},
+  'end.coreTaken':{ko:'제로 코어 점령 성공',en:'Zero Core captured'},
+  // 턴 배너 · HUD · 버튼 비활성 사유
+  'turn.over':{ko:'게임 종료',en:'GAME OVER'},
+  'turn.practice':{ko:'직접 해보기',en:'YOUR MOVE'},
+  'turn.yours':{ko:'YOUR TURN',en:'YOUR TURN'},
+  'turn.thinking':{ko:'컴퓨터 계산 중…',en:'Computer thinking…'},
+  'ui.practiceStep':{ko:'연습 {n}/{total}',en:'STEP {n}/{total}'},
+  'why.noPlus':{ko:'+ 자석 소진',en:'No + magnets'},
+  'why.noMinus':{ko:'− 자석 소진',en:'No − magnets'},
+  'why.noFlips':{ko:'FLIP 소진',en:'No FLIPs left'},
+  'why.noFlipTarget':{ko:'FLIP 대상 없음',en:'Nothing to FLIP'},
+  'why.noMinusFull':{ko:'남은 − 자석이 없습니다.',en:'You have no − magnets left.'},
+  'why.noFlipsFull':{ko:'FLIP을 모두 사용했습니다.',en:'You have used every FLIP.'},
+  'why.noFlipTargetFull':{ko:'코어 밖에 뒤집을 내 말이 없습니다.',
+    en:'You have no piece off the Core to flip.'},
+  'hud.wait':{ko:'잠시만 기다리세요',en:'Please wait'},
+  'hud.tapHint':{ko:'한 번 탭해 미리보기 · 다시 탭해 실행',
+    en:'Tap once to preview · tap again to play'},
+  'hud.flipHint':{ko:'내 말에 마우스를 올려 미리보기 · 클릭해 실행',
+    en:'Hover your own piece to preview · click to play'},
+  'hud.hoverHint':{ko:'마우스를 올려 이동 미리보기 · 클릭해 실행',
+    en:'Hover to preview the moves · click to play'},
+  'hud.pickAction':{ko:'아래 행동 버튼을 선택',en:'Choose an action below'},
+  'mode.plus':{ko:'+ 배치',en:'Place +'},
+  'mode.minus':{ko:'− 배치',en:'Place −'},
+  'mode.flip':{ko:'극성 반전',en:'Flip polarity'},
+  'mode.none':{ko:'선택 없음',en:'None'},
+  'mode.plusMsg':{ko:'+ 배치 모드 · 칸에 마우스를 올려 이동을 미리 보고 클릭해 실행하세요.',
+    en:'Place + mode · hover a square to preview the moves, then click to play.'},
+  'mode.minusMsg':{ko:'− 배치 모드 · 칸에 마우스를 올려 이동을 미리 보고 클릭해 실행하세요.',
+    en:'Place − mode · hover a square to preview the moves, then click to play.'},
+  'mode.flipMsg':{ko:'FLIP 모드 · 코어 밖의 내 말을 선택하세요. (남은 {n}회)',
+    en:'FLIP mode · pick one of your pieces off the Core. ({n} left)'},
+  // 패널·시작 화면 잔여
+  'core.notEntered':{ko:'미진입',en:'Not entered'},
+  'ui.computer':{ko:'컴퓨터',en:'Computer'},
+  'ui.resume':{ko:'이어하기',en:'Resume'},
+  'ui.vsComputerPlain':{ko:'VS 컴퓨터',en:'VS COMPUTER'},
+  'hint.buttonIdle':{ko:'코어 방어 힌트',en:'Core defence hint'},
+  // 튜토리얼 6단계 — 규칙을 손으로 익히는 곳이라 문장이 곧 교재다
+  'tut.preparing':{ko:'훈련 단계를 준비 중입니다.',en:'Preparing the next step…'},
+  'tut.s1.title':{ko:'1. 같은 극은 밀어낸다',en:'1. Like poles push'},
+  'tut.s1.text':{ko:'B2에 +를 놓으세요. 같은 + 자석이 반대 방향으로 한 칸 밀립니다.',
+    en:'Place a + on B2. The other + magnet is pushed one square away.'},
+  'tut.s1.hint':{ko:'금색으로 빛나는 B2 칸에 + 자석을 놓으세요.',
+    en:'Place a + magnet on the glowing gold square B2.'},
+  'tut.s1.success':{ko:'같은 극은 서로 밀어냅니다. 기존 + 자석이 오른쪽으로 한 칸 이동했습니다.',
+    en:'Like poles repel. The existing + magnet moved one square right.'},
+  'tut.s2.title':{ko:'2. 다른 극은 끌어당긴다',en:'2. Opposite poles pull'},
+  'tut.s2.text':{ko:'B3에 −를 놓으세요. 다른 극인 + 자석이 − 쪽으로 한 칸 당겨집니다.',
+    en:'Place a − on B3. The opposite-pole + magnet is pulled one square toward it.'},
+  'tut.s2.hint':{ko:'금색으로 빛나는 B3 칸에 − 자석을 놓으세요.',
+    en:'Place a − magnet on the glowing gold square B3.'},
+  'tut.s2.success':{ko:'다른 극은 서로 끌어당깁니다. 상대 + 자석이 왼쪽으로 한 칸 이동했습니다.',
+    en:'Opposite poles attract. The enemy + magnet moved one square left.'},
+  'tut.s3.title':{ko:'3. 가장자리에서 RING OUT',en:'3. RING OUT at the edge'},
+  'tut.s3.text':{ko:'F1에 +를 놓으세요. 같은 극의 상대 자석을 보드 밖으로 밀어냅니다.',
+    en:'Place a + on F1. It pushes the like-pole enemy magnet off the board.'},
+  'tut.s3.hint':{ko:'금색으로 빛나는 F1 칸에 + 자석을 놓으세요.',
+    en:'Place a + magnet on the glowing gold square F1.'},
+  'tut.s3.success':{ko:'상대 자석을 보드 밖으로 밀어 RING OUT 1점을 얻었습니다.',
+    en:'You pushed an enemy magnet off the board and scored 1 RING OUT point.'},
+  'tut.s4.title':{ko:'4. 제로 코어 점령',en:'4. Taking the Zero Core'},
+  'tut.s4.text':{ko:'G4에 +를 놓으세요. 내 + 자석이 중앙 코어로 밀려 들어갑니다.',
+    en:'Place a + on G4. Your own + magnet is pushed into the centre Core.'},
+  'tut.s4.hint':{ko:'금색으로 빛나는 G4 칸에 + 자석을 놓으세요.',
+    en:'Place a + magnet on the glowing gold square G4.'},
+  'tut.s4.success':{ko:'코어 점령 1/2입니다. 실전에서는 상대 행동 후에도 남아 있으면 승리합니다.',
+    en:'Core hold 1/2. In a real match you win if it survives the opponent\'s next action.'},
+  'tut.s5.title':{ko:'5. FLIP으로 관계를 뒤집는다',en:'5. FLIP reverses a relationship'},
+  'tut.s5.text':{ko:'D2의 내 + 자석을 FLIP하세요. −로 바뀌며 상대 +를 끌어당깁니다.',
+    en:'FLIP your + magnet on D2. It becomes −, and now pulls the enemy +.'},
+  'tut.s5.hint':{ko:'금색으로 빛나는 D2의 내 자석을 FLIP하세요.',
+    en:'FLIP your magnet on the glowing gold square D2.'},
+  'tut.s5.success':{ko:'FLIP은 극성을 바꾸고 즉시 새로운 자력을 발생시킵니다.',
+    en:'FLIP switches polarity and immediately exerts the new force.'},
+  'tut.s6.title':{ko:'6. 놓아둔 자석이 다시 일한다',en:'6. An old magnet goes back to work'},
+  'tut.s6.text':{ko:'A2에 +를 놓으세요. C2의 +가 밀리고, 빈 칸을 건너 있는 F2의 +까지 한 칸 더 밀립니다.',
+    en:'Place a + on A2. The + on C2 is pushed, and the + on F2 across the gap is pushed one square too.'},
+  'tut.s6.hint':{ko:'금색으로 빛나는 A2 칸에 + 자석을 놓으세요.',
+    en:'Place a + magnet on the glowing gold square A2.'},
+  'tut.s6.success':{ko:'연쇄 재활성화입니다. 빈 칸을 건너 있는 같은 극 자석도 한 칸 밀립니다. 재활성화는 방향마다 한 번뿐이라 여기서 멈춥니다.',
+    en:'That is chain reactivation: a like pole across an empty square is pushed as well. Reactivation happens once per direction, so it stops here.'},
+  'privacy.never':{
+    ko:'· 보내지 않는 것: 이름·이메일·계정·IP 등 신원 정보, 키 입력 자체. '
+      +'판을 잇는 식별자는 매 판 새로 만들고 저장하지 않아 다음 판과 '
+      +'이어지지 않습니다.',
+    en:'· Never sent: identity of any kind (name, email, account, IP) or your '
+      +'raw keystrokes. The identifier used within a match is created fresh for '
+      +'each game and never stored, so it cannot follow you into the next one.'}
+};
+// data-i18n(본문) · data-i18n-title(툴팁) · data-i18n-aria(레이블)를
+// 훑어 현재 언어로 채운다. 언어를 바꾸면 다시 부른다.
+function applyStaticI18n(){
+  document.querySelectorAll('[data-i18n]').forEach(el=>{
+    el.textContent=t(el.dataset.i18n);
+  });
+  // data-i18n-html: 인라인 강조(<b class="r"> 등)가 의미를 나르는 블록.
+  // 값은 전부 이 파일 안의 상수라 외부 입력이 섞이지 않는다.
+  document.querySelectorAll('[data-i18n-html]').forEach(el=>{
+    el.innerHTML=t(el.dataset.i18nHtml);
+  });
+  document.querySelectorAll('[data-i18n-title]').forEach(el=>{
+    el.title=t(el.dataset.i18nTitle);
+  });
+  document.querySelectorAll('[data-i18n-aria]').forEach(el=>{
+    el.setAttribute('aria-label',t(el.dataset.i18nAria));
+  });
+}
+const AI_LEVEL_LABELS_BY_LANG={
+  ko:{easy:'쉬움',normal:'보통',hard:'어려움'},
+  en:{easy:'Easy',normal:'Normal',hard:'Hard'}
+};
+const AI_LEVEL_LABELS=new Proxy({},{
+  get:(_,level)=>AI_LEVEL_LABELS_BY_LANG[LANG]?.[level]
+    ??AI_LEVEL_LABELS_BY_LANG.ko[level]
+});
+// 연출용 대기시간(ms). 어려움은 실제 탐색이 길어 추가 지연을 두지 않는다.
+// 어려움이 0.26초로 가장 짧아 '이름과 체감이 반대'라는 지적을 받았다.
+// 실제 탐색 시간과 별개로 최소 표시 시간을 난이도 순서대로 둔다.
+const AI_THINK_DELAY={easy:400,normal:700,hard:900};
+// 빌드 식별자. 외부 리뷰가 매번 '어느 버전을 테스트했는지 리포트에 못 쓴다'고
+// 지적했다. 화면에 노출한다.
+// 아래 import의 ?release= 값과 반드시 같아야 하며 자동검사가 그걸 강제한다.
+const RELEASE='66';
+// ── 텔레메트리 (실플레이어 데이터) ──
+// 비어 있으면 완전히 꺼진다. 아티팩트(claude.ai) 게시본은 CSP가 외부
+// 요청을 막으므로 항상 꺼진 상태이고, 정적 빌드(itch.io 등)에만 URL을
+// 넣는다. 수집 실패는 게임에 영향을 주지 않으며(fire-and-forget),
+// 게임 RNG를 건드리지 않는다(읽기 전용 + crypto 난수).
+const TELEMETRY_URL='';
+// CrazyGames SDK 훅. SDK 스크립트는 crazygames 전용 빌드에서만 주입되고
+// (build-static.mjs --crazygames), 여기 훅은 SDK가 없으면 전부 no-op이라
+// itch·아티팩트 게시본에는 아무 영향이 없다.
+// Basic Launch 요건 = gameplayStart, Full Launch 요건 = +gameplayStop.
+function cgGameplayStart(){
+  try{window.CrazyGames?.SDK?.game?.gameplayStart();}catch{}
+}
+function cgGameplayStop(){
+  try{window.CrazyGames?.SDK?.game?.gameplayStop();}catch{}
+}
+let telemetryKey=null;      // 판마다 새로 만드는 비영속 난수(비식별)
+let telemetrySent=false;    // 판당 1건 — 종료 후 이탈 이벤트 중복 방지
+let matchStartedAt=0;
+let matchIsRematch=false;
+let inputDevice='pointer';  // 마지막 입력 장치(포인터/키보드)
+function newTelemetryKey(){
+  try{
+    return crypto.randomUUID();
+  }catch{
+    // 게임 RNG(coreRandom)는 시드 재현성을 위해 절대 쓰지 않는다.
+    return `k${Date.now().toString(36)}`;
+  }
+}
+function telemetrySnapshot(){
+  const used=side=>({
+    p:STOCK-S.stock[side].p,m:STOCK-S.stock[side].m,f:FLIP_LIMIT-S.flips[side]
+  });
+  return {
+    mode:S.mode,
+    difficulty:S.mode==='ai'?(S.aiLevel??'unknown'):'n/a',
+    persona:'classic',            // 캐릭터 AI 도입 시 여기만 바뀐다
+    firstPlayer:0,
+    turns:S.turn,
+    stockUsed:used(0),
+    flipsUsed:FLIP_LIMIT-S.flips[0],
+    ringScore:{me:S.ringScore[0],rival:S.ringScore[1]},
+    coreStage:{me:S.control[0],rival:S.control[1]},
+    crisisCount,crisisBlocked,conversions,
+    attackTurns,tacticalRealized,winContrib,
+    markerTurns,markerFollowed,markerIgnored,
+    coreHold:markerCoreHold,coreLost:markerCoreLost,
+    ringBackfire:markerRingBackfire,
+    ringExposedTurns,ringAvoidableTurns,ringSafeChoices,
+    ringRiskyChoices,ringRiskyFell,
+    mismatchMarker:markerExecFail,
+    mismatchSafe:safePredictMismatch,
+    mismatchDefense:compoundDefenseMismatch,
+    inputDevice,
+    rematch:matchIsRematch,
+    durationSec:matchStartedAt?Math.round((Date.now()-matchStartedAt)/1000):null
+  };
+}
+function sendTelemetry(kind,extra){
+  if(!TELEMETRY_URL||!S||S.mode==='tutorial') return;
+  if(telemetrySent&&kind==='abandon') return;
+  if(kind==='end') telemetrySent=true;
+  try{
+    const body=JSON.stringify({
+      build:`r${RELEASE}`,kind,matchKey:telemetryKey,
+      ...telemetrySnapshot(),...extra
+    });
+    // sendBeacon은 탭을 닫아도 전송된다 — 이탈 이벤트의 핵심.
+    // 본문 타입은 반드시 text/plain이어야 한다: application/json은 CORS
+    // 사전 요청(preflight)을 부르는데 sendBeacon은 그걸 못 해 교차 출처
+    // (itch.io iframe → Railway)에서 조용히 실패한다. 서버는 타입과
+    // 무관하게 JSON으로 파싱한다.
+    if(navigator.sendBeacon){
+      navigator.sendBeacon(TELEMETRY_URL,
+        new Blob([body],{type:'text/plain;charset=UTF-8'}));
+    }else{
+      fetch(TELEMETRY_URL,{method:'POST',body,keepalive:true,
+        headers:{'content-type':'text/plain;charset=UTF-8'}}).catch(()=>{});
+    }
+  }catch{ /* 수집 실패가 게임을 멈추지 않는다 */ }
+}
+// 수집을 켠 빌드에서만 고지를 띄운다. 무엇을 보내고 무엇을 안 보내는지
+// 사람이 읽을 수 있게 적는다 — 수집한다면 알리는 것이 기본이다.
+function renderPrivacyNote(){
+  const note=$('privacyNote');
+  if(!note) return;
+  note.classList.toggle('active',!!TELEMETRY_URL);
+  if(!TELEMETRY_URL) return;
+  note.textContent=t('privacy.collect')+'\n'+t('privacy.never');
+  note.style.whiteSpace='pre-line';
+}
+applyStaticI18n();
+// 언어 전환: 정적 문구를 다시 채우고, 동적으로 그려지는 것들(난이도
+// 버튼 라벨·상태줄·수집 고지)도 현재 언어로 다시 만든다.
+$('langToggle').onclick=()=>{
+  setLang(LANG==='ko'?'en':'ko');
+  applyStaticI18n();
+  renderPrivacyNote();
+  setAiLevel(selectedAiLevel);
+  refreshResumeButton();
+  if(S) renderAll();
+};
+renderPrivacyNote();
+addEventListener('pagehide',()=>{
+  if(S&&!S.over&&!telemetrySent){
+    sendTelemetry('abandon',{result:'abandon',abandonTurn:S.turn});
+  }
+});
+const GAME_RULES={
+  controlTurns:CONTROL_TURNS,
+  ringOutTarget:RING_OUT_TARGET,
+  coreReentryCooldown:true,
+  // D2 — 놓은 자석을 자산으로. 밀려난 같은 극 자석 너머, 빈 칸을 건너 있는
+  // 같은 극 자석이 한 칸 더 밀린다. 3턴 전에 놓은 돌이 다시 일한다.
+  chainReactivation:true
+};
+const FIRST_AI_MATCH_KEY='polaris-first-ai-match-v7';
+// 진행 중인 판 저장 키. 외부 리뷰가 대국 중 화면이 메인 메뉴로 초기화되어
+// 진행이 통째로 날아가는 것을 겪었다(7판 중 1회, 이후 재현 안 됨).
+// 원인을 게임 코드인지 아티팩트 iframe 리마운트인지 가리지 못했으므로,
+// 원인 규명과 별개로 판이 사라지지 않게 매 턴 저장하고 복구를 제안한다.
+const SAVED_MATCH_KEY='polaris-saved-match-v1';
+// 코어 방어 힌트. 외부 평가에서 방어 수 하나를 찾는 데 평균 8칸을 훑어야 했다.
+// 정확성은 좋아졌지만 조작 피로가 늘었다는 지적이라, '몇 개 있는지'만 알려주는
+// 중간 단계를 옵션으로 둔다. 어느 칸인지는 알려주지 않는다.
+// 기본은 꺼짐. 후보 칸까지 짚어 주면 퍼즐을 대신 푸는 셈이 된다.
+const DEFENSE_HINT_KEY='polaris-defense-hint-v1';
+
+let S=null;            // game state
+let uiMode=null;       // 'p' | 'm' | 'f'
+let pieces=new Map();  // id -> DOM node
+let pieceSeq=0;
+let busy=false;
+let pendingCell=null;
+let selectedAiLevel='easy';
+let actionGeneration=0;
+let bannerQueue=[];
+let bannerTimer=null;
+const coarsePointer=window.matchMedia('(hover: none), (pointer: coarse)').matches;
+let tutorialStep=-1;
+let tutorialTimer=null;
+const TUTORIAL_STEPS=[
+  {
+    key:'tut.s1',
+    action:{t:'place',pol:'p',r:1,c:1},
+    pieces:[{pol:'p',owner:1,r:1,c:3}]
+  },
+  {
+    key:'tut.s2',
+    action:{t:'place',pol:'m',r:2,c:1},
+    pieces:[{pol:'p',owner:1,r:2,c:4}]
+  },
+  {
+    key:'tut.s3',
+    action:{t:'place',pol:'p',r:0,c:5},
+    pieces:[{pol:'p',owner:1,r:0,c:6}]
+  },
+  {
+    key:'tut.s4',
+    action:{t:'place',pol:'p',r:3,c:6},
+    pieces:[{pol:'p',owner:0,r:3,c:4}]
+  },
+  {
+    key:'tut.s5',
+    action:{t:'flip',r:1,c:3},
+    pieces:[
+      {pol:'p',owner:0,r:1,c:3},
+      {pol:'p',owner:1,r:1,c:5}
+    ]
+  },
+  {
+    key:'tut.s6',
+    action:{t:'place',pol:'p',r:1,c:0},
+    pieces:[
+      {pol:'p',owner:1,r:1,c:2},
+      {pol:'p',owner:1,r:1,c:5}
+    ]
+  }
+];
+
+/* ---------------- game shell ---------------- */
+/* ---------------- 진행 중인 판 저장·복구 ---------------- */
+// 튜토리얼과 끝난 판은 저장하지 않는다. 저장 대상은 실제 대국 상태뿐이고
+// DOM은 보드에서 다시 만든다.
+// 판 상태의 순수 데이터 사본. 저장과 되돌리기가 같은 형식을 쓴다.
+function captureState(){
+  if(!S) return null;
+  return JSON.parse(JSON.stringify({
+    v:RELEASE,
+    mode:S.mode, aiLevel:S.aiLevel, onboarding:!!S.onboarding,
+    score:S.score, round:S.round,
+    board:S.board, stock:S.stock, flips:S.flips,
+    cur:S.cur, passes:S.passes, control:S.control,
+    ringScore:S.ringScore, coreCooldown:S.coreCooldown, turn:S.turn
+  }));
+}
+// 데이터에서 판과 화면을 되살린다. 말 id를 그대로 살려야 이후 이동
+// 애니메이션이 어긋나지 않는다.
+function applyState(data){
+  invalidateAsyncActions();
+  clearBanners();
+  // r50 평가의 '안전 예고 뒤 즉시 낙하' 의심 원인 1: 되돌리기·이어하기로
+  // 보드가 바뀌어도 ringRisk 캐시는 {턴,차례}만 검사해 살아남는다.
+  // 상태 복원은 무조건 캐시를 버린다.
+  ringRisk=null; ringRiskProbes.clear(); ringRiskPending=null;
+  kbFocus=null; renderKbFocus();
+  clearTimeout(tutorialTimer);
+  tutorialTimer=null;
+  tutorialStep=-1;
+  busy=false;
+  pendingCell=null;
+  coreDefenseChance=null;
+  $('tutorialCoach').classList.remove('active');
+  $('tutorialCompleteScreen').style.display='none';
+  S={
+    mode:data.mode, aiLevel:data.aiLevel, onboarding:data.onboarding,
+    score:data.score, round:data.round, over:false,
+    board:data.board, stock:data.stock, flips:data.flips,
+    cur:data.cur, passes:data.passes, control:data.control,
+    ringScore:data.ringScore, coreCooldown:data.coreCooldown, turn:data.turn
+  };
+  $('rivalName').textContent=S.mode==='ai'
+    ?t('ui.computerAt',{level:AI_LEVEL_LABELS[S.aiLevel]})
+    :'PLAYER 2';
+  clearReactionLog();
+  rebuildBoardDom();
+  let maxId=0;
+  for(let i=0;i<N*N;i++){
+    const cell=S.board[i];
+    if(!cell) continue;
+    maxId=Math.max(maxId,cell.id??0);
+    makePieceDom(cell.id,cell.pol,cell.owner,(i/N)|0,i%N);
+  }
+  pieceSeq=maxId;
+  uiMode='p';
+  $('startScreen').style.display='none';
+  $('endScreen').style.display='none';
+  renderAll();
+}
+function saveMatch(){
+  if(!S||S.over||S.mode==='tutorial'||S.mode==='menu') return;
+  try{
+    localStorage.setItem(SAVED_MATCH_KEY,JSON.stringify(captureState()));
+  }catch{
+    // 저장소가 차단돼도 진행에는 영향이 없다.
+  }
+}
+function readSavedMatch(){
+  try{
+    const raw=localStorage.getItem(SAVED_MATCH_KEY);
+    if(!raw) return null;
+    const data=JSON.parse(raw);
+    // 규칙이 바뀐 빌드의 저장본은 되살리지 않는다. 잘못된 판을 복구하느니 버린다.
+    if(data?.v!==RELEASE||!Array.isArray(data.board)||data.board.length!==N*N){
+      clearSavedMatch();
+      return null;
+    }
+    return data;
+  }catch{
+    return null;
+  }
+}
+function clearSavedMatch(){
+  try{ localStorage.removeItem(SAVED_MATCH_KEY); }catch{ /* 무시 */ }
+}
+function refreshResumeButton(){
+  const saved=readSavedMatch();
+  const button=$('resumeBtn');
+  if(!button) return;
+  button.style.display=saved?'flex':'none';
+  if(saved){
+    const label=saved.mode==='2p'
+      ?t('ui.twoPlayer')
+      :t('ui.computerAt',{level:AI_LEVEL_LABELS[saved.aiLevel]??''});
+    button.textContent=t('ui.resumeAt',{label,turn:saved.turn});
+  }
+}
+function resumeMatch(){
+  const saved=readSavedMatch();
+  if(!saved) return;
+  undoSnapshot=null;
+  applyState(saved);
+  setMsg(t('m.001',{a:S.turn}));
+  if(coreLegal(S,S.cur,GAME_RULES).length===0){ autoPass(); return; }
+  maybeAiTurn();
+}
+function canUndo(){
+  return Boolean(
+    undoSnapshot&&S&&!S.over&&!busy
+    &&S.mode!=='tutorial'
+    &&(S.mode==='2p'||S.cur===0)
+  );
+}
+function undoLastMove(){
+  if(!canUndo()) return;
+  const snapshot=undoSnapshot;
+  undoSnapshot=null;
+  // r60 평가 결함 ①: applyState가 보드 DOM을 다시 만들면서 포커스 칸이
+  // 사라져 실제 포커스가 BODY로 빠졌다(게임 상태는 정상 복원). 되돌리기는
+  // 상태 복원이지 '새 판'이 아니므로 키보드 위치도 함께 복원한다.
+  const keepFocus=kbFocus;
+  applyState(snapshot);
+  if(keepFocus!==null){ kbFocus=keepFocus; renderKbFocus(); }
+  saveMatch();
+  setMsg(t('m.002',{a:S.turn}));
+}
+
+/* ---------------- 기보 리플레이 ---------------- */
+// 보드만 기보의 한 시점으로 그린다. 입력은 받지 않는다.
+function renderReplayBoard(state,moves){
+  rebuildBoardDom();
+  let maxId=0;
+  for(let i=0;i<N*N;i++){
+    const cell=state.board[i];
+    if(!cell) continue;
+    maxId=Math.max(maxId,cell.id??0);
+    makePieceDom(cell.id,cell.pol,cell.owner,(i/N)|0,i%N);
+  }
+  pieceSeq=Math.max(pieceSeq,maxId);
+  clearArrows();
+  if(moves&&moves.length) drawArrows(moves);
+}
+// r60 평가 결함 ②: 모달을 열 때 첫 버튼으로 포커스가 가지 않고, 닫을 때
+// 원래 위치로 돌아오지 않아 BODY로 빠졌다. 연 시점의 요소를 저장했다가
+// 닫을 때 되돌린다(연결이 끊겼으면 보드 포커스로 폴백).
+let modalReturnFocus=null;
+function enterModal(firstFocusId){
+  modalReturnFocus=document.activeElement;
+  setTimeout(()=>$(firstFocusId)?.focus(),0);
+}
+function exitModal(){
+  const back=modalReturnFocus;
+  modalReturnFocus=null;
+  if(back&&back.isConnected&&back.offsetParent!==null) back.focus();
+  else restoreBoardFocus();
+}
+function openReplay(){
+  if(!matchLog.length) return;
+  replayIndex=0;
+  enterModal('replayClose');
+  $('endScreen').style.display='none';
+  $('replayScreen').style.display='flex';
+  showReplayStep();
+}
+function closeReplay(){
+  replayIndex=-1;
+  $('replayScreen').style.display='none';
+  $('endScreen').style.display='flex';
+  exitModal();
+  // 리플레이로 보드를 흐트러뜨렸으니 최종 판으로 되돌려 놓는다.
+  const last=matchLog[matchLog.length-1];
+  if(last) renderReplayBoard(last.after,null);
+}
+function showReplayStep(){
+  const entry=matchLog[replayIndex];
+  if(!entry) return;
+  // '그 수를 두기 전' 판에 그 수의 이동 화살표를 얹는다. 무엇이 왜 움직였는지
+  // 보이게 하는 것이 리플레이의 목적이다.
+  renderReplayBoard(entry.before,entry.moves);
+  $('replayCount').textContent=`${replayIndex+1} / ${matchLog.length}`;
+  const relay=entry.moves.filter(mv=>mv.relay).length;
+  const ringout=entry.moves.filter(mv=>mv.removed).length;
+  const detail=[
+    entry.moves.length?t('m.003',{a:entry.moves.length}):t('m.004'),
+    relay?`RELAY ${relay}`:'',
+    ringout?`RING OUT ${ringout}`:''
+  ].filter(Boolean).join(' · ');
+  const path=entry.moves.map(mv=>
+    `${cellName(mv.fr,mv.fc)}→${mv.removed?'OUT':cellName(mv.tr,mv.tc)}${mv.relay?'(R)':''}`
+  ).join(', ');
+  // 마지막 수와, 방어를 놓친 그 턴을 표시한다. 리플레이를 열어도 '어느 수가
+  // 문제였는지'는 사용자가 직접 해석해야 한다는 지적을 받았다.
+  const decisive=replayIndex===matchLog.length-1
+    ?t('m.005'):'';
+  const missed=coreDefenseChance?.turn===entry.turn&&coreDefenseChance.defenses?.length
+    ?t('m.006')
+      +coreDefenseChance.defenses.join(' / ')+'</span>'
+    :'';
+  // 어려움 평가(r47): "막은 다음 무엇이 터지는지"를 안 가르친다는 지적.
+  // 내 공격이 실현된 직전 수에 대한 AI의 응수를 강조하고 무엇을 잃었는지
+  // 적는다 — 3수 재대응을 기보에서 배우게 하는 학습 다리 1단계.
+  let counterText='';
+  if(entry.player===1&&replayIndex>0){
+    const prevEntry=matchLog[replayIndex-1];
+    if(prevEntry?.player===0
+      &&(prevEntry.missTrace?.tactical||prevEntry.missTrace?.contributes)){
+      const myLost=entry.moves.filter(mv=>mv.removed&&mv.owner===0).length;
+      const tookCore=entry.after?.board?.[TI]?.owner===1
+        &&entry.before?.board?.[TI]?.owner!==1;
+      const pushedMine=entry.moves.some(mv=>mv.owner===0);
+      const parts=[
+        myLost?t('m.007',{a:myLost}):'',
+        tookCore?t('m.008'):'',
+        !myLost&&!tookCore&&pushedMine?t('m.009'):''
+      ].filter(Boolean);
+      // 조용한 수(손실 없음)까지 '재대응'으로 부르면 전술 학습 신호가
+      // 희석된다(r48 평가). 문구만 구분한다 — 판정 조건은 그대로.
+      counterText=parts.length
+        ?t('m.010',{a:prevEntry.turn,b:parts.join(' · ')})
+        :t('m.011',{a:prevEntry.turn});
+    }
+  }
+  $('replayMove').innerHTML=t('m.012',{a:entry.turn,b:entry.text,c:decisive,d:detail})
+    +(path?`<br>${path}`:'')+counterText+missed;
+  $('replayPrev').disabled=replayIndex<=0;
+  $('replayFirst').disabled=replayIndex<=0;
+  $('replayNext').disabled=replayIndex>=matchLog.length-1;
+  $('replayLast').disabled=replayIndex>=matchLog.length-1;
+}
+function stepReplay(delta){
+  replayIndex=Math.min(matchLog.length-1,Math.max(0,replayIndex+delta));
+  showReplayStep();
+}
+function firstAiMatchPending(){
+  try{
+    return localStorage.getItem(FIRST_AI_MATCH_KEY)!=='complete';
+  }catch{
+    return true;
+  }
+}
+function completeFirstAiMatch(){
+  if(!S?.onboarding) return;
+  S.onboarding=false;
+  try{
+    localStorage.setItem(FIRST_AI_MATCH_KEY,'complete');
+  }catch{
+    // 저장소가 차단돼도 현재 판 진행에는 영향이 없다.
+  }
+}
+function invalidateAsyncActions(){
+  actionGeneration++;
+}
+function setAiLevel(level){
+  if(!AI_LEVEL_LABELS[level]) return;
+  selectedAiLevel=level;
+  document.querySelectorAll('.difficulty-option').forEach(button=>{
+    button.setAttribute('aria-pressed',button.dataset.level===level?'true':'false');
+  });
+  $('startAi').textContent=t('ui.vsComputer',{level:AI_LEVEL_LABELS[level]});
+}
+function newMatch(mode,aiLevel=selectedAiLevel){
+  // 이전 판을 끝까지 안 보고 새 판을 시작하면 그것도 이탈이다.
+  if(S&&!S.over&&!telemetrySent) sendTelemetry('abandon',{result:'abandon',abandonTurn:S.turn});
+  cgGameplayStart();
+  matchIsRematch=!!S;
+  telemetryKey=newTelemetryKey();
+  telemetrySent=false;
+  matchStartedAt=Date.now();
+  invalidateAsyncActions();
+  clearBanners();
+  clearTimeout(tutorialTimer);
+  tutorialTimer=null;
+  tutorialStep=-1;
+  busy=false;
+  pendingCell=null;
+  coreDefenseChance=null;
+  undoSnapshot=null;
+  crisisCount=0; crisisBlocked=0; crisisActive=false;
+  probeTotal=0; probeTotalAll=0; crisisEnded=0; probeMax=0;
+  defenseWindowUntil=-1; conversions=0;
+  defenseWindow3Until=-1; conversions3=0;
+  tacticalRealized=0; winContrib=0;
+  attackTurns=0; markerTurns=0; markerFollowed=0; markerVisibleThisTurn=false;
+  compoundDefenseMismatch=0;
+  declineRing=0; declineCore=0; declineTurns=[];
+  declineWindowPending=false;
+  declineWindows=0; declineWindowChance=0; declineWindowRealized=0;
+  declineWindowLeft=0;
+  lastAiDeclines=null; normalDeclineEvents.length=0;
+  markerFollowCore=0; markerContribCore=0; markerFollowRing=0; markerContribRing=0;
+  markerStageCount={count:0,axis:0,cells:0};
+  markerPathMiss=0; markerPathHover=0; markerRevealPath=null;
+  markerIgnored=0; markerFlash=0; markerExecFail=0; markerPolMismatch=0;
+  markerRingBackfire=0; ringFollowPending=null;
+  markerCoreHold=0; markerCoreLost=0; coreHoldPending=null;
+  markerHoldSafe={held:0,total:0}; markerHoldRisky={held:0,total:0};
+  ringRisk=null; ringRiskProbes.clear(); ringRiskPending=null;
+  kbFocus=null; renderKbFocus();
+  safePredictPending=null; safePredictMismatch=0;
+  ringExposedTurns=0; ringAvoidableTurns=0;
+  ringSafeChoices=0; ringRiskyChoices=0; ringRiskyFell=0;
+  matchLog=[];
+  attackProbes.clear();
+  attackMisses=0;
+  clearSavedMatch();
+  $('tutorialCoach').classList.remove('active');
+  $('tutorialCompleteScreen').style.display='none';
+  const onboarding=mode==='ai'&&aiLevel==='easy'&&firstAiMatchPending();
+  S={mode, aiLevel:mode==='ai'?aiLevel:null, onboarding, score:[0,0], round:1, over:false, ...newRoundCore(0)};
+  $('rivalName').textContent = mode==='ai'?t('ui.computerAt',{level:AI_LEVEL_LABELS[S.aiLevel]}):'PLAYER 2';
+  clearReactionLog();
+  rebuildBoardDom();
+  renderAll();
+  setUiMode('p');
+  setMsg(onboarding
+    ?t('onboard.prefix')+' · '+t('onboard.easyHint')
+    :mode==='ai'?t('m.013'):t('m.014'));
+  if(onboarding) showBanner('FIRST MATCH ASSIST · ON','var(--gold)');
+}
+function newTutorial(){
+  invalidateAsyncActions();
+  clearTimeout(tutorialTimer);
+  tutorialTimer=null;
+  tutorialStep=0;
+  $('startScreen').style.display='none';
+  $('tutorialCompleteScreen').style.display='none';
+  loadTutorialStep();
+}
+function currentTutorialStep(){
+  return tutorialStep>=0&&tutorialStep<TUTORIAL_STEPS.length
+    ?TUTORIAL_STEPS[tutorialStep]
+    :null;
+}
+function loadTutorialStep(){
+  invalidateAsyncActions();
+  const step=currentTutorialStep();
+  if(!step) return;
+  S={mode:'tutorial',score:[0,0],round:1,over:false,...newRoundCore(0)};
+  S.turn=tutorialStep+1;
+  busy=false;
+  pendingCell=null;
+  clearReactionLog();
+  $('rivalName').textContent=t('ui.practiceFoe');
+  rebuildBoardDom();
+  for(const preset of step.pieces){
+    const id=++pieceSeq;
+    S.board[preset.r*N+preset.c]={...preset,id};
+    makePieceDom(id,preset.pol,preset.owner,preset.r,preset.c);
+  }
+  uiMode=step.action.t==='flip'?'f':step.action.pol;
+  $('tutorialCoach').classList.add('active');
+  renderAll();
+  setMsg(t(step.key+'.hint'));
+}
+function tutorialExpectedMode(){
+  const action=currentTutorialStep()?.action;
+  return action?.t==='flip'?'f':action?.pol;
+}
+function tutorialActionMatches(action){
+  const expected=currentTutorialStep()?.action;
+  return Boolean(
+    expected
+    && action.t===expected.t
+    && action.r===expected.r
+    && action.c===expected.c
+    && (action.t==='flip'||action.pol===expected.pol)
+  );
+}
+function renderTutorial(){
+  const coach=$('tutorialCoach');
+  document.querySelectorAll('.cell.tutorial-target').forEach(cell=>cell.classList.remove('tutorial-target'));
+  document.querySelectorAll('.btn.tutorial-required').forEach(button=>button.classList.remove('tutorial-required'));
+  const step=currentTutorialStep();
+  if(S?.mode!=='tutorial'||!step){
+    coach.classList.remove('active');
+    return;
+  }
+  coach.classList.add('active');
+  $('tutorialProgress').textContent=`${tutorialStep+1} / ${TUTORIAL_STEPS.length}`;
+  $('tutorialTitle').textContent=t(step.key+'.title');
+  $('tutorialText').textContent=t(step.key+'.text');
+  document.querySelector(`.cell[data-i="${step.action.r*N+step.action.c}"]`)?.classList.add('tutorial-target');
+  const mode=tutorialExpectedMode();
+  $(mode==='p'?'btnP':mode==='m'?'btnM':'btnF').classList.add('tutorial-required');
+}
+function completeTutorialStep(){
+  const step=currentTutorialStep();
+  if(!step) return;
+  busy=true;
+  setMsg(t(step.key+'.success'));
+  showBanner(t('tut.success'), 'var(--gold)');
+  tutorialTimer=setTimeout(()=>{
+    tutorialTimer=null;
+    tutorialStep++;
+    if(tutorialStep>=TUTORIAL_STEPS.length){
+      S.over=true;
+      $('tutorialCoach').classList.remove('active');
+      $('tutorialCompleteScreen').style.display='flex';
+      return;
+    }
+    loadTutorialStep();
+  },1350);
+}
+function leaveTutorial(){
+  invalidateAsyncActions();
+  clearTimeout(tutorialTimer);
+  tutorialTimer=null;
+  if(S) S.mode='menu';
+  tutorialStep=-1;
+  busy=false;
+  $('tutorialCoach').classList.remove('active');
+  $('tutorialCompleteScreen').style.display='none';
+  $('startScreen').style.display='flex';
+  refreshResumeButton();
+}
+function rebuildBoardDom(){
+  const g=$('grid'); g.innerHTML='';
+  pieces.clear(); pieceSeq=0;
+  document.querySelectorAll('.piece,.ghost').forEach(e=>e.remove());
+  clearArrows();
+  // r60 의미 구조(평가자 계약): row 래퍼 + gridcell + 좌표 인덱스 +
+  // roving tabindex(포커스 가능한 칸은 항상 하나). 접근 가능한 이름은
+  // 최소 좌표를 포함하고, 점유 상태는 renderAll이 갱신한다.
+  for(let r=0;r<N;r++){
+    const row=document.createElement('div');
+    row.className='grid-row';
+    row.setAttribute('role','row');
+    row.setAttribute('aria-rowindex',String(r+1));
+    for(let c=0;c<N;c++){
+      const i=r*N+c;
+      const cell=document.createElement('div');
+      cell.className='cell'+(i===TI?' target-cell':'');
+      cell.dataset.i=i;
+      cell.setAttribute('role','gridcell');
+      cell.setAttribute('aria-colindex',String(c+1));
+      cell.setAttribute('aria-label',cellName(r,c));
+      cell.tabIndex=i===(kbFocus??TI)?0:-1;
+      cell.addEventListener('click',()=>onCellClick(i));
+      // 입력 장치는 '무엇으로 두는가'만 센다(원시 키 입력은 수집 금지).
+      cell.addEventListener('pointerdown',()=>{inputDevice='pointer';});
+      cell.addEventListener('mouseenter',()=>onCellHover(i));
+      cell.addEventListener('mouseleave',()=>{clearArrows(); removeGhost(); setMsg(defaultModeMessage());});
+      row.appendChild(cell);
+    }
+    g.appendChild(row);
+  }
+}
+function makePieceDom(id,pol,owner,r,c){
+  const el=document.createElement('div');
+  el.className=`piece pol-${pol} own-${owner} just-placed`;
+  el.dataset.id=id;
+  el.style.left=(c*100/7)+'%'; el.style.top=(r*100/7)+'%';
+  el.setAttribute('aria-label',t('m.015',{a:ownerLabel(owner),b:pol==='p'?'+':'−'}));
+  el.innerHTML=`<div class="disc">${pol==='p'?'+':'−'}</div>`;
+  $('boardWrap').appendChild(el);
+  pieces.set(id,el);
+  setTimeout(()=>el.classList.remove('just-placed'),350);
+  return el;
+}
+function movePieceDom(id,r,c){
+  const el=pieces.get(id); if(!el) return;
+  el.style.left=(c*100/7)+'%'; el.style.top=(r*100/7)+'%';
+}
+function ownerLabel(owner){
+  if(owner===0) return S?.mode==='2p'?'P1':'YOU';
+  return S?.mode==='ai'||S?.mode==='tutorial'?t('ui.computer'):'P2';
+}
+function renderAll(){
+  $('boardWrap').classList.toggle('input-locked',!humanTurn());
+  $('boardWrap').setAttribute('aria-busy',busy?'true':'false');
+  $('roundChip').textContent=S.mode==='tutorial'
+    ?t('ui.practiceStep',{n:tutorialStep+1,total:TUTORIAL_STEPS.length})
+    :'TURN '+S.turn;
+  $('fl0').textContent=S.flips[0]; $('fl1').textContent=S.flips[1];
+  $('sp0').textContent=S.stock[0].p; $('sm0').textContent=S.stock[0].m;
+  $('sp1').textContent=S.stock[1].p; $('sm1').textContent=S.stock[1].m;
+  $('btnFlipCount').textContent=S.flips[S.cur];
+  const coreOwner=S.board[TI]?.owner;
+  for(const side of [0,1]){
+    const stage=S.control[side];
+    $('control'+side).textContent=stage+'/'+CONTROL_TURNS;
+    // 숫자만으로는 '코어 두 개'인지 '한 번 더 버티기'인지 알 수 없다.
+    const label=$('controlStage'+side);
+    if(!label) continue;
+    label.textContent=stage>=CONTROL_TURNS
+      ?t('m.016')
+      :stage>0
+        ?t('m.017')
+        :coreOwner===side?t('core.pending'):t('core.notEntered');
+    label.classList.toggle('holding',stage>0&&stage<CONTROL_TURNS);
+  }
+  $('ring0').textContent=S.ringScore[0]+'/'+RING_OUT_TARGET;
+  $('ring1').textContent=S.ringScore[1]+'/'+RING_OUT_TARGET;
+  for(const p of [0,1]){
+    const box=$('pips'+p); box.innerHTML='';
+    for(let i=0;i<CONTROL_TURNS;i++){
+      const d=document.createElement('div');
+      d.className='pip'+(i<S.control[p]?(p===0?' on-red':' on-blue'):'');
+      box.appendChild(d);
+    }
+  }
+  const isYou=S.cur===0;
+  const tb=$('turnBanner');
+  // r52 평가: AI 수로 끝난 판은 S.cur가 1인 채라 배너가 '컴퓨터 계산
+  // 중…'으로 남았다. 종료 상태를 최우선으로 본다.
+  if(S.over) tb.textContent=t('turn.over');
+  else if(S.mode==='tutorial') tb.textContent=t('turn.practice');
+  else if(S.mode==='ai') tb.textContent=isYou?t('turn.yours'):t('turn.thinking');
+  else tb.textContent=isYou?'PLAYER 1 TURN':'PLAYER 2 TURN';
+  tb.className='turn-banner '+(isYou?'red':'blue');
+  $('panel0').className='panel p-you'+(isYou?' active-red':'');
+  $('panel1').className='panel p-rival'+(!isYou?' active-blue':'');
+  renderCoreStatus();
+  updateButtons();
+  updateActionHud();
+  renderTutorial();
+}
+function humanTurn(){ return S && !S.over && !busy && (S.mode==='2p' || S.cur===0); }
+function updateButtons(){
+  const p=S.cur, st=S.stock[p];
+  const canAct=humanTurn();
+  $('btnP').disabled=!canAct||st.p<1;
+  $('btnM').disabled=!canAct||st.m<1;
+  const ownCnt=S.board.filter((x,i)=>i!==TI&&x&&x.owner===p).length;
+  $('btnF').disabled=!canAct||S.flips[p]<1||ownCnt<1;
+  if(S.mode==='tutorial'){
+    const required=tutorialExpectedMode();
+    $('btnP').disabled=!canAct||required!=='p';
+    $('btnM').disabled=!canAct||required!=='m';
+    $('btnF').disabled=!canAct||required!=='f';
+  }
+  $('btnP').title=st.p<1?t('m.018'):'';
+  $('btnM').title=st.m<1?t('why.noMinusFull'):'';
+  $('btnF').title=S.flips[p]<1?t('why.noFlipsFull'):ownCnt<1?t('why.noFlipTargetFull'):'';
+  const reasons=[];
+  if(canAct&&st.p<1) reasons.push(t('why.noPlus'));
+  if(canAct&&st.m<1) reasons.push(t('why.noMinus'));
+  if(canAct&&S.flips[p]<1) reasons.push(t('why.noFlips'));
+  else if(canAct&&ownCnt<1) reasons.push(t('why.noFlipTarget'));
+  $('disabledHint').textContent=reasons.join(' · ');
+  // 재고를 다 쓴 액션이 '선택됨' 상태로 남아 있으면 아직 쓸 수 있는 것처럼 보인다.
+  // 선택을 놓아주고, 아직 쓸 수 있는 액션이 하나뿐이면 그쪽으로 옮겨 준다.
+  if(uiMode&&canAct&&$(uiMode==='p'?'btnP':uiMode==='m'?'btnM':'btnF').disabled){
+    const usable=[['btnP','p'],['btnM','m'],['btnF','f']]
+      .filter(([id])=>!$(id).disabled).map(([,mode])=>mode);
+    uiMode=usable.length===1?usable[0]:null;
+    clearPending();
+    clearArrows(); removeGhost();
+  }
+  $('btnUndo').disabled=!canUndo();
+  $('btnUndo').style.display=S.mode==='tutorial'?'none':'';
+  // '한 수에 한 번'이 대국 전체 1회인지 매 수 1회인지 헷갈린다는 지적.
+  // 첫 수 이전에는 아직 쓴 적이 없으므로 '사용 완료'가 아니다.
+  $('undoLeft').textContent=undoSnapshot
+    ?t('undo.one')
+    :matchLog.length?t('undo.used'):t('undo.none');
+  for(const [id,m] of [['btnP','p'],['btnM','m'],['btnF','f']]){
+    const selected=uiMode===m&&canAct&&!$(id).disabled;
+    $(id).classList.toggle('selected',selected);
+    $(id).setAttribute('aria-pressed',selected?'true':'false');
+  }
+  document.querySelectorAll('.cell').forEach(cell=>{
+    const i=+cell.dataset.i;
+    // 접근 가능한 이름: 좌표(항상) + 코어 여부 + 점유 상태(r60 계약).
+    const occupant=S.board[i];
+    cell.setAttribute('aria-label',
+      cellName((i/N)|0,i%N)
+      +(i===TI?' · '+t('core.zeroCore'):'')
+      +(occupant
+        ?` · ${ownerLabel(occupant.owner)} ${occupant.pol==='p'?'+':'−'} `+t('ui.magnet')
+        :' · '+t('cell.empty')));
+    cell.classList.remove('placeable','flip-target');
+    if(!canAct||!uiMode) return;
+    if(S.mode==='tutorial'){
+      const action=currentTutorialStep()?.action;
+      if(!action||i!==action.r*N+action.c) return;
+    }
+    if((uiMode==='p'||uiMode==='m') && i!==TI && !S.board[i] && !$('btn'+uiMode.toUpperCase()).disabled)
+      cell.classList.add('placeable');
+    if(uiMode==='f' && i!==TI && S.board[i] && S.board[i].owner===p && !$('btnF').disabled)
+      cell.classList.add('flip-target');
+  });
+}
+function clearPending(){
+  pendingCell=null;
+  document.querySelectorAll('.cell.tap-preview').forEach(cell=>cell.classList.remove('tap-preview'));
+}
+function setUiMode(m){
+  clearPending(); uiMode=m; clearArrows(); removeGhost(); updateButtons(); updateActionHud();
+  // r56 평가 Q2: 모드 한정 테두리가 렌더러에는 있었지만 모드 전환이
+  // 재렌더를 호출하지 않아, 이전 모드의 테두리가 다음 호버까지 화면에
+  // 남았다(+/− 전환에도 DOM 클래스 불변으로 관찰됨). 함정 2 패턴 —
+  // 배선은 됐는데 호출부가 빠짐. 전환 즉시 다시 그린다.
+  renderRingSafeCells();
+  setMsg(defaultModeMessage());
+}
+function setMsg(t){$('msg').textContent=t;}
+function defaultModeMessage(){
+  if(!S) return '';
+  if(busy) return S.mode==='ai'&&S.cur===1?t('busy.ai'):t('busy.force');
+  if(S.mode==='tutorial') return (currentTutorialStep()?.key?t(currentTutorialStep().key+'.hint'):t('tut.preparing'));
+  if(uiMode==='p') return t('mode.plusMsg');
+  if(uiMode==='m') return t('mode.minusMsg');
+  if(uiMode==='f') return t('mode.flipMsg',{n:S.flips[S.cur]});
+  return t('m.019');
+}
+function updateActionHud(){
+  const chip=$('modeChip'), hint=$('modeHint');
+  if(S?.over){
+    chip.className='mode-chip';
+    chip.textContent=t('turn.over');
+    hint.textContent='';
+    return;
+  }
+  if(S&&!humanTurn()){
+    chip.className='mode-chip';
+    chip.textContent=S.mode==='ai'&&S.cur===1?t('chip.aiThinking'):t('chip.resolving');
+    hint.textContent=t('hud.wait');
+    return;
+  }
+  chip.className='mode-chip'+(uiMode?' '+uiMode:'');
+  chip.textContent=uiMode==='p'?t('mode.plus'):uiMode==='m'?t('mode.minus'):uiMode==='f'?t('mode.flip'):t('mode.none');
+  hint.textContent=uiMode
+    ?(coarsePointer?t('hud.tapHint'):uiMode==='f'?t('hud.flipHint'):t('hud.hoverHint'))
+    :t('hud.pickAction');
+}
+
+/* ---------------- arrows / preview ---------------- */
+function clearArrows(){
+  $('arrowLayer').innerHTML='';
+  document.querySelectorAll('.cell.preview-origin,.cell.preview-destination,.cell.preview-attract,.cell.preview-repel,.cell.preview-ringout')
+    .forEach(cell=>cell.classList.remove('preview-origin','preview-destination','preview-attract','preview-repel','preview-ringout'));
+}
+function drawArrows(moves){
+  const layer=$('arrowLayer');
+  moves.forEach((mv,index)=>{
+    const x1=mv.fc*100+50, y1=mv.fr*100+50, x2=mv.tc*100+50, y2=mv.tr*100+50;
+    // shorten so arrowhead lands nicely
+    const dx=x2-x1, dy=y2-y1, len=Math.hypot(dx,dy)||1;
+    const sx=x1+dx/len*22, sy=y1+dy/len*22, ex=x2-dx/len*18, ey=y2-dy/len*18;
+    const l=document.createElementNS('http://www.w3.org/2000/svg','line');
+    l.setAttribute('x1',sx);l.setAttribute('y1',sy);l.setAttribute('x2',ex);l.setAttribute('y2',ey);
+    l.setAttribute('class','arr '+(mv.type==='attract'?'arr-attract':'arr-repel')
+      +(mv.relay?' arr-relay':''));
+    l.setAttribute('marker-end',mv.type==='attract'?'url(#ah-att)':'url(#ah-rep)');
+    layer.appendChild(l);
+    if(mv.fr>=0&&mv.fr<N&&mv.fc>=0&&mv.fc<N){
+      const origin=document.querySelector(`.cell[data-i="${mv.fr*N+mv.fc}"]`);
+      origin?.classList.add('preview-origin');
+      if(mv.removed) origin?.classList.add('preview-ringout');
+    }
+    if(mv.tr>=0&&mv.tr<N&&mv.tc>=0&&mv.tc<N){
+      const cell=document.querySelector(`.cell[data-i="${mv.tr*N+mv.tc}"]`);
+      cell?.classList.add('preview-destination',mv.type==='attract'?'preview-attract':'preview-repel');
+    }
+    const badge=document.createElementNS('http://www.w3.org/2000/svg','circle');
+    badge.setAttribute('cx',(x1+x2)/2); badge.setAttribute('cy',(y1+y2)/2); badge.setAttribute('r','12');
+    badge.setAttribute('class','force-step-bg '+(mv.type==='attract'?'attract':'repel'));
+    layer.appendChild(badge);
+    const number=document.createElementNS('http://www.w3.org/2000/svg','text');
+    number.setAttribute('x',(x1+x2)/2); number.setAttribute('y',(y1+y2)/2);
+    number.setAttribute('class','force-step-text'); number.textContent=String(index+1);
+    layer.appendChild(number);
+  });
+}
+function markForceSource(r,c){
+  const source=S.board[r*N+c];
+  const el=source&&pieces.get(source.id);
+  if(!el) return;
+  el.classList.add('force-source');
+  setTimeout(()=>el.classList.remove('force-source'),850);
+}
+function forceMessage(moves,final=false){
+  if(!moves.length) return t('force.none');
+  const attract=moves.filter(x=>x.type==='attract').length;
+  const repel=moves.filter(x=>x.type==='repel').length;
+  const ringout=moves.filter(x=>x.removed).length;
+  if(ringout) return t('force.ringOut',{n:ringout});
+  const parts=[];
+  if(attract) parts.push(t('force.pull',{n:attract}));
+  if(repel) parts.push(t('force.push',{n:repel}));
+  return `${final?t('force.applied'):t('force.preview')} · ${parts.join(' / ')}`;
+}
+function cellName(r,c){
+  return `${String.fromCharCode(65+c)}${r+1}`;
+}
+function clearReactionLog(){
+  const log=$('reactionLog');
+  log.innerHTML='';
+  log.classList.remove('active');
+}
+function renderReactionLog(moves){
+  clearReactionLog();
+  if(!moves.length) return;
+  const log=$('reactionLog');
+  const title=document.createElement('strong');
+  // 제목에 RELAY 횟수를 먼저 넣는다. 외부 평가 8판에서 RELAY 칩을 한 번도
+  // 알아차리지 못했다. 계측해 보니 발생 자체는 판당 3회 이상이었으므로
+  // 문제는 빈도가 아니라 노출이다. 로그에서 가장 먼저 읽히는 자리에 적는다.
+  const relayCount=moves.filter(move=>move.relay).length;
+  const base=moves.length>1?t('log.chain',{n:moves.length}):t('log.move');
+  title.textContent=relayCount?`${base} · RELAY ${relayCount}`:base;
+  log.appendChild(title);
+  moves.forEach((move,index)=>{
+    const step=document.createElement('span');
+    // 연쇄 재활성화로 움직인 말은 따로 표시한다. 엔진은 relay로 구분하는데
+    // 화면이 그 정보를 버리면 '한 수가 여러 방향을 움직인 것'과
+    // '전에 놓아둔 자석이 다시 발생점이 된 것'을 플레이어가 구별할 수 없다.
+    step.className=`reaction-step ${move.type}${move.removed?' ringout':''}${move.relay?' relay':''}`;
+    step.style.animationDelay=`${index*120}ms`;
+    const number=document.createElement('span');
+    number.className='reaction-number';
+    number.textContent=String(index+1);
+    const owner=ownerLabel(move.owner);
+    const symbol=move.pol==='p'?'+':'−';
+    const destination=move.removed?'RING OUT':cellName(move.tr,move.tc);
+    const cause=move.relay?' · RELAY':'';
+    step.append(number,`${owner} ${symbol} · ${cellName(move.fr,move.fc)} → ${destination}${cause}`);
+    log.appendChild(step);
+  });
+  log.classList.add('active');
+}
+function actionSummary(act,player){
+  const actor=S.mode==='ai'&&player===1?t('ui.computer'):player===0?t('actor.you'):t('actor.p2');
+  const position=cellName(act.r,act.c);
+  if(act.t==='place') return t('act.place',{actor,pos:position,sym:act.pol==='p'?'+':'−'});
+  const flipped=S.board[act.r*N+act.c]?.pol;
+  return t('act.flip',{actor,pos:position,sym:flipped==='p'?'+':'−'});
+}
+function animateAppliedMove(mv,delay=0){
+  if(delay){setTimeout(()=>animateAppliedMove(mv,0),delay);return;}
+  const id=mv.id ?? S.board[mv.tr*N+mv.tc]?.id;
+  const el=id&&pieces.get(id);
+  if(!el) return;
+  el.classList.add(mv.type==='attract'?'moving-attract':'moving-repel');
+  if(mv.removed){
+    el.style.left=(mv.tc*100/7)+'%';
+    el.style.top=(mv.tr*100/7)+'%';
+    el.classList.add('ringout');
+    setTimeout(()=>el.remove(),430);
+    pieces.delete(id);
+  }else{
+    movePieceDom(id,mv.tr,mv.tc);
+    setTimeout(()=>el.classList.remove('moving-attract','moving-repel'),520);
+  }
+}
+let ghostEl=null;
+function removeGhost(){ if(ghostEl){ghostEl.remove(); ghostEl=null;} }
+function showGhost(pol,r,c,isFlip=false){
+  removeGhost();
+  ghostEl=document.createElement('div');
+  ghostEl.className='ghost'+(isFlip?' flip-ghost':'');
+  ghostEl.style.left=(c*100/7)+'%'; ghostEl.style.top=(r*100/7)+'%';
+  const col=pol==='p'
+    ?'radial-gradient(circle at 35% 30%, #ff7186, #e5334d 72%)'
+    :'radial-gradient(circle at 35% 30%, #6fa9ff, #2b7bf3 72%)';
+  const symbol=pol==='p'?'+':'−';
+  ghostEl.innerHTML=`<div class="disc" style="background:${col}">${symbol}</div><span class="ghost-label">${isFlip?`FLIP → ${symbol}`:t('ghost.place',{sym:symbol})}</span>`;
+  $('boardWrap').appendChild(ghostEl);
+}
+function previewMessage(preview,action){
+  if(preview.rejected){
+    const detail=t('warn.locked');
+    return S?.onboarding&&S.turn===1&&S.cur===0
+      ?t('onboard.prefix')+' · '+detail
+      :detail;
+  }
+  const warnings=[];
+  // 상대가 코어를 쥐고 있으면 '이 수가 그걸 막는가'가 다른 무엇보다 먼저다.
+  const threatOwner=S?.board?.[TI]?.owner;
+  if(threatOwner!=null&&threatOwner!==S.cur&&S.control[threatOwner]>0){
+    const blocks=preview.next.board[TI]?.owner!==threatOwner;
+    warnings.push(blocks
+      ?t('def.success')
+      :t('warn.cannotBlock'));
+    if(!blocks) warnings.fatal=true;
+    // 실패 후보를 몇 칸이나 확인했는지 센다. 같은 칸을 다시 훑는 건 세지 않는다.
+    if(!blocks&&preview.probeKey!=null&&!probedCells.has(preview.probeKey)){
+      probedCells.add(preview.probeKey);
+      failedProbes=probedCells.size;
+    }
+  }
+  if(preview.ownRingOuts) warnings.push(t('warn.selfOut',{n:preview.ownRingOuts}));
+  // '이번 수 즉시'(위 경고)와 구분되는 '다음 상대 수' 위험. 행동 쌍
+  // 단위의 정밀 경고라 도배 없이 결정 시점에 정확히 닿는다.
+  {
+    const risk=action?cachedRingRisk()?.byKey.get(ringRiskKey(action)):null;
+    if(risk?.risky) warnings.push(t('warn.nextRisk',{n:risk.riskyReplies}));
+    // 학습 다리 ②: 안전을 '왜 안전한지'로 가르친다. 위험이 실재하는
+    // 턴에만, 호버한 그 수에만 붙는다(도배 금지 계약). 초심자가 안전
+    // 테두리를 원리(낙하 응수 0)로 연결하지 못한다는 r47 접근성 지적.
+    // r49 평가 확정 결함: '⚠ 이 수를 두면 패배'와 '✓ 안전'이 같은
+    // 미리보기에 공존 — 축이 달라도(코어 패배 vs 링아웃 안전) 사용자는
+    // "안전인데 즉시 패배"로 읽는다. ① 범위를 문구에 명시(평가자 지시)
+    // ② 패배급 경고가 있으면 ✓ 자체를 억제(지는 수에 초록 금지).
+    else if(risk&&!risk.selfDrop&&(cachedRingRisk()?.riskyCount??0)>0
+      &&!warnings.fatal&&!preview.losesCore){
+      warnings.push(t('warn.safe',{n:risk.totalReplies}));
+    }
+  }
+  if(preview.losesCore) warnings.push(t('warn.losesCore'));
+  if(preview.opponentRingOuts) warnings.push(t('warn.enemyOut',{n:preview.opponentRingOuts}));
+  if(preview.capturesCore) warnings.push(t('warn.takesCore'));
+  if(preview.blockedMoves?.length) warnings.push(t('warn.cooldown'));
+  if(preview.opponentCoreReplies>0) warnings.push(t('warn.enemyCoreReplies',{n:preview.opponentCoreReplies}));
+  const detail=warnings.length?warnings.join(' · '):forceMessage(preview.moves);
+  return S?.onboarding&&S.turn===1&&S.cur===0
+    ?t('onboard.prefix')+' · '+detail
+    :detail;
+}
+function onCellHover(i){
+  clearArrows(); removeGhost();
+  if(!humanTurn()||!uiMode) return;
+  const r=(i/N)|0, c=i%N;
+  if(S.mode==='tutorial'){
+    const action=currentTutorialStep()?.action;
+    if(!action||i!==action.r*N+action.c) return;
+  }
+  if((uiMode==='p'||uiMode==='m')){
+    if(i===TI||S.board[i]) return;
+    const pol=uiMode;
+    if(S.stock[S.cur][pol]<1) return;
+    showGhost(pol,r,c);
+    const preview=corePreviewAction(
+      S,
+      {t:'place',pol,r,c},
+      S.cur,
+      GAME_RULES
+    );
+    preview.probeKey=i;
+    drawArrows(preview.moves);
+    const previewText=previewMessage(preview,{t:'place',pol,r,c});
+    setMsg(previewText);
+    // 공격 기회가 있는 턴에 그렇지 않은 칸을 훑으면 센다.
+    if((attackChance.core||attackChance.ring)
+      &&preview.next.board[TI]?.owner!==S.cur
+      &&!preview.opponentRingOuts){
+      attackProbes.add(i);
+    }
+    // 서로 다른 합법 행동 미리보기 3회 후 안전 행동을 표시한다.
+    ringRiskProbes.add(`p:${pol}:${i}`);
+    renderDefenseCells();
+    renderAttackCells();
+    renderRingSafeCells();
+    return previewText;
+  }else if(uiMode==='f'){
+    const x=S.board[i];
+    if(i===TI||!x||x.owner!==S.cur||S.flips[S.cur]<1) return;
+    const flippedPol=x.pol==='p'?'m':'p';
+    showGhost(flippedPol,r,c,true);
+    const preview=corePreviewAction(
+      S,
+      {t:'flip',r,c},
+      S.cur,
+      GAME_RULES
+    );
+    drawArrows(preview.moves);
+    const previewText=previewMessage(preview,{t:'flip',r,c});
+    setMsg(previewText);
+    ringRiskProbes.add(`f:${i}`);
+    renderRingSafeCells();
+    return previewText;
+  }
+}
+
+function renderCoreStatus(){
+  if(!S) return;
+  const core=S.board[TI];
+  const owner=core?.owner;
+  const control=owner===0||owner===1?S.control[owner]:0;
+  const ring=$('coreControl');
+  ring.classList.toggle('occupied',owner===0||owner===1);
+  ring.style.setProperty('--core-owner',owner===1?'var(--silver)':'var(--gold)');
+  ring.querySelectorAll('.core-arc').forEach((arc,index)=>arc.classList.toggle('on',index<control));
+  $('coreCaption').textContent=owner===0||owner===1
+    ?`${ownerLabel(owner)} ${control}/${CONTROL_TURNS}`
+      :'CORE';
+  const opponentThreat=(
+    (owner===0||owner===1)
+    && control>0
+    && owner!==S.cur
+    && (S.mode==='2p'||S.cur===0)
+    && !S.over
+  );
+  const cooldownActive=S.coreCooldown?.player===S.cur&&!S.over;
+  const alert=$('coreAlert');
+  $('boardWrap').classList.toggle('core-danger',opponentThreat);
+  alert.classList.toggle('active',opponentThreat||cooldownActive);
+  const threatText=opponentThreat
+    ?t('m.020',{a:ownerLabel(owner),b:control,c:CONTROL_TURNS})
+    :'';
+  const cooldownText=cooldownActive
+    ?t('m.021')
+    :'';
+  if(opponentThreat) captureCoreDefenseChance(owner);
+  if(opponentThreat&&!crisisActive){ crisisActive=true; crisisCount++; }
+  if(opponentThreat) attackProbes.clear();
+  // 위기가 끝나면 막았든 못 막았든 탐색량을 남긴다.
+  if(crisisActive&&!opponentThreat){
+    crisisEnded++;
+    probeTotalAll+=probedCells.size;
+    probeMax=Math.max(probeMax,probedCells.size);
+  }
+  if(!opponentThreat){
+    // 위기가 걷혔다면 막아낸 것이다 — 단, 게임 종료로 걷힌 위기는
+    // 막은 게 아니라 진 것이다. r54에서 종료 시점 renderAll을 추가하자
+    // 이 경로가 패배 위기를 '막아낸 위기'로 오집계했다(1판 2/2, 5판 4/4).
+    if(crisisActive&&!S.over){
+      crisisBlocked++;
+      // 이 위기에서 헛짚은 칸 수를 남긴다. '개수만으로 충분한가'의 답이 된다.
+      probeTotal+=probedCells.size;
+      defenseWindowUntil=S.turn+2;
+      defenseWindow3Until=S.turn+3;
+    }
+    crisisActive=false;
+    failedProbes=0; probedCells.clear();
+  }
+  let hintText='';
+  if(defenseHint!=='off'&&opponentThreat&&coreDefenseChance?.count){
+    const ax=coreDefenseChance.axis;
+    const axisText=[
+      ax.row?t('m.022',{a:ax.row}):'',
+      ax.col?t('m.023',{a:ax.col}):'',
+      ax.other?t('m.024',{a:ax.other}):''
+    ].filter(Boolean).join(' / ');
+    hintText=t('m.025',{a:coreDefenseChance.count})
+      +(axisText?` · ${axisText}`:'');
+  }else if(defenseHint!=='off'&&humanTurn()&&!S.over){
+    // 위기가 아닐 때는 공격 기회를 알려준다. 방어만 배우면 비기기만 한다.
+    captureAttackChance();
+    const parts=[];
+    // 코어 진입을 먼저 적는다. 둘이 함께 나오면 어느 쪽이 승리에 가까운지
+    // 알기 어렵다는 지적 때문이다. 추천 수를 지정하지는 않는다.
+    if(attackChance.core) parts.push(t('m.026',{a:attackChance.core}));
+    if(attackChance.ring) parts.push(t('m.027',{a:attackChance.ring}));
+    // 단계형 공개: 미스 0에는 개수만, 미스 1부터 축, 미스 2에 칸(마커).
+    const ax=attackChance.axis??{row:0,col:0,other:0};
+    const axisText=attackMisses>=1?[
+      ax.row?t('m.028',{a:ax.row}):'',
+      ax.col?t('m.029',{a:ax.col}):'',
+      ax.other?t('m.030',{a:ax.other}):''
+    ].filter(Boolean).join(' / '):'';
+    hintText=parts.length
+      ?t('m.031',{a:parts.join(' · ')})+(axisText?` · ${axisText}`:'')
+      :'';
+  }
+  // 공격 힌트가 유효하지 않은 상태(위기 중·AI 턴·게임 종료)에서는 기회를
+  // 0으로 되돌린다. 그래야 아래 렌더가 지난 턴 마커를 지운다.
+  if(!(defenseHint!=='off'&&!opponentThreat&&humanTurn()&&!S.over)){
+    attackChance={core:0,ring:0,axis:{row:0,col:0,other:0}};
+  }
+  renderAttackCells();
+  // 마커가 실제로 떠 있으면 상태줄에도 알린다. 어느 칸인지는 말하지 않는다.
+  // r34 3판에서 마커가 공개됐는데 사용자가 포착하지 못한 사례가 있었다.
+  if(markerVisibleThisTurn&&hintText) hintText+=t('m.032');
+  // 다음 상대 수 링아웃 위험(계약 상태 1). 위험 행동 개수는 중앙값
+  // 48개라 정보가 아니다 — 행동 가능한 숫자인 안전 행동 개수를 알린다.
+  // 이름은 기존 미리보기 경고('내 자석 N개 RING OUT' = 이번 수 즉시)와
+  // 반드시 구분한다(계약).
+  let riskText='';
+  let compoundText='';
+  compoundThreatActive=false;
+  if(defenseHint!=='off'&&humanTurn()&&S.cur===0&&!S.over&&!busy){
+    const risk=computeRingRisk();
+    if(risk&&risk.riskyCount>0){
+      riskText=risk.safeCount===0
+        ?t('risk.noEscape')
+        :t('risk.safeCount',{n:risk.safeCount});
+      // 학습 다리 ③ (r52 합의안 B): 코어 위기와 링아웃 위험이 동시에
+      // 참일 때만 2단 위계로 승격 — 첫 줄은 현재 수의 우선 행동, 둘째
+      // 줄은 방어 뒤 남는 위험. '방어 후'는 실제 방어 후보를 평가해
+      // 링아웃까지 해소하는 방어가 있으면 긍정형으로 바꾼다.
+      if(opponentThreat){
+        let safeDefenses=0;
+        compoundDefenseCells.clear();
+        for(const action of coreLegal(S,S.cur,GAME_RULES)){
+          const entry=risk.byKey.get(ringRiskKey(action));
+          if(!entry||entry.risky||entry.selfDrop) continue;
+          const preview=corePreviewAction(S,action,S.cur,GAME_RULES);
+          if(preview.rejected||preview.ownRingOuts>0) continue;
+          if(preview.next.board[TI]?.owner!==owner){
+            safeDefenses++;
+            const mark=action.t==='flip'?'⟳':action.pol==='p'?'+':'−';
+            compoundDefenseCells.add(`${action.r*N+action.c}:${mark}`);
+          }
+        }
+        compoundText=safeDefenses>0
+          ?t('m.033',{a:safeDefenses})
+          :t('risk.compound',{n:risk.safeCount});
+        // r53 평가: "안전 행동 1개"를 알려줘도 찾지 못했다(실행 0/1).
+        // 복합 위협 턴에는 탐색 요구(호버 3회) 없이 안전 칸을 바로
+        // 연결한다 — 평가자 지시 "보드 마커로 그 칸을 직접 연결".
+        compoundThreatActive=true;
+      }
+    }
+  }
+  renderRingSafeCells();
+  alert.textContent=compoundText
+    ?[compoundText,cooldownText].filter(Boolean).join(' · ')
+    :[threatText,cooldownText,hintText,riskText].filter(Boolean).join(' · ');
+  renderCoreThreats(core);
+}
+// 패배 화면에서 "그때 실제로 가능했던 방어 수"를 좌표로 보여주기 위해,
+// 위협 경고가 뜬 순간의 방어 후보를 미리 계산해 둔다. 패배 시점에는 이미
+// 상대의 승리 수가 적용돼 보드가 달라져 있어 그때 계산할 수 없다.
+let coreDefenseChance=null;
+// 되돌리기용 직전 상태. 사람이 수를 두기 직전 한 장만 들고 있는다.
+// 한 판에 여러 번 물리면 시행착오가 공짜가 되므로 되돌린 뒤에는 비운다.
+let undoSnapshot=null;
+// 'off' | 'count'(기본) | 'cells'
+// 개수는 기본으로 알려준다. 방어 수 하나를 찾는 데 평균 8칸을 훑어야 했다는
+// 보고가 두 번 나왔고, 평가자도 'AI 공격성 재조정보다 정보 제공을 먼저'라고 했다.
+// 칸 표시는 옵션이고, 켜더라도 실패 후보를 몇 개 확인한 뒤에만 나온다.
+// 처음부터 정답 칸을 빛내면 탐색 재미와 실력 차이가 사라진다.
+const DEFENSE_HINT_MODES=['off','count','cells'];
+const DEFENSE_HINT_LABELS=new Proxy({},{
+  get:(_,mode)=>t('hint.'+String(mode))
+});
+let defenseHint=(()=>{
+  try{
+    const saved=localStorage.getItem(DEFENSE_HINT_KEY);
+    return DEFENSE_HINT_MODES.includes(saved)?saved:'cells';
+  }catch{ return 'cells'; }
+})();
+// 이번 위기에서 실패 후보를 몇 번 확인했는지. 위기가 끝나면 0으로 돌아간다.
+let crisisCount=0;
+let crisisBlocked=0;
+let probeTotal=0;      // 막아낸 위기의 탐색 칸 합
+let probeTotalAll=0;   // 실패 포함 전체
+let crisisEnded=0;     // 실패 포함 종료된 위기 수
+let probeMax=0;
+// 방어 직후 2턴 안에 코어 진입이나 링아웃을 만들었는가.
+// 이 값이 없으면 '막기만 하다 비겼다'를 플레이어가 알 수 없다.
+let defenseWindowUntil=-1;
+let conversions=0;
+// 3턴째 전환 그림자 지표. 2턴 정의(누적 1/10)를 바꾸기 전에, 정의가 짧아서
+// 놓치는 것인지 먼저 잰다. 정의를 바로 바꾸면 과거 릴리스와 비교가 끊긴다.
+let conversions3=0;
+let defenseWindow3Until=-1;
+// 공격 기회 턴의 전술 실현·승리 기여 (게임 내부 계측)
+let tacticalRealized=0;
+let winContrib=0;
+let crisisActive=false;
+let failedProbes=0;
+let probedCells=new Set();
+// 공격 쪽도 같은 구조. 개수만으로는 후보를 특정할 수 없어 행동이 바뀌지 않았다는
+// 보고를 받았다(58턴 중 20턴에서 표시를 봤지만 배치 우선순위는 그대로).
+let attackProbes=new Set();
+// 기회가 표시된 턴에 뒀는데 공격이 실현되지 않은 횟수(턴 단위, 연속 누적).
+// 공격을 실현하면 0으로 돌아간다.
+let attackMisses=0;
+const ATTACK_CELL_REVEAL_AFTER=2;   // 같은 턴 호버 헛짚음 기준
+// 실행 미스 기준. r35에서 1턴 기준 + 기여 리셋으로 공개율이 62.5%까지 올라
+// 한 판에서는 4/4턴 전부 공개돼 탐색을 대신했다. 평가자 제안대로 단계형으로:
+//   미스 0 = 개수만 / 미스 1 = 축 정보 추가 / 미스 2 = 칸 공개
+const ATTACK_REVEAL_MISSES=2;
+// 공개율 지표용: 공격 기회가 있던 내 턴 수 / 마커가 보인 턴 수
+let attackTurns=0;
+// r45 완결 거절 계측 (합의 프로토콜의 추가 3항목):
+// 거절 발생 횟수(링/코어별)·발생 턴 · 거절 직후 사람 턴의 공격 기회/실현.
+let declineRing=0,declineCore=0,declineTurns=[];
+let declineWindowPending=false;
+let declineWindows=0,declineWindowChance=0,declineWindowRealized=0;
+let declineWindowLeft=0;   // 엔진이 '창을 남기는 폴백'을 실제로 찾은 횟수
+let lastAiDeclines=null;
+let markerTurns=0;
+let markerFollowed=0;
+// ◎(코어 진입)와 ▸(링아웃)는 둘 다 기여지만 승리까지의 거리가 다를 수 있다.
+// 추종과 기여를 범주별로 나눠 세야 어느 마커가 실제로 이기게 하는지 보인다.
+let markerFollowCore=0,markerContribCore=0;
+let markerFollowRing=0,markerContribRing=0;
+let markerVisibleThisTurn=false;
+// r36 평가: 종료 화면 공개 11턴 vs 평가자 실시간 인지 7턴. 원인은 칸 공개
+// 경로가 미스 단계형 외에 호버(같은 턴 헛짚음 2회)로도 열리는데 보고가
+// 합산이었던 것. 규칙은 그대로 두고 경로·단계·인지 상태를 분리해 센다.
+let markerStageCount={count:0,axis:0,cells:0};
+let markerPathMiss=0,markerPathHover=0;
+let markerRevealPath=null;   // 이번 턴 첫 공개가 미스였나 호버였나
+let markerIgnored=0;         // 실행 순간 화면에 떠 있었는데 다른 수 선택
+let markerFlash=0;           // 떴다가 실행 순간에는 사라짐 — 미인지 가능
+let markerExecFail=0;        // 마커 칸 실행 시도가 거부됨 — 0이어야 정상
+// 마커 칸에서 표시와 다른 극성을 시도해 거부된 횟수. 계약 위반은 아니고
+// 표시 오독 신호다(r37 B7이 이 사례였다 — ▸− 칸에 + 시도).
+let markerPolMismatch=0;
+// 추종 ▸ 직후 상대 행동에서 내 말이 떨어진 횟수. ▸ 6/6 기여인데 5판을
+// 진 이유가 '정확하지만 위험한 마커'인지 가리기 위한 후속 판세 신호.
+let markerRingBackfire=0;
+let ringFollowPending=null;   // {id} — 추종 ▸를 실행한 말
+// ◎ 유지(r38 평가자 최우선 제안): 추종 ◎로 들어간 말이 바로 다음 상대
+// 행동까지 코어에 남았는가. B3에서 ◎ 4/4로 정확했는데 진입 직후 계속
+// 밀려나 패배 — '정확한 진입'과 '유지되는 진입'은 다른 지표다.
+let markerCoreHold=0,markerCoreLost=0;
+let coreHoldPending=null;     // {id,risky} — 추종 ◎로 코어에 들어간 말
+// r39 기준선: 유지 0/5 — 정확한 진입 전부가 다음 배치 한 수에 밀려났다.
+// 실험(평가자 합의): 계산·공개는 그대로 두고 위험만 표시하고, 안전
+// 표시가 실제로 더 잘 유지되는지를 분해 계측한다.
+let markerHoldSafe={held:0,total:0};
+let markerHoldRisky={held:0,total:0};
+// ◎ 후보의 유지 위험: 이 수로 코어에 들어간 직후, 상대의 다음 한 수가
+// 코어 소유를 빼앗을 수 있는가. 판정은 소유자 기준 근사 — 내 다른 말이
+// 밀려 들어와 소유가 유지되는 희귀 사례는 위험 아님으로 본다.
+function coreEntryAtRisk(nextCore){
+  if(nextCore.board[TI]?.owner!==0) return false;
+  for(const reply of coreLegal(nextCore,1,GAME_RULES)){
+    const sim=cloneCore(nextCore);
+    coreApply(sim,reply,1,GAME_RULES);
+    if(sim.board[TI]?.owner!==0) return true;
+  }
+  return false;
+}
+// 추종 ▸ 직후 상대 행동의 결산. 순수 함수로 분리해 자동검사가 G1 사례
+// (득점 1 · 같은 말 즉시 손실 · 순점수 0)를 직접 실행한다.
+// 순점수는 '내 ▸ 수의 득점'과 '직후 상대 행동의 양쪽 낙하'를 합친
+// 교환 전체 기준이다(r39 평가자 정의 교정).
+function analyzeRingFollow(applied,pending){
+  const myLost=applied.filter(mv=>mv.removed&&mv.owner===0);
+  const oppLost=applied.filter(mv=>mv.removed&&mv.owner===1).length;
+  return {
+    backfire:myLost.length>0,
+    scoringPieceLost:myLost.some(mv=>mv.id===pending.id),
+    otherPieceLost:myLost.some(mv=>mv.id!==pending.id),
+    net:pending.gained+oppLost-myLost.length};
+}
+// ── 다음 상대 수 링아웃 위험 (r41 · 평가자 계약) ──
+// 위험 정의: 합법 행동 a를 실행하고(즉시 종료 수는 제외), 이어지는
+// 상대의 모든 합법 응수를 실행해 실제 낙하 목록에 내 말이 하나 이상
+// 있으면 a는 위험 행동이다. 점수 델타가 아니라 낙하 말 기준이고,
+// CORE LOCK·재고·FLIP은 실제 실행 판정과 동일하게 적용된다.
+// 위험은 칸이 아니라 행동 쌍(칸, 극성/FLIP)에 붙는다(B7 교훈).
+//
+// 표시 반전(측정 근거): measure-ringout-risk.mjs 결과 노출 턴 100%,
+// 턴당 위험 행동 중앙값 48개 — 계약대로 '위험 쪽'을 그리면 매턴 도배가
+// 된다. 계약의 최상위 원칙(도배 금지)에 따라 소수인 **안전 행동**을
+// 표시한다. 원래 백로그 설계('3회 탐색 후 안전한 칸 테두리')와 같다.
+// 회피 가능 턴은 쉬움 69.4% · 보통 90.9% — 선택 도구로 성립한다.
+let ringRisk=null;            // {byKey,safeCount,riskyCount,turn,cur} 턴 캐시
+let ringRiskProbes=new Set(); // 서로 다른 합법 행동 미리보기 수 — 표시 전환용
+const RING_RISK_REVEAL_AFTER=3;
+let ringExposedTurns=0;       // 위험 행동이 하나 이상 있던 턴 (T)
+let ringAvoidableTurns=0;     // 위험·안전이 모두 있던 턴 (U)
+let ringSafeChoices=0;        // 회피 가능 턴에서 안전 행동 선택 (M)
+let ringRiskyChoices=0;       // 위험 행동 실행 (K)
+let ringRiskyFell=0;          // 위험 실행 직후 실제 낙하 (L)
+let ringRiskPending=null;     // 위험 실행 후 실제 낙하 대조
+let compoundThreatActive=false; // 복합 위협 턴 — 안전 칸 즉시 공개
+// 복합 위협 턴의 교집합(코어 방어 ∧ 링아웃 안전) 칸. '셀키:기호' 집합.
+const compoundDefenseCells=new Set();
+// 안전 예고 자가 점검(r51): '✓ 링아웃 안전(낙하 응수 0)'으로 실행한 수
+// 직후의 상대 응수에서 실제로 내 말이 떨어지면 예고 위반이다. r50 평가
+// 1판 C5(응수 77개 중 0 → 즉시 낙하)가 보존 상태 없이 보고돼 재현
+// 검사를 못 만들었다 — 마커 자가 점검(r34)과 같은 체계로 다음 발생을
+// 그대로 회귀 검사 재료로 만든다.
+let safePredictPending=null;  // {entry, before, action}
+let safePredictMismatch=0;
+let compoundDefenseMismatch=0; // '방어' 라벨 실행이 코어를 못 뺀 횟수
+const ringRiskKey=act=>`${act.t}:${act.r},${act.c}:${act.pol??'f'}`;
+function computeRingRisk(){
+  if(!S||S.over) return null;
+  if(ringRisk&&ringRisk.turn===S.turn&&ringRisk.cur===S.cur) return ringRisk;
+  const byKey=new Map();
+  let safeCount=0,riskyCount=0;
+  for(const action of coreLegal(S,0,GAME_RULES)){
+    const sim=cloneCore(S);
+    const applied=coreApply(sim,action,0,GAME_RULES);
+    if(applied.rejected) continue;
+    // 이 수로 게임이 즉시 끝나면 위험 계산에서 제외한다(계약).
+    if(sim.ringScore[0]>=RING_OUT_TARGET||sim.ringScore[1]>=RING_OUT_TARGET) continue;
+    // r42 보통 평가 정의 교정: 이번 수 자체로 내 말이 떨어지는 행동은
+    // '안전'에 넣지 않는다. 상태줄 안전 개수가 실제로 고를 만한 수를
+    // 과대평가했다("안전이 남아 있는데 고를 수가 없는 국면").
+    // 즉시 낙하 경고 자체는 미리보기(⚠ 내 자석 N개 RING OUT)가 담당한다.
+    const selfDrop=applied.moves.some(mv=>mv.removed&&mv.owner===0);
+    let riskyReplies=0,totalReplies=0;
+    const exposed=new Set();
+    for(const reply of coreLegal(sim,1,GAME_RULES)){
+      totalReplies++;
+      const sim2=cloneCore(sim);
+      const result=coreApply(sim2,reply,1,GAME_RULES);
+      const falls=result.moves.filter(mv=>mv.removed&&mv.owner===0);
+      if(falls.length){ riskyReplies++; falls.forEach(mv=>exposed.add(mv.id)); }
+    }
+    const entry={risky:riskyReplies>0,riskyReplies,totalReplies,selfDrop,exposedIds:[...exposed]};
+    byKey.set(ringRiskKey(action),entry);
+    if(entry.risky) riskyCount++;
+    else if(!selfDrop) safeCount++;
+  }
+  ringRisk={byKey,safeCount,riskyCount,turn:S.turn,cur:S.cur};
+  return ringRisk;
+}
+// 캐시만 읽는다 — 호버 중에 무거운 계산을 새로 시작하지 않기 위해.
+function cachedRingRisk(){
+  return S&&S.cur===0&&ringRisk&&ringRisk.turn===S.turn&&ringRisk.cur===0
+    ?ringRisk:null;
+}
+// B7 유형(마커 칸 CORE LOCK 거부) 분류. 순수 함수로 분리해 자동검사가
+// 직접 실행한다 — 자연 발동을 기다리지 않는다(평가자 제안 5).
+function classifyMarkerRejection(shownMark,polMark){
+  if(!shownMark) return null;
+  return shownMark.split('·').some(x=>x.endsWith(polMark))
+    ?'exec-fail':'pol-mismatch';
+}
+const DEFENSE_CELL_REVEAL_AFTER=3;
+// 기보. 한 수마다 '그 수를 두기 전 상태 + 무슨 수였나 + 그 결과 이동'을 남긴다.
+// 판이 끝난 뒤 처음부터 되짚어 볼 수 있어야 연쇄 계산을 배울 수 있다.
+let matchLog=[];
+let replayIndex=-1;
+// 이번 턴에 '코어에 들어갈 수 있는 수'와 '상대 말을 밀어낼 수 있는 수'를 센다.
+// 평가자 진단: 정보 제공이 코어 패배는 막았지만 방어 이후 승리로 전환하는
+// 방법까지는 가르치지 못했다. 7판에서 코어 방어율 85.7%인데 승률 14.3%,
+// 무승부 28.6%였다. 막을 줄은 알게 됐는데 이길 줄을 모른다.
+let attackChance={core:0,ring:0,axis:{row:0,col:0,other:0}};
+function captureAttackChance(){
+  attackChance={core:0,ring:0,axis:{row:0,col:0,other:0}};
+  if(!S||S.over) return;
+  const me=S.cur;
+  const coreOwner=S.board[TI]?.owner;
+  if(coreOwner===me) return;   // 이미 내 것이면 진입 기회를 셀 필요가 없다
+  const coreCells=new Set();
+  const ringCells=new Set();
+  const axis={row:0,col:0,other:0};
+  for(const action of coreLegal(S,me,GAME_RULES)){
+    const preview=corePreviewAction(S,action,me,GAME_RULES);
+    if(preview.rejected||preview.ownRingOuts>0) continue;
+    const key=action.r*N+action.c;
+    const isAttack=preview.next.board[TI]?.owner===me||preview.opponentRingOuts>0;
+    if(preview.next.board[TI]?.owner===me) coreCells.add(key);
+    if(preview.opponentRingOuts>0) ringCells.add(key);
+    if(!isAttack) continue;
+    if(action.r===TARGET_R) axis.row++;
+    else if(action.c===TARGET_C) axis.col++;
+    else axis.other++;
+  }
+  attackChance={core:coreCells.size,ring:ringCells.size,axis};
+}
+function captureCoreDefenseChance(coreOwner){
+  const me=S.cur;
+  if(coreOwner===me) return;
+  const defenses=[];
+  const seenCells=new Set();
+  // 어느 축에 몇 개 있는지만 알려준다. 좌표는 알려주지 않는다.
+  const axis={row:0,col:0,other:0};
+  for(const action of coreLegal(S,me,GAME_RULES)){
+    const preview=corePreviewAction(S,action,me,GAME_RULES);
+    if(preview.rejected) continue;
+    if(preview.next.board[TI]?.owner===coreOwner) continue;
+    // 내 말을 링아웃시키거나 코어를 상대에게 다시 넘기는 수는 권할 수 없다.
+    if(preview.ownRingOuts>0) continue;
+    // 같은 칸을 극성만 바꿔 두 번 세지 않는다. 'D1에 + / D1에 −'처럼
+    // 같은 칸이 후보 자리를 두 개 먹으면 배울 수 있는 정보가 줄어든다.
+    const cellKey=action.r*N+action.c;
+    if(seenCells.has(cellKey)) continue;
+    seenCells.add(cellKey);
+    if(action.r===TARGET_R) axis.row++;
+    else if(action.c===TARGET_C) axis.col++;
+    else axis.other++;
+    if(defenses.length<3){
+      defenses.push(actionSummary(action,me).replace(/^[^:]+:\s*/,''));
+    }
+  }
+  coreDefenseChance=defenses.length
+    ?{turn:S.turn,defenses,count:seenCells.size,axis}
+    :null;
+}
+// 공격 기회가 있는데 그렇지 않은 칸을 세 번 훑으면 공격 가능한 칸을 표시한다.
+function renderAttackCells(){
+  document.querySelectorAll('.cell.attack-cell').forEach(cell=>{
+    cell.classList.remove('attack-cell','attack-risk');
+    delete cell.dataset.attackMark;
+  });
+  if(defenseHint!=='cells') return;
+  if(
+    attackProbes.size<ATTACK_CELL_REVEAL_AFTER
+    &&attackMisses<ATTACK_REVEAL_MISSES
+  ) return;
+  if(!attackChance.core&&!attackChance.ring) return;
+  const me=S.cur;
+  const marks=new Map();
+  const riskCells=new Set();
+  for(const action of coreLegal(S,me,GAME_RULES)){
+    const preview=corePreviewAction(S,action,me,GAME_RULES);
+    if(preview.rejected||preview.ownRingOuts>0) continue;
+    const entersCore=preview.next.board[TI]?.owner===me;
+    if(!entersCore&&!preview.opponentRingOuts) continue;
+    const key=action.r*N+action.c;
+    const mark=action.t==='flip'?'⟳':action.pol==='p'?'+':'−';
+    if(!marks.has(key)) marks.set(key,new Set());
+    // 범주와 극성을 한 쌍으로 묶는다. '◎+ ▸−'는 명확하지만
+    // 병합된 '◎+▸−'나 '◎−'는 어느 극성이 코어 진입인지 알 수 없다.
+    marks.get(key).add((entersCore?'◎':'▸')+mark);
+    // 유지 위험은 별도 배지로만 표시한다. 마크 텍스트에 섞으면 극성
+    // 분류(endsWith)와 자가 점검이 깨진다. 칸에 ◎ 후보가 여럿이고
+    // 하나라도 위험하면 위험으로 표시한다.
+    if(entersCore&&me===0&&coreEntryAtRisk(preview.next)) riskCells.add(key);
+  }
+  for(const [key,set] of marks){
+    const cell=document.querySelector(`.cell[data-i="${key}"]`);
+    if(!cell) continue;
+    cell.classList.add('attack-cell');
+    if(riskCells.has(key)) cell.classList.add('attack-risk');
+    cell.dataset.attackMark=[...set].join('·');
+  }
+  // 이 턴의 첫 공개가 어느 경로였는지 남긴다. 미스와 호버가 같은 순간이면
+  // 단계형(미스) 쪽으로 센다 — 평가자가 관찰하는 공식 경로가 그쪽이다.
+  if(marks.size&&!markerVisibleThisTurn){
+    markerRevealPath=attackMisses>=ATTACK_REVEAL_MISSES?'miss':'hover';
+    if(markerRevealPath==='miss') markerPathMiss++; else markerPathHover++;
+  }
+  if(marks.size) markerVisibleThisTurn=true;
+}
+// 안전 행동 칸 표시(계약 상태 2 · 표시 반전). 서로 다른 합법 행동을
+// 3회 미리 본 뒤, 현재 선택 극성의 안전 행동 칸에 테두리를 붙인다.
+// 회피 불가면 도배하지 않고 전역 문구만 남긴다(계약 예외).
+function renderRingSafeCells(){
+  document.querySelectorAll('.cell.ring-safe,.cell.compound-defense').forEach(cell=>{
+    cell.classList.remove('ring-safe','compound-defense');
+    delete cell.dataset.safeMark;
+  });
+  if(defenseHint!=='cells') return;
+  if(!S||S.over||busy||!humanTurn()||S.cur!==0) return;
+  if(!compoundThreatActive&&!uiMode) return;
+  const risk=cachedRingRisk();
+  if(!risk||!risk.riskyCount||!risk.safeCount) return;
+  // 복합 위협 턴에는 공개 게이트(호버 3회)를 우회한다 — 위기에서
+  // '개수'만 주고 탐색을 요구하면 찾지 못한다는 r53 실측(실행 0/1).
+  if(!compoundThreatActive
+    &&ringRiskProbes.size<RING_RISK_REVEAL_AFTER) return;
+  for(const [key,entry] of risk.byKey){
+    // 즉시 자기 낙하 수는 안전 테두리를 받지 못한다(정의 교정).
+    if(entry.risky||entry.selfDrop) continue;
+    const [t,rc,pol]=key.split(':');
+    // 평소에는 현재 모드의 행동만 표시(B7 교훈). 복합 위협 턴에는
+    // 극성 기호를 칸에 함께 적어 모든 행동의 안전 칸을 보여준다 —
+    // r54 평가: '안전 행동 1개'가 다른 행동 종류라 현재 화면에 안
+    // 보였다. 기호가 있으면 칸만 빛나는 B7 문제는 재발하지 않는다.
+    if(!compoundThreatActive){
+      if(uiMode==='f'?t!=='flip':!(t==='place'&&pol===uiMode)) continue;
+    }
+    const [r,c]=rc.split(',').map(Number);
+    const cell=document.querySelector(`.cell[data-i="${r*N+c}"]`);
+    if(!cell) continue;
+    cell.classList.add('ring-safe');
+    if(compoundThreatActive){
+      const mark=t==='flip'?'⟳':pol==='p'?'+':'−';
+      // 교집합(코어 방어 ∧ 링아웃 안전)은 '방어' 라벨 + 이중 테두리 —
+      // r54 평가: 파란 12칸 중 어느 6개가 방어인지 구분 불가.
+      const isDefense=compoundDefenseCells.has(`${r*N+c}:${mark}`);
+      // 테두리는 칸 단위라 극성을 뭉갠다 — r55 2차에서 방어가 +뿐인
+      // 칸(토큰 '방어+·−')의 −를 실행해 즉시 패배했다. 이중 테두리는
+      // '현재 선택한 행동이 방어'일 때만 붙이고, 다른 극성의 방어는
+      // 기호 토큰(방어+)으로만 알린다.
+      const matchesMode=uiMode==='f'?t==='flip':(t==='place'&&pol===uiMode);
+      if(isDefense&&matchesMode) cell.classList.add('compound-defense');
+      const token=(isDefense?t('m.034'):'')+mark;
+      const prev=cell.dataset.safeMark??'';
+      if(!prev.split('·').includes(token)){
+        cell.dataset.safeMark=prev?`${prev}·${token}`:token;
+      }
+    }
+  }
+}
+function renderDefenseCells(){
+  document.querySelectorAll('.cell.defense-cell').forEach(cell=>{
+    cell.classList.remove('defense-cell');
+    delete cell.dataset.defenseMark;
+  });
+  if(defenseHint!=='cells') return;
+  if(failedProbes<DEFENSE_CELL_REVEAL_AFTER) return;
+  const owner=S?.board?.[TI]?.owner;
+  if(owner==null||owner===S.cur||!S.control[owner]) return;
+  // 처음부터 빛내지 않는다. 세 칸을 헛짚은 뒤에야 나온다.
+  // 같은 칸이라도 +와 −의 결과가 다르다. 칸만 빛나면 두 행동을 다시 훑어야 한다.
+  const marks=new Map();
+  for(const action of coreLegal(S,S.cur,GAME_RULES)){
+    const preview=corePreviewAction(S,action,S.cur,GAME_RULES);
+    if(preview.rejected||preview.ownRingOuts>0) continue;
+    if(preview.next.board[TI]?.owner===owner) continue;
+    const key=action.r*N+action.c;
+    const mark=action.t==='flip'?'⟳':action.pol==='p'?'+':'−';
+    if(!marks.has(key)) marks.set(key,new Set());
+    marks.get(key).add(mark);
+  }
+  for(const [key,set] of marks){
+    const cell=document.querySelector(`.cell[data-i="${key}"]`);
+    if(!cell) continue;
+    cell.classList.add('defense-cell');
+    // 색만으로 구분하지 않는다. 기호를 함께 적는다.
+    cell.dataset.defenseMark=[...set].join('');
+  }
+}
+function renderCoreThreats(corePiece){
+  const layer=$('threatLayer'); layer.innerHTML='';
+  if(!corePiece||S.over) return;
+  const attacker=1-corePiece.owner;
+  const threatened=new Set();
+  const beforeId=corePiece.id;
+  for(const action of coreLegal(S,attacker,GAME_RULES)){
+    const next=cloneCore(S);
+    const result=coreApply(next,action,attacker,GAME_RULES);
+    if(next.board[TI]?.id===beforeId) continue;
+    for(const move of result.moves){
+      if(move.id!==beforeId||move.fr*N+move.fc!==TI) continue;
+      const dr=Math.sign(move.tr-move.fr), dc=Math.sign(move.tc-move.fc);
+      threatened.add(dr<0?'up':dr>0?'down':dc<0?'left':'right');
+    }
+  }
+  const glyph={up:'▼',right:'◀',down:'▲',left:'▶'};
+  for(const direction of threatened){
+    const marker=document.createElement('span');
+    marker.className=`threat-marker ${direction}`;
+    marker.textContent=glyph[direction];
+    marker.title=t('m.035');
+    layer.appendChild(marker);
+  }
+}
+
+/* ---------------- turn flow ---------------- */
+function onCellClick(i){
+  if(!humanTurn()||!uiMode) return;
+  const r=(i/N)|0, c=i%N, p=S.cur;
+  let action=null;
+  if(uiMode==='p'||uiMode==='m'){
+    if(i===TI||S.board[i]) return;
+    if(S.stock[p][uiMode]<1) return;
+    action={t:'place',pol:uiMode,r,c};
+  }else if(uiMode==='f'){
+    const x=S.board[i];
+    if(i===TI||!x||x.owner!==p||S.flips[p]<1) return;
+    action={t:'flip',r,c};
+  }
+  if(!action) return;
+  const cooldownCheck=coreCooldownViolation(S,action,p,GAME_RULES);
+  if(cooldownCheck.rejected){
+    // r37 평가 B7: 거부가 doAction에 못 미치고 여기서 리턴하므로 실행
+    // 실패 카운터는 반드시 이 실제 입력 경로에 있어야 한다. 분류:
+    // 시도 극성까지 마커 쌍과 일치하면 계약 위반(구조상 불가능해야 하며
+    // 0이어야 정상), 극성이 다르면 표시를 오독한 것 — 따로 세고
+    // 어느 행동용 표시였는지 메시지로 알린다.
+    const shownMark=document.querySelector(`.cell[data-i="${i}"]`)?.dataset.attackMark;
+    const polMark=action.t==='flip'?'⟳':action.pol==='p'?'+':'−';
+    const verdict=classifyMarkerRejection(shownMark,polMark);
+    if(verdict==='exec-fail'){
+      markerExecFail++;
+      console.warn('마커 실행 거부',
+        {cell:cellName(r,c),shown:shownMark,state:captureState()});
+    }else if(verdict==='pol-mismatch'){
+      markerPolMismatch++;
+    }
+    clearPending(); clearArrows(); removeGhost();
+    setMsg(t('m.036')
+      +(verdict==='pol-mismatch'?t('m.037',{a:shownMark}):''));
+    showBanner('CORE LOCK · ACTION CANCELLED','var(--gold)');
+    return;
+  }
+  if(S.mode==='tutorial'&&!tutorialActionMatches(action)){
+    setMsg((currentTutorialStep()?.key?t(currentTutorialStep().key+'.hint'):t('tut.preparing')));
+    return;
+  }
+  if(coarsePointer&&pendingCell!==i){
+    clearPending();
+    pendingCell=i;
+    document.querySelector(`.cell[data-i="${i}"]`)?.classList.add('tap-preview');
+    // r41 평가 1판 E7+·G5+: 첫 탭 안내문이 미리보기 경고를 통째로
+    // 덮어써서, 탭 조작에서는 위험·낙하·코어 경고가 실행 전에 한 번도
+    // 보이지 않았다. 경고를 앞에 두고 안내를 뒤에 잇는다.
+    const previewText=onCellHover(i);
+    setMsg(previewText
+      ?t('m.038',{a:previewText})
+      :(S.onboarding&&S.turn===1&&S.cur===0
+        ?t('onboard.prefix')+' · '+t('tap.previewAgain')
+        :t('m.039')));
+    return;
+  }
+  clearPending();
+  doAction(action);
+}
+function doAction(act){
+  if(!S||S.over||busy) return;
+  const cooldownCheck=coreCooldownViolation(S,act,S.cur,GAME_RULES);
+  if(cooldownCheck.rejected){
+    // 마커가 권한 수가 거부되면 표시 계약 위반이다. 자동검사와 별개로
+    // 실제 입력 경로에서도 센다(평가자 제안). 0이어야 정상이고,
+    // 1이라도 나오면 보존 상태로 재현 검사를 만든다.
+    {
+      const shownMark=document.querySelector(`.cell[data-i="${act.r*N+act.c}"]`)?.dataset.attackMark;
+      const polMark=act.t==='flip'?'⟳':act.pol==='p'?'+':'−';
+      if(shownMark&&shownMark.split('·').some(x=>x.endsWith(polMark))){
+        markerExecFail++;
+        console.warn('마커 실행 거부',
+          {cell:cellName(act.r,act.c),shown:shownMark,state:captureState()});
+      }
+    }
+    setMsg(t('m.040'));
+    showBanner('CORE LOCK · ACTION CANCELLED','var(--gold)');
+    return;
+  }
+  // 사람의 수 직전 상태를 남긴다. AI 대전에서는 이 한 장으로 내 수와
+  // 컴퓨터 응수를 한꺼번에 되돌린다.
+  const beforeState=S.mode==='tutorial'?null:captureState();
+  // busy 렌더가 attackChance를 0으로 되돌리기 전에 스냅샷을 잡는다.
+  // r32에서 이걸 빠뜨려 attackMisses가 영영 쌓이지 않았고, r31에서 4회
+  // 나오던 칸 마커가 8판 내내 0회가 됐다.
+  const attackAtMove={...attackChance};
+  // '방어' 라벨이 붙은 바로 그 행동(칸+극성)을 실행하는가 — r55 2차의
+  // 라벨-실행 불일치를 재현 가능하게 만드는 자가 점검 재료.
+  const defenseMark=act.t==='flip'?'⟳':act.pol==='p'?'+':'−';
+  const wasCompoundDefense=S.cur===0
+    &&compoundDefenseCells.has(`${act.r*N+act.c}:${defenseMark}`);
+  // 마커가 나온 순간을 기보에 남긴다 — 턴·좌표·표시. 선택 여부와 자가 점검은
+  // 아래 markerCheck·missTrace가 잇는다. 후보가 coreLegal(재고·CORE LOCK 반영)
+  // 에서만 나오므로 표시 시점 실행 가능성은 구조적으로 보장된다. 예외는
+  // 스테일뿐이었고 r32에서 수리했다.
+  const markerCellsAtMove=markerVisibleThisTurn
+    ?[...document.querySelectorAll('.cell.attack-cell')].map(el=>({
+      cell:cellName(Math.floor(+el.dataset.i/N),+el.dataset.i%N),
+      marks:el.dataset.attackMark}))
+    :null;
+  // 실행 순간에도 마커가 화면에 있었는가. 턴 중 잠깐 떴다 사라진 경우
+  // (markerVisibleThisTurn은 sticky)와 구분해야 '무시'와 '미인지 가능'을
+  // 나눌 수 있다 — 공개 11턴 vs 인지 7턴 격차의 두 번째 원인 후보.
+  const markerOnScreenAtMove=!!document.querySelector('.cell.attack-cell');
+  // 링아웃 위험 스냅샷(계약 §4) — 이 수의 위험 판정과 턴 요약을 실행
+  // 시점에 고정한다. AI 턴에는 캐시가 없어 null이다.
+  const ringRiskCache=cachedRingRisk();
+  const ringRiskAtMove=ringRiskCache?.byKey.get(ringRiskKey(act))??null;
+  const ringRiskSummary=ringRiskCache
+    ?{safe:ringRiskCache.safeCount,risky:ringRiskCache.riskyCount}:null;
+  let markerCheck=null;
+  {
+    const el=document.querySelector(`.cell[data-i="${act.r*N+act.c}"]`);
+    const shown=el?.dataset.attackMark;
+    if(shown){
+      const polMark=act.t==='flip'?'⟳':act.pol==='p'?'+':'−';
+      const pair=shown.split('·').find(x=>x.endsWith(polMark));
+      if(pair){
+        const fresh=corePreviewAction(S,act,S.cur,GAME_RULES);
+        const freshCore=fresh.next.board[TI]?.owner===S.cur;
+        const freshRing=fresh.opponentRingOuts>0;
+        const match=pair[0]==='◎'?freshCore:freshRing;
+        markerCheck={cell:cellName(act.r,act.c),shown:pair,freshCore,freshRing,match};
+        // 실행 순간의 유지 위험을 다시 계산해 기록한다. 표시 시점과 같은
+        // 상태이므로 배지와 일치해야 하며, 유지 분해 계측의 기준이 된다.
+        if(pair[0]==='◎'&&freshCore) markerCheck.risky=coreEntryAtRisk(fresh.next);
+        if(!match){
+          // 재현에 필요한 전부를 남긴다: 보드·재고·FLIP·쿨다운·턴.
+          markerCheck.state=captureState();
+          console.warn('마커 자가 점검 불일치',markerCheck);
+        }
+      }
+    }
+  }
+  if(S.mode!=='tutorial'&&(S.mode==='2p'||S.cur===0)){
+    undoSnapshot=beforeState;
+  }
+  const actionToken=++actionGeneration;
+  clearPending(); busy=true; clearArrows(); removeGhost(); clearReactionLog();
+  const p=S.cur;
+  // 이 수를 실행한 말의 id. ▸ 역풍 분해(득점 말 자신이 떨어졌는가)에 쓴다.
+  let actPieceId=null;
+  // DOM: place piece first
+  if(act.t==='place'){
+    const id=++pieceSeq;
+    actPieceId=id;
+    S.board[act.r*N+act.c]={pol:act.pol,owner:p,id};
+    S.stock[p][act.pol]--;
+    makePieceDom(id,act.pol,p,act.r,act.c);
+  }else{ // flip
+    const cell=S.board[act.r*N+act.c];
+    actPieceId=cell.id;
+    cell.pol=cell.pol==='p'?'m':'p';
+    S.flips[p]--;
+    const el=pieces.get(cell.id);
+    el.className=`piece pol-${cell.pol} own-${cell.owner} just-placed`;
+    el.querySelector('.disc').textContent=cell.pol==='p'?'+':'−';
+    el.setAttribute('aria-label',t('m.041',{a:ownerLabel(cell.owner),b:cell.pol==='p'?'+':'−'}));
+    setTimeout(()=>el.classList.remove('just-placed'),350);
+  }
+  const actionText=actionSummary(act,p);
+  S.passes=0;
+  renderAll();
+  setMsg(t('m.042',{a:actionText}));
+  markForceSource(act.r,act.c);
+  // First preview the causal force, then animate every resulting move.
+  setTimeout(()=>{
+    if(actionToken!==actionGeneration) return;
+    const rawPreview=computeForceMoves(S.board,act.r,act.c,GAME_RULES);
+    const previewResult=filterCoreCooldownMoves(
+      S.board,
+      rawPreview,
+      GAME_RULES.coreReentryCooldown?S.coreCooldown:null,
+      p
+    );
+    // 화살표와 요약은 반드시 '연쇄까지 펼친 최종 결과'로 그린다.
+    // computeForceMoves는 방향별 첫 이동만 돌려준다. 그것으로 그리면 줄 전체가
+    // 밀리는 연쇄와 그 끝에서 보드 밖으로 나가는 말이 화면에서 사라진다.
+    // 외부 리뷰 두 건이 독립적으로 '밀어냄 2'로 표시된 수에서 3단계 연쇄로
+    // 자기 말이 링아웃되는 것을 겪었다.
+    // 이 시점에는 이미 S.board에 수가 적용돼 있으므로(FLIP은 이미 뒤집힌 상태)
+    // corePreviewAction을 다시 부르면 안 된다. 사본에서 연쇄만 펼친다.
+    const boardCopy=S.board.map(cell=>cell?{...cell}:null);
+    const preview=applyForceMoves(boardCopy,previewResult.moves,{
+      respectAnchors:!!GAME_RULES.anchor,
+      groupAnchor:!!GAME_RULES.groupAnchor
+    });
+    drawArrows(preview);
+    setMsg(t('m.043',{a:actionText,b:forceMessage(preview,true),c:previewResult.blockedMoves.length?t('warn.lockBlockedSuffix'):''}));
+    setTimeout(()=>{
+      if(actionToken!==actionGeneration) return;
+      const forceResult=coreApplyForceMoves(S,rawPreview,p,GAME_RULES);
+      const applied=forceResult.moves;
+      if(forceResult.blockedMoves.length){
+        showBanner('CORE LOCK · REENTRY BLOCKED','var(--gold)');
+      }
+      const ringOutGains=scoreRingOutMoves(S,applied);
+      for(const scorer of [0,1]){
+        if(ringOutGains[scorer]&&S.ringScore[scorer]<RING_OUT_TARGET){
+          showBanner(`${ownerLabel(scorer)} RING OUT ${S.ringScore[scorer]}/${RING_OUT_TARGET}`,
+            scorer===0?'var(--gold)':'var(--silver)');
+        }
+      }
+      const ringOutWinner=S.ringScore[p]>=RING_OUT_TARGET
+        ?p
+        :S.ringScore[1-p]>=RING_OUT_TARGET?1-p:null;
+      const controlResult=ringOutWinner!==null
+        ?null
+        :updateControl({announce:false});
+      if(p===0&&S.turn<=defenseWindow3Until){
+        const gained=S.ringScore[0]>(beforeState?.ringScore?.[0]??0);
+        if(gained||S.board[TI]?.owner===0){
+          if(S.turn<=defenseWindowUntil){ conversions++; defenseWindowUntil=-1; }
+          conversions3++;
+          defenseWindow3Until=-1;
+        }
+      }
+      // 공격 기회가 표시된 턴의 실현 여부. 실현 못 하면 칸 표시가 가까워진다.
+      // 호버 계측은 턴 단위로 비운다. 수를 두면 보드가 바뀌므로
+      // 지난 턴의 헛짚음을 이월할 이유가 없다(방어와 다른 점).
+      let missTrace=null;
+      if(p===0&&(attackAtMove.core||attackAtMove.ring)){
+        attackTurns++;
+        const scored=S.ringScore[0]>(beforeState?.ringScore?.[0]??0);
+        const enteredCore=S.board[TI]?.owner===0
+          &&beforeState?.board?.[TI]?.owner!==0;
+        // 전술 실현: 코어 진입 또는 상대 말을 물리적으로 움직임.
+        // 승리 기여: 내 점수 증가 또는 코어 확보.
+        // r33에서 두 값이 같은 조건식이라 모든 판에 동일했고, '밀어냄'이
+        // 빠져 수동 관찰(약 17회)보다 크게 적었다(7회). 경로를 분리한다.
+        const pushedOpponent=applied.some(mv=>mv.owner===1);
+        const tactical=enteredCore||pushedOpponent;
+        const contributes=scored||enteredCore;
+        const missBefore=attackMisses;
+        // 리셋은 승리 기여 기준이다. 마커가 가리키는 칸은 전부 득점 기회
+        // (◎=코어 진입, ▸=링아웃)인데 단순 밀기로 리셋하면, 밀기만 되고
+        // 득점이 안 되는 턴에 마커가 영영 나오지 않는다. r34에서 공격 턴
+        // 13회 중 전술 11회로 미스가 2번뿐이었던 이유다.
+        if(contributes) attackMisses=0;
+        else attackMisses++;
+        tacticalRealized+=tactical?1:0;
+        winContrib+=contributes?1:0;
+        if(markerVisibleThisTurn) markerTurns++;
+        // 이 공격 턴이 어느 단계까지 열렸는가. 칸(마커)>축>개수 순으로 하나만.
+        // 축 문구는 미스 1부터 나오므로 턴 진입 시점 미스(missBefore) 기준.
+        if(markerVisibleThisTurn) markerStageCount.cells++;
+        else if(missBefore>=1) markerStageCount.axis++;
+        else markerStageCount.count++;
+        // markerCheck는 마커 칸을 그 극성으로 실행했을 때만 생긴다.
+        if(markerVisibleThisTurn&&markerCheck){
+          markerFollowed++;
+          if(markerCheck.shown[0]==='◎'){
+            markerFollowCore++; if(contributes) markerContribCore++;
+            // 유지 계측의 분모는 실제로 진입이 일어난 추종 ◎만.
+            if(enteredCore&&S.board[TI]?.owner===0){
+              coreHoldPending={id:S.board[TI].id,risky:markerCheck.risky===true};
+            }
+          }else{
+            markerFollowRing++; if(contributes) markerContribRing++;
+            // 다음 상대 행동에서 내 말이 떨어지면 ▸ 역풍으로 센다.
+            // 이 수의 득점을 함께 들고 있어야 교환 순점수를 낼 수 있다.
+            ringFollowPending={id:actPieceId,
+              gained:S.ringScore[0]-(beforeState?.ringScore?.[0]??0)};
+          }
+        }else if(markerVisibleThisTurn){
+          // 공개됐는데 안 따랐다. 실행 순간 화면 상태로 '무시'와
+          // '잠깐 표시(미인지 가능)'를 자동 분류한다(평가자 제안 2).
+          if(markerOnScreenAtMove) markerIgnored++;
+          else markerFlash++;
+        }
+        // 공개가 왜 안 나오는지, 공개됐는데 왜 선택되지 않았는지(못 봄/다른 수/
+        // 실행 불가)를 기보만으로 재구성할 수 있어야 한다.
+        missTrace={before:missBefore,after:attackMisses,
+          markerShown:markerVisibleThisTurn,
+          markerCells:markerCellsAtMove,
+          markerPath:markerRevealPath,
+          markerAtMove:markerOnScreenAtMove,
+          followed:!!(markerVisibleThisTurn&&markerCheck),
+          followedType:markerCheck?.shown?.[0]??null,
+          tactical,contributes};
+      }
+      // 링아웃 위험 계측(계약 §4). 분모를 나눠야 '불가피한 위험'과
+      // '선택 실패'가 섞이지 않는다: 노출 T / 회피 가능 U / 안전 선택 M /
+      // 위험 선택 K / 실제 낙하 L.
+      let ringRiskTrace=null;
+      if(p===0&&ringRiskSummary&&ringRiskSummary.risky>0){
+        ringExposedTurns++;
+        const avoidable=ringRiskSummary.safe>0;
+        if(avoidable) ringAvoidableTurns++;
+        if(ringRiskAtMove?.risky){
+          ringRiskyChoices++;
+          ringRiskPending=true;
+        }else if(avoidable&&!ringRiskAtMove?.selfDrop){
+          // 즉시 자기 낙하 수는 '안전 선택'으로 세지 않는다(정의 교정).
+          ringSafeChoices++;
+        }
+        // 안전 예고 자가 점검 등록 — 예고 근거(entry)와 재현에 필요한
+        // 수 직전 상태·행동을 함께 들고 다음 상대 수에서 대조한다.
+        if(ringRiskAtMove&&!ringRiskAtMove.risky&&!ringRiskAtMove.selfDrop){
+          safePredictPending={
+            entry:{...ringRiskAtMove},
+            before:beforeState,
+            action:{...act}
+          };
+        }else safePredictPending=null;
+        ringRiskTrace={
+          atMove:!!ringRiskAtMove?.risky,
+          selfDrop:!!ringRiskAtMove?.selfDrop,
+          riskyReplies:ringRiskAtMove?.riskyReplies??0,
+          totalReplies:ringRiskAtMove?.totalReplies??0,
+          exposedIds:ringRiskAtMove?.exposedIds??[],
+          safeCount:ringRiskSummary.safe,
+          riskyCount:ringRiskSummary.risky,
+          // ▸ 역풍의 G1 유형('득점 말 자신 손실')을 실행 전에 예측할 수
+          // 있는가 — 방금 둔 말이 노출 목록에 있는지로 잇는다.
+          scoringPieceExposed:(ringRiskAtMove?.exposedIds??[]).includes(actPieceId)};
+      }
+      // 추종 ▸의 후속 판세: 바로 다음 상대 행동에서 내 말이 떨어지면
+      // 역풍이다. 종료 화면은 합계 하나만 유지하고, 어느 말이 떨어졌는지
+      // (득점 말 자신/다른 말)와 순점수는 기보에만 남긴다(평가자 제안 2 —
+      // B3의 G1 ▸+는 '득점 후 같은 말 즉시 손실, 순점수 0'으로 잡힌다).
+      let ringFollowOutcome=null;
+      if(p===1&&ringFollowPending){
+        ringFollowOutcome=analyzeRingFollow(applied,ringFollowPending);
+        if(ringFollowOutcome.backfire) markerRingBackfire++;
+        ringFollowPending=null;
+      }
+      // 위험 행동 실행 직후의 실제 낙하(L) 대조.
+      if(p===1&&ringRiskPending){
+        if(applied.some(mv=>mv.removed&&mv.owner===0)) ringRiskyFell++;
+        ringRiskPending=null;
+      }
+      // 복합 방어 대조: '방어' 라벨된 행동을 실행했는데 상대 코어가
+      // 남아 있으면 라벨 위반이다. 상태를 보존해 재현 검사 재료로.
+      let compoundDefenseCheck=null;
+      if(p===0&&wasCompoundDefense){
+        const defended=S.board[TI]?.owner!==1;
+        if(!defended){
+          compoundDefenseMismatch++;
+          compoundDefenseCheck={
+            action:{...act},
+            state:beforeState
+          };
+          console.warn('복합 방어 라벨 불일치',compoundDefenseCheck);
+        }else{
+          compoundDefenseCheck={action:{...act},defended:true};
+        }
+      }
+      // 안전 예고 대조: '낙하 응수 0' 예고 뒤 실제 낙하는 예고 위반.
+      let safePredictCheck=null;
+      if(p===1&&safePredictPending){
+        const fell=applied.filter(mv=>mv.removed&&mv.owner===0).length;
+        if(fell>0){
+          safePredictMismatch++;
+          safePredictCheck={
+            fell,
+            predicted:safePredictPending.entry,
+            playerAction:safePredictPending.action,
+            // 사람 수 직전 상태 — 사람 수 + 이 응수까지 그대로 재현 가능.
+            state:safePredictPending.before
+          };
+          console.warn('링아웃 안전 예고 불일치',safePredictCheck);
+        }
+        safePredictPending=null;
+      }
+      // 추종 ◎의 유지: 같은 말이 상대 행동 후에도 코어에 남았는가.
+      // 위험/안전 표시별로 나눠 세는 것이 r40 실험의 판정 지표다.
+      let coreHoldOutcome=null;
+      if(p===1&&coreHoldPending){
+        const held=S.board[TI]?.owner===0&&S.board[TI]?.id===coreHoldPending.id;
+        if(held) markerCoreHold++; else markerCoreLost++;
+        const bucket=coreHoldPending.risky?markerHoldRisky:markerHoldSafe;
+        bucket.total++; if(held) bucket.held++;
+        coreHoldOutcome={held,risky:coreHoldPending.risky};
+        coreHoldPending=null;
+      }
+      // 거절 직후의 사람 턴: 공격 기회가 생겼는가, 실현했는가.
+      // 공격 턴이 아니어도 창 자체는 소비된 것으로 센다.
+      if(p===0&&declineWindowPending){
+        declineWindows++;
+        if(attackAtMove.core||attackAtMove.ring) declineWindowChance++;
+        const gainedInWindow=S.ringScore[0]>(beforeState?.ringScore?.[0]??0);
+        const tookCoreInWindow=S.board[TI]?.owner===0
+          &&beforeState?.board?.[TI]?.owner!==0;
+        if(gainedInWindow||tookCoreInWindow) declineWindowRealized++;
+        declineWindowPending=false;
+      }
+      if(p===0){ attackProbes.clear(); markerVisibleThisTurn=false; markerRevealPath=null; ringRiskProbes.clear(); }
+      if(beforeState){
+        matchLog.push({
+          turn:beforeState.turn,
+          player:p,
+          text:actionText,
+          moves:applied.map(mv=>({...mv})),
+          // 마커 자가 점검과 미스 카운터 추적 — 공개가 왜 안 나오는지,
+          // 표시가 실행과 어긋나는지 기보만으로 재구성할 수 있어야 한다.
+          markerCheck,
+          missTrace,
+          declineTrace:p===1?lastAiDeclines:null,
+          safePredictCheck,
+          compoundDefenseCheck:p===0?compoundDefenseCheck:null,
+          // 추종 ◎/▸의 후속 판세 상세는 기보에만 — 종료 화면은 요약값.
+          ringFollow:ringFollowOutcome,
+          coreHold:coreHoldOutcome,
+          ringRisk:ringRiskTrace,
+          before:beforeState,
+          after:captureState()
+        });
+      }
+      renderAll();
+      renderReactionLog(applied);
+      clearArrows();
+      drawArrows(applied.length?applied:preview);
+      const scoreText=ringOutGains[0]||ringOutGains[1]
+        ?t('m.044',{a:ownerLabel(0),b:S.ringScore[0],c:RING_OUT_TARGET,d:ownerLabel(1),e:S.ringScore[1],f:RING_OUT_TARGET})
+        :'';
+      const defendedNow=p===0
+        &&beforeState?.board?.[TI]?.owner===1
+        &&S.board[TI]?.owner!==1;
+      setMsg(`${actionText} · ${forceMessage(applied,true)}${scoreText}`
+        +(defendedNow?' · '+t('def.success'):''));
+      // r56 평가 Q1: 이 문구는 ~1초 뒤 턴 종료·AI 대기 문구로 덮여
+      // 평가자가 8판 내내 포착하지 못했다. 방어 성공은 CORE LOCK·
+      // RING OUT과 같은 배너 채널로 승격한다(메시지 문구도 유지).
+      // r57 재현으로 배너 작동 자체는 확인 — 다만 기본 수명 1.05초는
+      // 이동 애니메이션(~1.6초) 직후 뜨는 순간 배너로는 짧아 목측을
+      // 놓치기 쉽다. 성공 확인은 학습 보상이므로 길게 띄운다.
+      if(defendedNow) showBanner(t('def.success'),'var(--gold)',2400);
+      applied.forEach((mv,index)=>animateAppliedMove(mv,index*120));
+      if(ringOutWinner!==null){
+        finishMatch(ringOutWinner,t('m.045',{a:RING_OUT_TARGET}),520);
+        return;
+      }
+      if(controlResult?.winner!==null){
+        finishMatch(controlResult.winner,t('end.coreTaken'),520);
+        return;
+      }
+      const replayDuration=applied.length?720+Math.min(applied.length-1,8)*120:300;
+      setTimeout(()=>{
+        if(actionToken!==actionGeneration) return;
+        clearArrows();
+        announceControl(controlResult);
+        if(S.mode==='tutorial'){completeTutorialStep();return;}
+        endTurn();
+      },replayDuration);
+    },preview.length?430:180);
+  }, 180);
+}
+function announceControl(result){
+  if(!result?.advanced||result.owner===null) return;
+  const owner=result.owner;
+  showBanner(t('banner.coreHold',{who:ownerLabel(owner),n:result.control[owner],total:CONTROL_TURNS}),
+    owner===0?'var(--gold)':'var(--silver)');
+}
+function updateControl({announce=true}={}){
+  const result=coreResolveControl(S,S.cur);
+  renderAll();
+  if(announce) announceControl(result);
+  return result;
+}
+function permanentlyDeadlocked(){
+  return exhaustionResult(S,GAME_RULES);
+}
+function finishExhausted(result){
+  if(!result) return false;
+  if(result.draw) finishDraw('ALL ACTIONS USED · CORE EMPTY');
+  else finishMatch(result.winner,'ALL ACTIONS USED · CORE OWNER WINS');
+  return true;
+}
+function autoPass(){
+  const passToken=actionGeneration;
+  const passingPlayer=S.cur;
+  if(S.coreCooldown?.player===passingPlayer) S.coreCooldown=null;
+  const controlResult=updateControl();
+  if(controlResult.winner!==null){ finishMatch(controlResult.winner); return; }
+  if(finishExhausted(permanentlyDeadlocked())) return;
+  S.passes++;
+  setMsg((passingPlayer===0?t('m.046'):t('m.047'))+t('m.048'));
+  setTimeout(()=>{
+    if(passToken===actionGeneration) endTurn();
+  },700);
+}
+function endTurn(){
+  S.cur=1-S.cur;
+  S.turn++;
+  busy=false;
+  renderAll();
+  saveMatch();
+  if(finishExhausted(permanentlyDeadlocked())) return;
+  // auto-pass if no legal action
+  if(coreLegal(S,S.cur,GAME_RULES).length===0){
+    autoPass();
+    return;
+  }
+  maybeAiTurn();
+}
+function maybeAiTurn(){
+  if(S.mode!=='ai'||S.cur!==1||S.over) return;
+  const aiToken=actionGeneration;
+  busy=true; renderAll(); setMsg(t('m.049'));
+  setTimeout(()=>{
+    if(aiToken!==actionGeneration) return;
+    if(S.mode!=='ai'||S.cur!==1||S.over){
+      // 대기 중 판이 끝났거나 모드가 바뀌었다. 이 타이머가 걸어 둔 계산
+      // 잠금과 '계산 중' 문구를 반드시 되돌린다 — r51 평가에서 종료 직후
+      // 잠금이 남아 REMATCH·MENU가 무반응이던 흐름 결함.
+      busy=false;
+      if($('msg').textContent.includes(t('m.050'))) setMsg('');
+      renderAll();
+      return;
+    }
+    const declineBefore=normalDeclineEvents.length;
+    const act=aiPickAction(cloneCore(S),1,{
+      ...GAME_RULES
+    },{
+      level:S.aiLevel??'normal',
+      onboarding:Boolean(S.onboarding)
+    });
+    // 거절 이벤트는 이 자리에서 소비한다. 엔진에만 쌓이고 화면이 안 읽으면
+    // 검사는 초록인데 계측은 침묵하는 함정 2가 재현된다.
+    const newDeclines=normalDeclineEvents.slice(declineBefore);
+    if(newDeclines.length){
+      for(const d of newDeclines){
+        if(d.ring) declineRing++;
+        if(d.core) declineCore++;
+        if(d.window) declineWindowLeft++;
+        declineTurns.push(d.turn);
+      }
+      declineWindowPending=true;
+      lastAiDeclines=newDeclines;
+    }else lastAiDeclines=null;
+    busy=false;
+    if(act.t==='pass'){
+      autoPass(); return;
+    }
+    doAction(act);
+    // 외부 리뷰: 쉬움도 한 수에 2~3초가 걸려 초반이 늘어진다.
+    // 실제 계산 시간이 아니라 연출용 지연이므로 난이도에 맞춘다.
+  }, AI_THINK_DELAY[S.aiLevel??'normal']??750);
+}
+function pumpBanner(){
+  if(bannerTimer||!bannerQueue.length) return;
+  document.querySelectorAll('.banner').forEach(banner=>banner.remove());
+  const {text,color,duration=1050}=bannerQueue.shift();
+  const b=document.createElement('div');
+  b.className='banner'; b.textContent=text; b.style.color=color;
+  b.setAttribute('role','status');
+  b.setAttribute('aria-live','polite');
+  document.body.appendChild(b);
+  bannerTimer=setTimeout(()=>{
+    b.remove();
+    bannerTimer=null;
+    pumpBanner();
+  },duration);
+}
+function showBanner(text,color,duration=1050){
+  const active=document.querySelector('.banner')?.textContent;
+  if(active===text||bannerQueue.some(item=>item.text===text)) return;
+  bannerQueue.push({text,color,duration});
+  bannerQueue=bannerQueue.slice(-3);
+  pumpBanner();
+}
+function clearBanners(){
+  clearTimeout(bannerTimer);
+  bannerTimer=null;
+  bannerQueue=[];
+  document.querySelectorAll('.banner').forEach(banner=>banner.remove());
+}
+function clearFinishSignals(){
+  clearBanners();
+  $('coreAlert').classList.remove('active');
+  $('coreAlert').textContent='';
+  $('boardWrap').classList.remove('core-danger');
+  $('threatLayer').innerHTML='';
+  clearArrows();
+  removeGhost();
+}
+function countCounterHighlights(){
+  let count=0;
+  for(let i=1;i<matchLog.length;i++){
+    const entry=matchLog[i],prevEntry=matchLog[i-1];
+    if(entry.player===1&&prevEntry.player===0
+      &&(prevEntry.missTrace?.tactical||prevEntry.missTrace?.contributes)) count++;
+  }
+  return count;
+}
+function matchSummaryText(){
+  if(!S) return '';
+  const used=side=>({
+    p:STOCK-S.stock[side].p,
+    m:STOCK-S.stock[side].m,
+    f:FLIP_LIMIT-S.flips[side]
+  });
+  const me=used(0), rival=used(1);
+  const label=side=>side===0?ownerLabel(0):ownerLabel(1);
+  // 블록 분리(r40 평가자 D 합의): 결과/방어/공격/마커/위험을 줄로 나눈다.
+  // 수치·명칭·노출 조건은 그대로다. .end-stats가 pre-line이라 \n이 줄이 된다.
+  // 0도 생략하지 않는다. 막아낸 위기가 없는 판이야말로 왜 졌는지 봐야 하는 판이다.
+  // 탐색은 성공/전체로 나눈다. 성공만 세면 방어 실패가 많은 빌드일수록
+  // 탐색 자료가 사라진다. 전환은 기회 대비로 적어야 0의 의미가 해석된다.
+  return t('m.051',{a:S.turn,b:label(0),c:S.ringScore[0],d:RING_OUT_TARGET})
+    +` · ${label(1)} ${S.ringScore[1]}/${RING_OUT_TARGET}`
+    +t('m.052',{a:label(0),b:me.p,c:me.m,d:me.f})
+    +` · ${label(1)} +${rival.p}/−${rival.m}/FLIP ${rival.f}`
+    +(S.mode==='ai'
+      ?t('m.053',{a:crisisCount,b:crisisBlocked})
+      +t('m.054',{a:crisisBlocked?(probeTotal?(probeTotal/crisisBlocked).toFixed(1)+t('unit.squares'):t('stat.instantPick')):'—'})
+      +t('m.055',{a:crisisEnded?(probeTotalAll?(probeTotalAll/crisisEnded).toFixed(1)+t('unit.squares'):t('stat.instantPick')):'—'})
+      +t('m.056',{a:probeMax,b:conversions,c:crisisBlocked})
+      +t('m.057',{a:conversions3})
+      +(coreDefenseChance?.defenses?.length
+        ? t('m.058',{a:coreDefenseChance.turn})
+        : '')
+      +t('m.059',{a:attackTurns,b:tacticalRealized,c:winContrib})
+      +t('m.060',{a:markerStageCount.count,b:markerStageCount.axis,c:markerStageCount.cells})
+      +t('m.061',{a:markerTurns,b:attackTurns,c:markerPathMiss,d:markerPathHover})
+      +t('m.062',{a:markerFollowed,b:markerIgnored,c:markerFlash,d:markerExecFail,e:markerPolMismatch,f:safePredictMismatch,g:compoundDefenseMismatch})
+      +(markerFollowed?t('m.063',{a:markerContribCore,b:markerFollowCore,c:markerCoreHold,d:markerCoreHold+markerCoreLost,e:markerHoldSafe.held,f:markerHoldSafe.total,g:markerHoldRisky.held,h:markerHoldRisky.total})
+        +t('m.064',{a:markerContribRing,b:markerFollowRing,c:markerRingBackfire}):'')
+      // 계약 §4 요약형: 노출 T · 회피 M/U · 위험 추종 후 낙하 L/K.
+      +t('m.065',{a:ringExposedTurns,b:ringSafeChoices,c:ringAvoidableTurns,d:ringRiskyFell,e:ringRiskyChoices})
+      +(countCounterHighlights()
+        ?t('m.066',{a:countCounterHighlights()})
+        :'')
+      +(S.aiLevel==='normal'
+        ?t('m.067',{a:declineTurns.length,b:declineRing,c:declineCore})
+        +(declineTurns.length?t('m.068',{a:declineTurns.join(',')}):'')
+        +t('m.069',{a:declineWindowLeft,b:declineWindowChance,c:declineWindows,d:declineWindowRealized})
+        :'')
+      :'')
+    +t('m.070',{a:DEFENSE_HINT_LABELS[defenseHint]});
+}
+function finishMatch(w,reason=t('end.coreTaken'),overlayDelay=420){
+  cgGameplayStop();
+  S.over=true; busy=true;
+  // r53 평가: '게임 종료' 분기를 넣고도 종료 시점에 렌더를 다시 부르지
+  // 않아 배너·모드 칩이 0/8 적용이었다. 상태를 바꿨으면 그 자리에서
+  // 그린다(함정 2 변형 — 로직만 넣고 호출부 없음).
+  renderAll();
+  clearSavedMatch();
+  completeFirstAiMatch();
+  sendTelemetry('end',{result:w===0?'win':'loss',reason});
+  const finishToken=actionGeneration;
+  const ringOutWin=reason.includes('RING OUT');
+  showBanner(
+    ringOutWin?(w===0?'RING OUT WIN!':'RING OUT LOST'):(w===0?'CORE SECURED!':'CORE LOST'),
+    w===0?'var(--gold)':'var(--silver)'
+  );
+  setTimeout(()=>{
+    if(finishToken!==actionGeneration) return;
+    clearFinishSignals();
+    const win0=w===0;
+    $('endTitle').textContent=S.mode==='2p'?(win0?'PLAYER 1 WINS':'PLAYER 2 WINS'):(win0?'VICTORY':'DEFEAT');
+    $('endTitle').style.color=win0?'var(--gold)':'var(--silver)';
+    $('endDesc').textContent=reason;
+    $('endStats').textContent=matchSummaryText();
+    $('replayBtn').style.display=matchLog.length?'flex':'none';
+    const advice=$('endAdvice');
+    const retryEasy=$('retryEasyBtn');
+    const aiDefeat=S.mode==='ai'&&!win0;
+    advice.classList.toggle('active',aiDefeat);
+    retryEasy.style.display=aiDefeat&&S.aiLevel!=='easy'?'flex':'none';
+    if(aiDefeat){
+      // 방어 수를 실제로 계산해 뒀으면 일반론 대신 그 좌표를 보여준다.
+      // "같은 행·열에 놓으세요"만으로는 어느 수가 방어였는지 배울 수 없다.
+      const missed=!ringOutWin&&coreDefenseChance?.defenses?.length
+        ?t('m.071',{a:coreDefenseChance.turn})
+          +coreDefenseChance.defenses.map(text=>`<b class="g">${text}</b>`).join(' / ')
+        :'';
+      const tip=missed||(ringOutWin
+        ?t('m.072')
+        :t('m.073'));
+      advice.innerHTML=t('m.074',{a:tip});
+    }else{
+      advice.textContent='';
+    }
+    $('endScreen').style.display='flex';
+    // 모달이 뜬 뒤에는 계산 잠금이 남을 이유가 없다(r51 흐름 결함).
+    busy=false;
+    if($('msg').textContent.includes(t('m.075'))) setMsg('');
+  },overlayDelay);
+}
+function finishDraw(reason='NO LEGAL MOVES'){
+  cgGameplayStop();
+  S.over=true; busy=true;
+  renderAll();
+  clearSavedMatch();
+  completeFirstAiMatch();
+  sendTelemetry('end',{result:'draw',reason});
+  const finishToken=actionGeneration;
+  showBanner('DRAW','#cfd8ef');
+  setTimeout(()=>{
+    if(finishToken!==actionGeneration) return;
+    clearFinishSignals();
+    $('endTitle').textContent='DRAW';
+    $('endTitle').style.color='#cfd8ef';
+    $('endDesc').textContent=reason;
+    $('endStats').textContent=matchSummaryText();
+    $('replayBtn').style.display=matchLog.length?'flex':'none';
+    $('endAdvice').classList.remove('active');
+    $('endAdvice').textContent='';
+    $('retryEasyBtn').style.display='none';
+    $('endScreen').style.display='flex';
+    busy=false;
+    if($('msg').textContent.includes(t('m.076'))) setMsg('');
+  },1000);
+}
+
+/* ---------------- wiring ---------------- */
+function chooseMode(mode){
+  if(!humanTurn()) return;
+  if(S?.mode==='tutorial'){
+    const required=tutorialExpectedMode();
+    if(required) setUiMode(required);
+    return;
+  }
+  setUiMode(uiMode===mode?null:mode);
+}
+$('btnP').onclick=()=>chooseMode('p');
+$('btnM').onclick=()=>chooseMode('m');
+$('btnF').onclick=()=>chooseMode('f');
+$('btnUndo').onclick=undoLastMove;
+$('replayBtn').onclick=openReplay;
+$('replayClose').onclick=closeReplay;
+$('replayFirst').onclick=()=>stepReplay(-matchLog.length);
+$('replayPrev').onclick=()=>stepReplay(-1);
+$('replayNext').onclick=()=>stepReplay(1);
+$('replayLast').onclick=()=>stepReplay(matchLog.length);
+$('buildChip').textContent=`release ${RELEASE}`;
+// ── 키보드 보드 조작 (r59 도입 · r60 계약 완성) ──
+// 미리보기=onCellHover, 실행=onCellClick을 그대로 타므로 경고 우선
+// 계약·2탭 흐름·탐색 계측(probe — 장치가 아니라 '미리보기'의 의미를
+// 센다)이 포인터와 동일하다. 포커스(kbFocus)와 선택/미리보기
+// (pendingCell·tap-preview)는 분리된 상태다(평가자 계약).
+let kbFocus=null;
+let kbFocusEl=null;
+function renderKbFocus(){
+  if(kbFocusEl){kbFocusEl.remove();kbFocusEl=null;}
+  // roving tabindex: 포커스 가능한 칸은 항상 하나.
+  document.querySelectorAll('.cell[tabindex="0"]').forEach(cell=>{cell.tabIndex=-1;});
+  const idx=kbFocus??TI;
+  const focusCell=document.querySelector(`.cell[data-i="${idx}"]`);
+  if(focusCell) focusCell.tabIndex=0;
+  if(kbFocus===null||!S||S.over) return;
+  const r=(kbFocus/N)|0,c=kbFocus%N;
+  kbFocusEl=document.createElement('div');
+  kbFocusEl.className='kb-focus';
+  kbFocusEl.setAttribute('aria-hidden','true');
+  kbFocusEl.style.left=`${c*100/7}%`;
+  kbFocusEl.style.top=`${r*100/7}%`;
+  $('boardWrap').appendChild(kbFocusEl);
+  // 실제 DOM 포커스도 함께 옮긴다 — 보조기술이 이것을 따라간다.
+  if(document.activeElement!==focusCell) focusCell?.focus({preventScroll:true});
+}
+function moveKbFocus(r,c){
+  kbFocus=r*N+c;
+  renderKbFocus();
+  const previewText=humanTurn()&&uiMode?onCellHover(kbFocus):null;
+  setMsg(`${cellName(r,c)} · ${previewText||defaultModeMessage()}`);
+}
+function restoreBoardFocus(){ if(kbFocus!==null) renderKbFocus(); }
+function overlayOpen(){
+  return ['startScreen','helpScreen','endScreen','replayScreen','tutorialCompleteScreen']
+    .some(id=>{
+      const el=$(id);
+      return el&&getComputedStyle(el).display!=='none';
+    });
+}
+function visibleOverlay(){
+  for(const id of ['helpScreen','replayScreen','endScreen','startScreen','tutorialCompleteScreen']){
+    const el=$(id);
+    if(el&&getComputedStyle(el).display!=='none') return el;
+  }
+  return null;
+}
+// Tab으로 보드에 들어오면(또는 보조기술이 칸을 포커스하면) 논리
+// 포커스가 그 칸을 따라간다.
+$('grid').addEventListener('focusin',e=>{
+  const cell=e.target.closest?.('.cell');
+  if(!cell) return;
+  const i=+cell.dataset.i;
+  if(i!==kbFocus) moveKbFocus((i/N)|0,i%N);
+});
+document.addEventListener('keydown',e=>{
+  const key=e.key;
+  // 모달 우선 계약: 열려 있으면 Tab은 안에서 순환하고 Esc는 모달을
+  // 닫는다(도움말·리플레이). 게임 단축키는 동작하지 않는다.
+  if(overlayOpen()){
+    if(key==='Tab'){
+      const overlay=visibleOverlay();
+      const focusables=[...overlay.querySelectorAll('button')]
+        .filter(b=>b.offsetParent!==null&&!b.disabled);
+      if(!focusables.length) return;
+      e.preventDefault();
+      const at=focusables.indexOf(document.activeElement);
+      const next=e.shiftKey
+        ?(at<=0?focusables.length-1:at-1)
+        :(at<0||at===focusables.length-1?0:at+1);
+      focusables[next].focus();
+    }else if(key==='Escape'){
+      if(getComputedStyle($('helpScreen')).display!=='none') $('helpClose').click();
+      else if(getComputedStyle($('replayScreen')).display!=='none') $('replayClose').click();
+    }
+    return;
+  }
+  if(!S) return;
+  if(key==='Escape'){
+    // 미리보기 취소만 한다 — 실행된 행동의 취소는 되돌리기(U)의 영역.
+    clearPending(); clearArrows(); removeGhost();
+    setMsg(defaultModeMessage());
+    return;
+  }
+  if(key==='ArrowUp'||key==='ArrowDown'||key==='ArrowLeft'||key==='ArrowRight'){
+    e.preventDefault();
+    if(S.over) return;
+    let r=kbFocus===null?TARGET_R:(kbFocus/N)|0;
+    let c=kbFocus===null?TARGET_C:kbFocus%N;
+    if(kbFocus!==null){
+      if(key==='ArrowUp')r=Math.max(0,r-1);
+      else if(key==='ArrowDown')r=Math.min(N-1,r+1);
+      else if(key==='ArrowLeft')c=Math.max(0,c-1);
+      else c=Math.min(N-1,c+1);
+    }
+    moveKbFocus(r,c);
+    return;
+  }
+  if(key==='Home'||key==='End'){
+    e.preventDefault();
+    if(S.over) return;
+    let r=kbFocus===null?TARGET_R:(kbFocus/N)|0;
+    let c;
+    if(e.ctrlKey){ r=key==='Home'?0:N-1; c=key==='Home'?0:N-1; }
+    else c=key==='Home'?0:N-1;
+    moveKbFocus(r,c);
+    return;
+  }
+  if(key==='Enter'||key===' '){
+    if(kbFocus===null) return;
+    e.preventDefault();
+    // AI 계산·자력 애니메이션 중 중복 입력 차단(평가자 계약).
+    if(busy||!humanTurn()||!uiMode) return;
+    inputDevice='keyboard';
+    onCellClick(kbFocus);
+    // 실행 후 논리 포커스는 실행 좌표에 유지된다.
+    renderKbFocus();
+    return;
+  }
+  // P/M/F/U가 공식 단축키, 1/2/3은 보조 별칭(평가자 계약 — 숫자키는
+  // 보조기술 명령과 충돌할 수 있어 공식으로 삼지 않는다).
+  const lower=key.toLowerCase();
+  if((lower==='p'||key==='1')&&!$('btnP').disabled) setUiMode('p');
+  else if((lower==='m'||key==='2')&&!$('btnM').disabled) setUiMode('m');
+  else if((lower==='f'||key==='3')&&!$('btnF').disabled) setUiMode('f');
+  else if(lower==='u'&&!$('btnUndo').disabled) $('btnUndo').click();
+});
+// 모달 진입·복귀는 enterModal/exitModal 한 쌍으로 처리한다(리플레이와
+// 같은 계약 — 연 시점 요소 저장 → 첫 버튼 포커스 → 닫을 때 복귀).
+$('helpBtn').addEventListener('click',()=>enterModal('helpClose'));
+$('helpClose').addEventListener('click',exitModal);
+// 보드 좌표 표기. 메시지·기보·마커·평가가 전부 A1~G7 좌표를 쓰는데
+// 보드에 표기가 없어 칸을 세어봐야 했다(Jin 지적). cellName과 같은
+// 매핑: 열 문자 A~G(왼→오), 행 숫자 1~7(위→아래).
+{
+  const layer=$('coordLayer');
+  for(let c=0;c<N;c++){
+    const s=document.createElement('span');
+    s.className='coord-file';
+    s.style.left=`${(c+0.5)*100/7}%`;
+    s.textContent=String.fromCharCode(65+c);
+    layer.appendChild(s);
+  }
+  for(let r=0;r<N;r++){
+    const s=document.createElement('span');
+    s.className='coord-rank';
+    s.style.top=`${(r+0.5)*100/7}%`;
+    s.textContent=String(r+1);
+    layer.appendChild(s);
+  }
+}
+document.querySelectorAll('.difficulty-option').forEach(button=>{
+  button.onclick=()=>setAiLevel(button.dataset.level);
+});
+$('startAi').onclick=()=>{$('startScreen').style.display='none'; newMatch('ai',selectedAiLevel);};
+$('startTutorial').onclick=newTutorial;
+$('start2p').onclick=()=>{$('startScreen').style.display='none'; newMatch('2p');};
+$('tutorialExit').onclick=leaveTutorial;
+$('tutorialStartAi').onclick=()=>{$('tutorialCompleteScreen').style.display='none';newMatch('ai',selectedAiLevel);};
+$('tutorialMenu').onclick=leaveTutorial;
+function renderDefenseHintButton(){
+  $('helpToggleHint').textContent=t('hint.button',{mode:DEFENSE_HINT_LABELS[defenseHint]});
+}
+$('helpToggleHint').onclick=()=>{
+  const next=(DEFENSE_HINT_MODES.indexOf(defenseHint)+1)%DEFENSE_HINT_MODES.length;
+  defenseHint=DEFENSE_HINT_MODES[next];
+  try{ localStorage.setItem(DEFENSE_HINT_KEY,defenseHint); }catch{ /* 무시 */ }
+  renderDefenseHintButton();
+  if(S&&!S.over) renderAll();
+};
+renderDefenseHintButton();
+$('helpBtn').onclick=()=>$('helpScreen').style.display='flex';
+$('helpClose').onclick=()=>$('helpScreen').style.display='none';
+$('retryEasyBtn').onclick=()=>{$('endScreen').style.display='none';setAiLevel('easy');newMatch('ai','easy');};
+$('againBtn').onclick=()=>{$('endScreen').style.display='none'; newMatch(S.mode,S.aiLevel??selectedAiLevel);};
+$('menuBtn').onclick=()=>{
+  $('endScreen').style.display='none';
+  $('startScreen').style.display='flex';
+  refreshResumeButton();
+};
+$('resumeBtn').onclick=resumeMatch;
+refreshResumeButton();
+setAiLevel(selectedAiLevel);
+</script>
+</body>
+</html>

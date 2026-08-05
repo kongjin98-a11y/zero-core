@@ -9,6 +9,12 @@
 //
 //   node scripts/build-static.mjs            -> static-dist/ 생성
 //   node scripts/build-static.mjs --zip      -> static-dist.zip 까지
+//   node scripts/build-static.mjs --crazygames [--zip]
+//       -> crazygames-dist/ 생성. 차이 둘:
+//          ① SDK v3 스크립트 + init 부트스트랩을 <head>에 주입
+//             (게임 쪽 훅 cgGameplayStart/Stop은 SDK 없으면 no-op)
+//          ② TELEMETRY_URL을 비운다 — 자체 수집을 끄면 개인정보
+//             처리방침 표시 요건이 발생하지 않는다(제출요건 §2-6)
 //
 // 검증은 아래로 한다 (하위 경로 호스팅까지 확인하려면 /polaris/ 로 접근):
 //   cd static-dist && python3 -m http.server 8779
@@ -28,7 +34,8 @@ import { fileURLToPath } from "node:url";
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const publicDir = resolve(root, "public");
-const outDir = resolve(root, "static-dist");
+const CRAZYGAMES = process.argv.includes("--crazygames");
+const outDir = resolve(root, CRAZYGAMES ? "crazygames-dist" : "static-dist");
 
 // 게임에 실제로 필요한 것만 담는다. 스타터에서 남은 svg들은 넣지 않는다.
 const FILES = [
@@ -39,7 +46,23 @@ const FILES = [
 ];
 
 function main() {
-  const html = readFileSync(resolve(publicDir, "polaris.html"), "utf8");
+  let html = readFileSync(resolve(publicDir, "polaris.html"), "utf8");
+  if (CRAZYGAMES) {
+    if (!html.includes("cgGameplayStart")) {
+      throw new Error("게임에 CrazyGames 훅이 없다. polaris.html을 확인하라.");
+    }
+    // SDK는 CrazyGames 배포본에서만. init은 다른 SDK 호출보다 먼저여야
+    // 하므로 head에서 바로 시작한다(게임 훅은 사용자 클릭 후라 충분).
+    html = html.replace("<head>", `<head>
+<script src="https://sdk.crazygames.com/crazygames-sdk-v3.js"></script>
+<script>window.__cgReady=(async()=>{try{await window.CrazyGames.SDK.init();}catch(e){}})();</script>`);
+    // 자체 텔레메트리 제거 — SDK 분석이 있고, 수집을 끄면 개인정보
+    // 방침 표시 요건이 없다.
+    html = html.replace(/const TELEMETRY_URL='[^']*';/, "const TELEMETRY_URL='';");
+    if (!/const TELEMETRY_URL='';/.test(html)) {
+      throw new Error("TELEMETRY_URL 비우기에 실패했다.");
+    }
+  }
 
   // 배선 확인 — 규칙이 꺼진 채로 배포되는 사고를 막는다.
   if (!html.includes("chainReactivation:true")) {
@@ -56,19 +79,21 @@ function main() {
     if (!existsSync(from)) throw new Error(`빠진 파일: ${name}`);
     copyFileSync(from, resolve(outDir, name));
   }
-  // 정적 호스트의 기본 진입점.
+  // 정적 호스트의 기본 진입점. (--crazygames면 주입된 html이 진입점이
+  // 되고 polaris.html 사본도 같은 내용으로 맞춘다.)
   writeFileSync(resolve(outDir, "index.html"), html);
+  if (CRAZYGAMES) writeFileSync(resolve(outDir, "polaris.html"), html);
 
   const sizes = ["index.html", ...FILES].map((name) => {
     const bytes = statSync(resolve(outDir, name)).size;
     return `  ${name.padEnd(18)} ${(bytes / 1024).toFixed(1)} KB`;
   });
 
-  console.log(`release ${release} 정적 번들 생성: static-dist/`);
+  console.log(`release ${release} 정적 번들 생성: ${CRAZYGAMES ? "crazygames-dist/" : "static-dist/"}`);
   console.log(sizes.join("\n"));
 
   if (process.argv.includes("--zip")) {
-    const zipPath = resolve(root, "static-dist.zip");
+    const zipPath = resolve(root, CRAZYGAMES ? "crazygames-dist.zip" : "static-dist.zip");
     rmSync(zipPath, { force: true });
     // itch.io 업로드용. 윈도우에는 zip 명령이 없으므로 PowerShell로
     // 갈아탄다(작업 환경이 맥↔윈도우를 오간다).
@@ -81,7 +106,7 @@ function main() {
       execFileSync("zip", ["-qr", zipPath, "."], { cwd: outDir });
     }
     console.log(
-      `\nzip: static-dist.zip (${(statSync(zipPath).size / 1024 / 1024).toFixed(2)} MB)`,
+      `\nzip: ${CRAZYGAMES ? "crazygames-dist.zip" : "static-dist.zip"} (${(statSync(zipPath).size / 1024 / 1024).toFixed(2)} MB)`,
     );
   }
 }
