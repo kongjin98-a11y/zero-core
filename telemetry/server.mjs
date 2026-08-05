@@ -117,6 +117,48 @@ const server = http.createServer(async (req, res) => {
     return;
   }
 
+  // 읽기 전용 집계. 개인 식별자 없음 — payload의 집계값만 낸다.
+  // Jin과 Claude가 SQL 없이 curl 한 줄로 재대결률·난이도 분포를 본다.
+  if (req.method === "GET" && req.url === "/stats") {
+    try {
+      await ready;
+      const [kinds, ends, abandons, markers, rematch] = await Promise.all([
+        pool.query(
+          "SELECT kind, count(*)::int AS n FROM match_event GROUP BY 1 ORDER BY 1"),
+        pool.query(
+          `SELECT coalesce(difficulty,'?') AS difficulty,
+                  coalesce(result,'?') AS result, count(*)::int AS n,
+                  round(avg(turns)::numeric, 1) AS avg_turns
+           FROM match_event WHERE kind='end' GROUP BY 1,2 ORDER BY 1,2`),
+        pool.query(
+          `SELECT count(*)::int AS n,
+                  round(avg((payload->>'abandonTurn')::int)::numeric, 1) AS avg_turn
+           FROM match_event WHERE kind='abandon'`),
+        pool.query(
+          `SELECT coalesce(sum((payload->>'markerFollowed')::int), 0)::int AS followed,
+                  coalesce(sum((payload->>'markerTurns')::int), 0)::int AS shown
+           FROM match_event WHERE kind='end'`),
+        pool.query(
+          `SELECT count(*) FILTER (WHERE (payload->>'rematch')::boolean)::int AS yes,
+                  count(*)::int AS total
+           FROM match_event WHERE kind='end'`),
+      ]);
+      res.writeHead(200, { "content-type": "application/json" });
+      res.end(JSON.stringify({
+        ok: true,
+        byKind: kinds.rows,
+        endsByDifficulty: ends.rows,
+        abandons: abandons.rows[0],
+        marker: markers.rows[0],
+        rematch: rematch.rows[0],
+      }));
+    } catch (error) {
+      res.writeHead(500, { "content-type": "application/json" });
+      res.end(JSON.stringify({ ok: false, error: String(error.message || error) }));
+    }
+    return;
+  }
+
   if (req.method !== "POST" || req.url !== "/e") {
     res.writeHead(404); res.end(); return;
   }
