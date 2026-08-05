@@ -2,7 +2,11 @@
 <html lang="ko">
 <head>
 <script src="https://sdk.crazygames.com/crazygames-sdk-v3.js"></script>
-<script>window.__cgReady=(async()=>{try{await window.CrazyGames.SDK.init();}catch(e){}})();</script>
+<script>window.__cgReady=new Promise((done)=>{const go=async()=>{try{await window.CrazyGames.SDK.init();
+// 로딩 이벤트를 안 보내면 QA 도구가 '메뉴 대기 시간'까지 로드로 잰다
+// (실측 41.6초로 표기됨 — 실제 로드는 0.1MB/즉시). 게임은 정적이라
+// init 완료 즉시 플레이 가능 상태다.
+window.CrazyGames.SDK.game.loadingStart();window.CrazyGames.SDK.game.loadingStop();}catch(e){}done();};document.readyState==='loading'?document.addEventListener('DOMContentLoaded',go):go();});</script>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>ZERO CORE — 자력 전술 게임</title>

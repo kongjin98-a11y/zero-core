@@ -53,9 +53,15 @@ function main() {
     }
     // SDK는 CrazyGames 배포본에서만. init은 다른 SDK 호출보다 먼저여야
     // 하므로 head에서 바로 시작한다(게임 훅은 사용자 클릭 후라 충분).
+    // init은 body가 생긴 뒤에 — head에서 즉시 부르면 SDK가 DOM을
+    // 붙이려다 appendChild(null)로 죽고 미초기화 상태로 남는다(실측).
     html = html.replace("<head>", `<head>
 <script src="https://sdk.crazygames.com/crazygames-sdk-v3.js"></script>
-<script>window.__cgReady=(async()=>{try{await window.CrazyGames.SDK.init();}catch(e){}})();</script>`);
+<script>window.__cgReady=new Promise((done)=>{const go=async()=>{try{await window.CrazyGames.SDK.init();
+// 로딩 이벤트를 안 보내면 QA 도구가 '메뉴 대기 시간'까지 로드로 잰다
+// (실측 41.6초로 표기됨 — 실제 로드는 0.1MB/즉시). 게임은 정적이라
+// init 완료 즉시 플레이 가능 상태다.
+window.CrazyGames.SDK.game.loadingStart();window.CrazyGames.SDK.game.loadingStop();}catch(e){}done();};document.readyState==='loading'?document.addEventListener('DOMContentLoaded',go):go();});</script>`);
     // 자체 텔레메트리 제거 — SDK 분석이 있고, 수집을 끄면 개인정보
     // 방침 표시 요건이 없다.
     html = html.replace(/const TELEMETRY_URL='[^']*';/, "const TELEMETRY_URL='';");
