@@ -1,4 +1,10 @@
-# vinext-starter
+# zero-core
+
+zero-core is a browser-game project centered on POLARIS, a 7×7 strategy game built around magnetic attraction and repulsion.
+
+For the rules, see the [POLARIS game manual](./POLARIS%20게임%20설명서.md).
+
+## Development
 
 A clean full-stack starter running on
 [vinext](https://github.com/cloudflare/vinext), with optional Cloudflare D1 and
